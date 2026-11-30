@@ -1,0 +1,21 @@
+# Assignment reference material (brief, kickoff deck, client PDF) - local only
+context/
+
+# Dependencies
+node_modules/
+
+# Environment / secrets (DB creds, session secrets, API keys)
+.env
+.env.*
+!.env.example
+
+# Logs and OS/editor junk
+npm-debug.log*
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Uploads written by multer at runtime
+uploads/
