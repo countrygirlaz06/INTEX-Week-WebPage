@@ -1,0 +1,141 @@
+<%- include('partials/header') %>
+<main id="main">
+  <section class="inquiry-intro">
+    <div class="wrap section-heading">
+      <p class="eyebrow">Contact SR&amp;C</p>
+      <h1>Let’s talk about how you can help.</h1>
+      <p>Talk with our team about giving, funding a project, or working together in the Solomon Islands.</p>
+    </div>
+  </section>
+
+  <% if (receipt) { %>
+    <section class="section wrap receipt-section">
+      <div class="form-card receipt" tabindex="-1" data-focus-on-load>
+        <span class="icon-tile"><%- include('partials/icon', { icon: 'check' }) %></span>
+        <h2><%= receipt === 'saved' ? 'We received your inquiry.' : 'Demo inquiry complete.' %></h2>
+        <% if (receipt === 'saved') { %>
+          <p>Thank you for getting in touch. <%= contact.name ? contact.name + ' is your contact for this inquiry.' : 'The SR&C team reviews new inquiries.' %> <%= contact.responseTime %></p>
+        <% } else { %>
+          <p>This was a practice submission. Your details were discarded.</p>
+        <% } %>
+        <div class="actions">
+          <a class="button button-primary" href="/">Back to home</a>
+          <a class="text-link" href="/inquiry">Start another inquiry <%- include('partials/icon', { icon: 'arrow' }) %></a>
+        </div>
+      </div>
+    </section>
+  <% } else { %>
+    <div class="wrap inquiry-body">
+      <div class="card-grid inquiry-paths" aria-label="Common inquiry types">
+        <% for (const audience of audiences) { %>
+          <a class="path-card <%= values.type === audience.type ? 'selected' : '' %>" href="/inquiry?type=<%= audience.type %>&amp;source=<%= values.source %>#inquiry-form" data-inquiry-type="<%= audience.type %>" <%- values.type === audience.type ? 'aria-current="true"' : '' %>>
+            <span class="icon-tile"><%- include('partials/icon', { icon: audience.icon }) %></span>
+            <strong><%= audience.label %></strong>
+            <%- include('partials/icon', { icon: 'arrow' }) %>
+          </a>
+        <% } %>
+      </div>
+
+      <div class="inquiry-layout">
+        <aside class="contact-card" aria-labelledby="contact-title">
+          <span class="icon-tile"><%- include('partials/icon', { icon: 'mail' }) %></span>
+          <h2 id="contact-title">Your contact at SR&amp;C</h2>
+          <p class="contact-name"><%= contact.name || 'SR&C team' %></p>
+          <p><%= contact.role %></p>
+          <% if (contact.email) { %><a class="text-link contact-email" href="mailto:<%= contact.email %>"><%= contact.email %></a><% } %>
+          <% if (!contact.name || !contact.email) { %><p class="contact-placeholder">Named contact details pending.</p><% } %>
+          <hr>
+          <h3>What happens next?</h3>
+          <p><%= contact.responseTime || 'The team uses your message and interests to understand what you’d like to discuss.' %></p>
+          <p>You’ll see a confirmation here after a successful submission.</p>
+        </aside>
+
+        <section class="form-card" id="inquiry-form" aria-labelledby="form-title">
+          <h2 id="form-title">Make an inquiry</h2>
+          <p class="form-intro">Fields are required unless marked optional.</p>
+          <noscript><p class="field-hint">Organization and role are required for partners. Funders can leave both blank if acting individually. University partners also enter their program.</p></noscript>
+          <% if (demoMode) { %><p class="demo-note">Prototype form. Use sample details to try it.</p><% } %>
+          <% if (Object.keys(errors).length) { %>
+            <div class="error-summary" tabindex="-1" data-focus-on-load>
+              <strong><%= errors.form || 'Check the highlighted fields.' %></strong>
+              <% if (Object.keys(errors).some((field) => field !== 'form')) { %>
+                <ul>
+                  <% for (const [field, message] of Object.entries(errors)) { %>
+                    <% if (field !== 'form') { %><li><a href="#<%= field %>"><%= message %></a></li><% } %>
+                  <% } %>
+                </ul>
+              <% } %>
+            </div>
+          <% } %>
+          <form action="/inquiry" method="post">
+            <input type="hidden" name="source" value="<%= values.source %>">
+            <input type="hidden" name="submissionKey" value="<%= submissionKey %>">
+            <div class="form-trap" hidden><label>Website <input name="website" autocomplete="off" tabindex="-1"></label></div>
+            <div class="field">
+              <label for="type">Inquiry type</label>
+              <select id="type" name="type" required <% if (errors.type) { %>aria-invalid="true" aria-describedby="type-error"<% } %>>
+                <option value="">Choose an inquiry type</option>
+                <% for (const [key, label] of Object.entries(inquiryTypes)) { %>
+                  <option value="<%= key %>" <%= values.type === key ? 'selected' : '' %>><%= label %></option>
+                <% } %>
+              </select>
+              <%- include('partials/field-error', { field: 'type' }) %>
+            </div>
+            <div class="field-row">
+              <%- include('partials/text-field', { field: 'name', label: 'Full name', type: 'text', limit: 120, required: true, autocomplete: 'name' }) %>
+              <%- include('partials/text-field', { field: 'email', label: 'Email', type: 'email', limit: 254, required: true, autocomplete: 'email' }) %>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="country">Country</label>
+                <select id="country" name="country" autocomplete="country-name" required <% if (errors.country) { %>aria-invalid="true" aria-describedby="country-error"<% } %>>
+                  <option value="">Choose a country</option>
+                  <% for (const country of countries) { %><option <%= country === values.country ? 'selected' : '' %>><%= country %></option><% } %>
+                </select>
+                <%- include('partials/field-error', { field: 'country' }) %>
+              </div>
+              <%- include('partials/text-field', { field: 'location', label: values.country === 'Other' ? 'Country name' : 'State or province', type: 'text', limit: 120, required: false, autocomplete: values.country === 'Other' ? 'country-name' : 'address-level1' }) %>
+            </div>
+            <%- include('partials/text-field', { field: 'phone', label: 'Phone', type: 'tel', limit: 40, required: false, autocomplete: 'tel' }) %>
+
+            <div class="field-row conditional" data-types="<%= organizationTypes.join(' ') %>" data-required-types="<%= organizationRequiredTypes.join(' ') %>">
+              <%- include('partials/text-field', { field: 'organization', label: 'Organization', type: 'text', limit: 160, required: false, autocomplete: 'organization' }) %>
+              <%- include('partials/text-field', { field: 'role', label: 'Role', type: 'text', limit: 120, required: false, autocomplete: 'organization-title' }) %>
+            </div>
+            <div class="conditional" data-types="university" data-required-types="university">
+              <%- include('partials/text-field', { field: 'program', label: 'University program', type: 'text', limit: 160, required: false, autocomplete: '' }) %>
+            </div>
+            <div class="field conditional" data-types="donor funder">
+              <label for="giving">Giving range <span>(optional, USD)</span></label>
+              <select id="giving" name="giving">
+                <option value="">Choose a range</option>
+                <% for (const range of givingRanges) { %><option <%= range === values.giving ? 'selected' : '' %>><%= range %></option><% } %>
+              </select>
+            </div>
+
+            <%- include('partials/checkbox-group', { field: 'pillars', legend: 'Areas you’re interested in', choices: [...pillars.map(({ key, label }) => [key, label]), ['not-sure', 'Still exploring']] }) %>
+            <%- include('partials/checkbox-group', { field: 'support', legend: 'Ways you might help', choices: Object.entries(supportTypes) }) %>
+
+            <div class="field">
+              <label for="message">Your message</label>
+              <textarea id="message" name="message" rows="4" maxlength="3000" required <% if (errors.message) { %>aria-invalid="true" aria-describedby="message-error"<% } %>><%= values.message %></textarea>
+              <%- include('partials/field-error', { field: 'message' }) %>
+            </div>
+            <div class="consent-group">
+              <label class="choice"><input type="checkbox" id="consent" name="consent" value="yes" required <%= values.consent ? 'checked' : '' %> <% if (errors.consent) { %>aria-invalid="true" aria-describedby="consent-error"<% } %>><span>I agree that SR&amp;C may contact me about this inquiry.</span></label>
+              <%- include('partials/field-error', { field: 'consent' }) %>
+              <label class="choice"><input type="checkbox" name="newsletter" value="yes" <%= values.newsletter ? 'checked' : '' %>><span>I’d like to receive occasional SR&amp;C updates. <small>(optional)</small></span></label>
+              <details class="privacy-note">
+                <summary>How we use your information</summary>
+                <p><%= demoMode ? 'This demo discards your entries after showing the confirmation.' : 'SR&C collects the information you enter to respond to your inquiry. The newsletter option is separate from this request.' %></p>
+              </details>
+            </div>
+            <button class="button button-primary" type="submit">Send inquiry <%- include('partials/icon', { icon: 'arrow' }) %></button>
+          </form>
+        </section>
+
+      </div>
+    </div>
+  <% } %>
+</main>
+<%- include('partials/footer') %>

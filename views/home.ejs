@@ -1,0 +1,78 @@
+<%- include('partials/header') %>
+<main id="main">
+  <section class="hero">
+    <picture class="hero-image">
+      <source media="(max-width: 680px)" srcset="/assets/images/coast-small.webp">
+      <img src="/assets/images/coast.webp" alt="" width="1536" height="1024" fetchpriority="high">
+    </picture>
+    <div class="wrap hero-inner">
+      <div class="hero-copy">
+        <p class="eyebrow hero-location"><%- include('partials/icon', { icon: 'pin' }) %> Solomon Islands</p>
+        <h1>More opportunity.<br> <em>Stronger communities.</em></h1>
+        <p class="hero-description">We work with communities in the Solomon Islands to expand access to education, meet basic needs, and create local jobs.</p>
+        <div class="actions">
+          <a class="button button-sand" href="/inquiry?source=home">Make an inquiry <%- include('partials/icon', { icon: 'arrow' }) %></a>
+          <a class="button button-outline-light" href="/about">About SR&amp;C</a>
+        </div>
+      </div>
+    </div>
+    <span class="image-note">Illustrative image</span>
+  </section>
+
+  <section class="section wrap" id="our-work">
+    <div class="section-heading">
+      <p class="eyebrow">Our focus</p>
+      <h2>Three pillars of our work</h2>
+    </div>
+    <div class="card-grid">
+      <% for (const pillar of pillars) { %>
+        <article class="pillar-card">
+          <span class="icon-tile"><%- include('partials/icon', { icon: pillar.key }) %></span>
+          <h3><%= pillar.label %></h3>
+          <p><%= pillar.text %></p>
+        </article>
+      <% } %>
+    </div>
+  </section>
+
+  <section class="section impact-section" aria-labelledby="impact-title">
+    <div class="wrap split-section">
+      <div class="section-heading">
+        <p class="eyebrow">Impact</p>
+        <h2 id="impact-title">How we track results</h2>
+        <p>We share results after field entries have been reviewed and approved for publication.</p>
+        <a class="text-link" href="/about#accountability">Reporting &amp; accountability <%- include('partials/icon', { icon: 'arrow' }) %></a>
+      </div>
+      <div class="metric-list">
+        <% for (const [metric, label] of Object.entries({ learning_sessions: 'Learning sessions', water_shelter_projects: 'Clean water & shelter projects', paid_work_hours: 'Paid work hours' })) { %>
+          <% const item = results[metric]; %>
+          <div class="metric">
+            <strong><%= item ? BigInt(item.total).toLocaleString('en') : '—' %></strong>
+            <div>
+              <span><%= label %></span>
+              <small><% if (item) { %>As of <time datetime="<%= item.asOf %>"><%= new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(item.asOf)) %></time><% } else { %><%= resultsUnavailable ? 'Temporarily unavailable' : 'Results pending' %><% } %></small>
+            </div>
+          </div>
+        <% } %>
+      </div>
+    </div>
+  </section>
+
+  <section class="section wrap" aria-labelledby="involved-title">
+    <div class="section-heading">
+      <p class="eyebrow">Get involved</p>
+      <h2 id="involved-title">How would you like to help?</h2>
+    </div>
+    <div class="card-grid">
+      <% for (const audience of audiences) { %>
+        <article class="audience-card">
+          <span class="icon-tile"><%- include('partials/icon', { icon: audience.icon }) %></span>
+          <h3><%= audience.label %></h3>
+          <p><%= audience.text %></p>
+          <a class="text-link" href="/inquiry?type=<%= audience.type %>&amp;source=home#inquiry-form"><%= audience.action %> <%- include('partials/icon', { icon: 'arrow' }) %></a>
+        </article>
+      <% } %>
+    </div>
+  </section>
+</main>
+<%- include('partials/footer') %>
