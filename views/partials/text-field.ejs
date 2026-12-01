@@ -1,5 +1,0 @@
-<div class="field">
-  <label for="<%= field %>"><%= label %><% if (!required) { %> <span><%= ['organization', 'role', 'program'].includes(field) ? '(depends on inquiry type)' : '(optional)' %></span><% } %></label>
-  <input id="<%= field %>" name="<%= field %>" type="<%= type %>" value="<%= values[field] %>" maxlength="<%= limit %>" <% if (autocomplete) { %>autocomplete="<%= autocomplete %>"<% } %> <% if (required) { %>required<% } %> <% if (errors[field]) { %>aria-invalid="true" aria-describedby="<%= field %>-error"<% } %>>
-  <%- include('field-error', { field }) %>
-</div>

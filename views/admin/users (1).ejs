@@ -1,0 +1,73 @@
+<%- include('../partials/head', { page: 'admin' }) %>
+<div style="display:flex;flex-wrap:wrap">
+<%- include('_side') %>
+<div style="flex:999 1 620px;min-width:0;padding:32px;box-sizing:border-box">
+  <h1 style="font-size:32px">Users &amp; Roles</h1>
+  <p class="lead" style="margin-bottom:20px">Create accounts and choose what each person can see. People cannot sign themselves up.<%= canEdit ? '' : ' You have read-only access.' %></p>
+
+  <div style="display:flex;flex-direction:column;gap:22px">
+  <% if (canEdit) { %>
+    <form class="card" method="post" action="/admin/users" style="max-width:680px">
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+      <h3 style="font-size:20px">Create Account</h3>
+      <% if (formError) { %><p class="err-text" role="alert"><%= formError %></p><% } %>
+      <% if (contacts.length) { %>
+        <label for="prefill">Start from a recent inquiry (optional)</label>
+        <select id="prefill" data-prefill><option value="">Choose a contact…</option>
+          <% contacts.forEach(function (c) { %><option value="<%= c.email %>" data-name="<%= c.name %>"><%= c.name %> · <%= c.email %></option><% }) %>
+        </select>
+      <% } %>
+      <label for="an">Full name</label><input id="an" name="full_name" type="text" required value="<%= form.full_name %>">
+      <label for="am">Email (from the inquiry or hire form)</label><input id="am" name="email" type="email" required value="<%= form.email %>">
+      <label for="ao">Organization (optional)</label><input id="ao" name="organization" type="text" value="<%= form.organization %>">
+      <label for="ar">Account type</label>
+      <select id="ar" name="role_key">
+        <% roleKeys.forEach(function (k) { %><option value="<%= k %>" <%= form.role_key === k ? 'selected' : '' %>><%= ROLE_INFO[k].label %></option><% }) %>
+      </select>
+      <label for="ap">Temporary password (leave blank to generate one)</label>
+      <input id="ap" name="temp_password" type="text" autocomplete="off" placeholder="e.g. Coral-Reef-4821">
+      <label style="display:flex;gap:8px;font-weight:400;margin:14px 0"><input type="checkbox" name="send_email" value="yes" checked> Email the invitation with a link to set a stronger password</label>
+      <button class="btn" type="submit">Create Account <%- icon('arrow', 16) %></button>
+    </form>
+  <% } %>
+
+    <div class="card">
+      <h3 style="font-size:20px;margin-bottom:8px">Accounts</h3>
+      <div class="tblwrap"><table>
+        <tr><th>Name</th><th>Email</th><th>Account type</th><th>Status</th><th>Last login</th><% if (canEdit) { %><th></th><% } %></tr>
+        <% accounts.forEach(function (a) { %>
+          <tr>
+            <td><%= a.full_name %><% if (a.organization) { %><br><span class="note"><%= a.organization %></span><% } %></td>
+            <td><%= a.email %></td>
+            <td>
+              <% if (canEdit && a.user_id !== user.user_id) { %>
+                <form class="inline" method="post" action="/admin/users/<%= a.user_id %>/role">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+                  <select name="role_key" aria-label="Account type for <%= a.email %>" onchange="this.form.submit()" style="padding:8px;min-width:130px">
+                    <% roleKeys.forEach(function (k) { %><option value="<%= k %>" <%= a.role_key === k ? 'selected' : '' %>><%= ROLE_INFO[k].label %></option><% }) %>
+                  </select><noscript><button class="linkbtn" type="submit">Save</button></noscript>
+                </form>
+              <% } else { %><%= a.label %><% } %>
+            </td>
+            <td><span class="tag <%= a.status === 'active' ? '' : 'pend' %>"><%= a.status.charAt(0).toUpperCase() + a.status.slice(1) %></span></td>
+            <td><%= a.last_login_at ? dateLong(a.last_login_at) : '—' %></td>
+            <% if (canEdit) { %>
+            <td style="white-space:nowrap">
+              <% if (a.status !== 'disabled') { %>
+                <form class="inline" method="post" action="/admin/users/<%= a.user_id %>/resend"><input type="hidden" name="_csrf" value="<%= csrfToken() %>"><button class="linkbtn" type="submit">Resend invite</button></form>
+              <% } %>
+              <% if (a.user_id !== user.user_id) { %>
+                <form class="inline" method="post" action="/admin/users/<%= a.user_id %>/status"><input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+                  <input type="hidden" name="action" value="<%= a.status === 'disabled' ? 'enable' : 'disable' %>">
+                  <button class="linkbtn" type="submit"><%= a.status === 'disabled' ? 'Enable' : 'Disable' %></button></form>
+              <% } %>
+            </td>
+            <% } %>
+          </tr>
+        <% }) %>
+      </table></div>
+    </div>
+  </div>
+</div></div>
+<script src="/assets/js/admin.js" defer></script>
+<%- include('../partials/footer') %>

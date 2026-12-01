@@ -1,99 +1,98 @@
+// SR&C website: Express 5 + EJS + PostgreSQL, with admin-created accounts and role-based tabs.
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
 const express = require('express');
-const { Pool } = require('pg');
+const session = require('express-session');
 const content = require('./site-content');
-const {
-  readInquiry, validateInquiry, countries, givingRanges, organizationTypes, organizationRequiredTypes,
-} = require('./inquiries');
-const { saveInquiry, getPublishedResults } = require('./db/store');
+const { countries, givingRanges, organizationTypes, organizationRequiredTypes } = require('./inquiries');
+const { createPool } = require('./lib/db');
+const { makeAuth } = require('./lib/auth');
+const csrf = require('./lib/csrf');
+const { icon, logo } = require('./lib/icons');
+const { money, dateLong } = require('./lib/format');
+const { ROLE_INFO } = require('./lib/roles');
 
 const app = express();
-const pool = process.env.DATABASE_URL
-  ? new Pool({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 3000 })
-  : null;
-const demoMode = !pool && app.get('env') !== 'production';
+const isProduction = app.get('env') === 'production';
+const pool = createPool();
+const demoMode = !pool && !isProduction;
 
-pool?.on('error', (error) => console.error('Idle database connection failed', error.code || error.name));
+if (isProduction && !process.env.SESSION_SECRET) {
+  throw new Error('SESSION_SECRET must be set in production (use a long random value).');
+}
 
+// Elastic Beanstalk puts a load balancer in front of the app. Trust exactly one proxy hop so
+// req.ip, req.secure and secure cookies work, and rate limits see the visitor, not the balancer.
+app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
-Object.assign(app.locals, content, { countries, givingRanges, organizationTypes, organizationRequiredTypes, demoMode });
-app.use('/assets', express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
-app.use(express.urlencoded({ extended: false, limit: '24kb', parameterLimit: 35 }));
 
-app.get('/', async (req, res) => {
-  let results = {};
-  let resultsUnavailable = false;
-
-  if (pool) {
-    try {
-      results = await getPublishedResults(pool);
-    } catch (error) {
-      console.error('Could not load public results', error.code || error.name);
-      resultsUnavailable = true;
-    }
-  }
-
-  res.render('home', { page: 'home', title: 'Solomon Rise & Care Association', results, resultsUnavailable });
+Object.assign(app.locals, content, {
+  countries, givingRanges, organizationTypes, organizationRequiredTypes, demoMode,
+  icon, logo, money, dateLong, ROLE_INFO, page: '',
 });
 
-app.get('/about', (req, res) => {
-  res.render('about', { page: 'about', title: 'About | SR&C' });
-});
+// Health check for the load balancer: no database, no redirect, no session.
+app.get('/healthz', (req, res) => res.type('text').send('ok'));
 
-function renderInquiry(res, { status = 200, values, errors = {}, receipt = '', submissionKey = randomUUID() }) {
-  return res.status(status).render('inquiry', {
-    page: 'inquiry', title: 'Make an inquiry | SR&C', values, errors, receipt, submissionKey,
-  });
+if (isProduction) {
+  app.use((req, res, next) => (req.secure ? next() : res.redirect(301, `https://${req.get('host')}${req.originalUrl}`)));
 }
 
-app.use('/inquiry', (req, res, next) => {
-  res.set('Cache-Control', 'no-store');
+app.use((req, res, next) => {
+  res.set({
+    'Content-Security-Policy': [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src https://fonts.gstatic.com",
+      "img-src 'self' data:",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+    ].join('; '),
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'X-Frame-Options': 'DENY',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    ...(isProduction ? { 'Strict-Transport-Security': 'max-age=15552000; includeSubDomains' } : {}),
+  });
   next();
 });
 
-app.get('/inquiry', (req, res) => {
-  renderInquiry(res, { values: readInquiry({ type: req.query.type, source: req.query.source }) });
-});
+app.use('/assets', express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
+app.use(express.urlencoded({ extended: false, limit: '24kb', parameterLimit: 60 }));
 
-app.post('/inquiry', async (req, res) => {
-  const values = readInquiry(req.body || {});
-  const errors = validateInquiry(values);
-  const submittedKey = req.body?.submissionKey;
-  const submissionKey = typeof submittedKey === 'string' &&
-    /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(submittedKey) ? submittedKey : randomUUID();
+// Sessions live in PostgreSQL so every Elastic Beanstalk instance recognises a logged-in visitor.
+const store = pool
+  ? new (require('connect-pg-simple')(session))({ pool, schemaName: 'srca_accounts', tableName: 'session', createTableIfMissing: false })
+  : undefined; // development without a database: in-memory sessions
+app.use(session({
+  name: 'srca.sid',
+  secret: process.env.SESSION_SECRET || 'development-only-secret',
+  store,
+  resave: false,
+  saveUninitialized: false, // visitors who never log in or open a form get no session row
+  rolling: true,
+  cookie: { httpOnly: true, sameSite: 'lax', secure: isProduction, maxAge: 8 * 60 * 60 * 1000 },
+}));
 
-  if (req.body?.website) errors.form = 'Please leave the website field empty.';
-  if (Object.keys(errors).length) return renderInquiry(res, { status: 422, values, errors, submissionKey });
+const auth = makeAuth(pool);
+app.use(auth.loadUser);
+app.use(csrf.attach);
 
-  if (demoMode) {
-    return renderInquiry(res, { values: readInquiry({}), receipt: 'demo' });
-  }
+const deps = { pool, auth, csrf, demoMode, app };
+app.use(require('./routes/public')(deps));
+app.use(require('./routes/account')(deps));
+app.use(require('./routes/admin')(deps));
+app.use(require('./routes/portal')(deps));
 
-  try {
-    if (!pool) throw new Error('Database is not configured.');
-    await saveInquiry(pool, values, content.contact.name, submissionKey);
-    res.cookie('srca_inquiry_receipt', '1', {
-      httpOnly: true, sameSite: 'lax', secure: req.secure || app.get('env') === 'production', maxAge: 120_000, path: '/inquiry/received',
-    });
-    return res.redirect(303, '/inquiry/received');
-  } catch (error) {
-    console.error('Could not store inquiry', error.code || error.name);
-    return renderInquiry(res, {
-      status: 503,
-      values,
-      submissionKey,
-      errors: { form: 'We couldn’t receive your inquiry right now. Your answers are still here so you can try again.' },
-    });
-  }
-});
+app.use((req, res) => res.status(404).render('error', { title: 'Page not found', message: 'We could not find that page.' }));
 
-app.get('/inquiry/received', (req, res) => {
-  const cookies = (req.get('cookie') || '').split(';').map((cookie) => cookie.trim());
-  if (!pool || !cookies.includes('srca_inquiry_receipt=1')) return res.redirect('/inquiry');
-  return renderInquiry(res, { values: readInquiry({}), receipt: 'saved' });
+// eslint-disable-next-line no-unused-vars
+app.use((error, req, res, next) => {
+  console.error('Request failed', req.method, req.path, error.code || error.name, error.message);
+  res.status(500).render('error', { title: 'Something went wrong', message: 'Please try again in a moment.' });
 });
 
 if (require.main === module) {

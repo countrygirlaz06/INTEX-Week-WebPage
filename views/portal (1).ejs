@@ -1,0 +1,39 @@
+<%- include('partials/head', { page: 'portal' }) %>
+<%- include('partials/pagehead', { heading: user.role_label + ' Portal', lead: 'Thank you for standing with Solomon Islands families.' }) %>
+<div class="sec" style="padding-top:28px"><div class="g2" style="align-items:start">
+  <div class="card" style="background:#e3eee4;text-align:center;padding:36px 24px">
+    <div class="note" style="color:#16413a;font-weight:600;letter-spacing:.06em;text-transform:uppercase">Total Given to SR&amp;C</div>
+    <div style="font:700 56px Lora,serif;color:#16413a;margin:8px 0"><%= money(giving.total) %></div>
+    <div class="note"><%= giving.payments.length %> payment<%= giving.payments.length === 1 ? '' : 's' %><%= since ? ' since ' + dateLong(since) : '' %></div>
+  </div>
+  <div class="card">
+    <h3 style="font-size:20px;margin-bottom:8px">Payment History</h3>
+    <% if (!giving.payments.length) { %>
+      <p class="note" style="margin:0">No payments have been recorded for your account yet.</p>
+    <% } else { %>
+      <div class="tblwrap"><table><tr><th>Date</th><th>Amount</th><th>Project</th></tr>
+        <% giving.payments.forEach(function (p) { %>
+          <tr><td><%= dateLong(p.donated_on) %></td><td><b><%= money(p.amount_cents) %></b></td><td><a href="/businesses/<%= p.slug %>"><%= p.name %></a></td></tr>
+        <% }) %>
+      </table></div>
+    <% } %>
+  </div>
+</div></div>
+<div class="sec" style="padding-top:8px">
+  <h2 style="font-size:26px">Projects You Have Supported</h2>
+  <p class="lead">Select a project to read its full profile.</p>
+  <% if (!supported.length) { %>
+    <p class="note">Projects you give to will appear here.</p>
+  <% } else { %>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <% supported.forEach(function (s) { %>
+        <a class="proj" href="/businesses/<%= s.slug %>">
+          <img src="/assets/images/<%= s.project.image %>" alt="<%= s.project.name %>">
+          <div class="mid"><h3><%= s.project.name %></h3><p><%= s.project.summary %></p></div>
+          <div class="amt"><b><%= money(s.total) %></b><span>given · <%= s.count %> payment<%= s.count === 1 ? '' : 's' %></span></div>
+        </a>
+      <% }) %>
+    </div>
+  <% } %>
+</div>
+<%- include('partials/footer') %>
