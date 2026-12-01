@@ -1,0 +1,22 @@
+<%- include('partials/head', { page: 'login' }) %>
+<div style="position:relative"><img class="deco" src="/assets/images/palm.svg" alt="" width="240" style="opacity:.5">
+<div class="sec" style="padding-top:48px">
+  <div class="card" style="padding:0;overflow:hidden;display:flex;flex-wrap:wrap;max-width:940px;margin:0 auto">
+    <img src="/assets/images/crew.jpg" alt="SR&amp;C crew beside a water tank" style="flex:1 1 340px;min-width:0;object-fit:cover;max-height:560px">
+    <form method="post" action="/login" style="flex:1 1 360px;padding:36px">
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+      <input type="hidden" name="next" value="<%= next %>">
+      <h1 style="font-size:30px;margin-bottom:8px">Log In</h1>
+      <p style="margin:0 0 6px;color:#33443f">For SR&amp;C employees, staff, partners and funders. Accounts are created by an SR&amp;C administrator, so there is no public sign-up.</p>
+      <% if (error) { %><p class="err-text" role="alert"><%= error %></p><% } %>
+      <label for="le">Email</label>
+      <input id="le" name="email" type="email" autocomplete="username" required value="<%= email %>">
+      <label for="lp">Password</label>
+      <input id="lp" name="password" type="password" autocomplete="current-password" required>
+      <p style="margin:22px 0 14px"><button class="btn" type="submit">Log In <%- icon('arrow', 16) %></button></p>
+      <p class="note" style="margin:0 0 8px">First time here? Use the temporary password from your invitation email. You will be asked to choose a stronger one.</p>
+      <p class="note" style="margin:0"><a href="/account/forgot">Forgot your password?</a></p>
+    </form>
+  </div>
+</div></div>
+<%- include('partials/footer') %>

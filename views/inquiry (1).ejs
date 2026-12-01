@@ -1,0 +1,78 @@
+<%- include('partials/head', { page: 'inquiry' }) %>
+<%- include('partials/pagehead', { heading: 'Make an Inquiry', lead: 'Tell us how you would like to help. A member of the SR&C team will reply' + (contact.responseTime ? ' ' + contact.responseTime : ' as soon as they can') + '.' }) %>
+<div class="sec" style="padding-top:28px">
+<% if (receipt) { %>
+  <div class="card" style="max-width:720px;background:#e3eee4" role="status">
+    <h2 style="font-size:26px;margin-bottom:8px">Thank you. We received your inquiry.</h2>
+    <p style="margin:0 0 14px;color:#33443f"><%= receipt === 'demo' ? 'Demo mode: nothing was saved.' : 'The SR&C team will be in touch using the email you provided.' %></p>
+    <a class="btn" href="/">Back to Home</a>
+  </div>
+<% } else { %>
+<form class="card" method="post" action="/inquiry" style="max-width:820px" novalidate>
+  <input type="hidden" name="submissionKey" value="<%= submissionKey %>">
+  <input type="hidden" name="source" value="<%= values.source %>">
+  <% if (errors.form) { %><p class="err-text" role="alert"><%= errors.form %></p><% } %>
+
+  <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600">I am a…</legend>
+    <div class="radios">
+      <% Object.entries(inquiryTypes).forEach(function ([key, label]) { %>
+        <label><input type="radio" name="type" value="<%= key %>" <%= values.type === key ? 'checked' : '' %>><span><%= label %></span></label>
+      <% }) %>
+    </div>
+    <% if (errors.type) { %><p class="err-text"><%= errors.type %></p><% } %>
+  </fieldset>
+
+  <div class="row2">
+    <div><label for="name">Full name</label><input id="name" name="name" type="text" autocomplete="name" value="<%= values.name %>"><% if (errors.name) { %><p class="err-text"><%= errors.name %></p><% } %></div>
+    <div><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" value="<%= values.email %>"><% if (errors.email) { %><p class="err-text"><%= errors.email %></p><% } %></div>
+  </div>
+  <div class="row2">
+    <div><label for="phone">Phone (optional)</label><input id="phone" name="phone" type="text" autocomplete="tel" value="<%= values.phone %>"><% if (errors.phone) { %><p class="err-text"><%= errors.phone %></p><% } %></div>
+    <div><label for="country">Country</label>
+      <select id="country" name="country"><option value="">Choose…</option>
+        <% countries.forEach(function (c) { %><option <%= values.country === c ? 'selected' : '' %>><%= c %></option><% }) %>
+      </select><% if (errors.country) { %><p class="err-text"><%= errors.country %></p><% } %></div>
+  </div>
+  <div data-show-country="Other"><label for="location">Your country</label><input id="location" name="location" type="text" value="<%= values.location %>"><% if (errors.location) { %><p class="err-text"><%= errors.location %></p><% } %></div>
+
+  <div data-show-types="<%= organizationTypes.join(' ') %>">
+    <div class="row2">
+      <div><label for="organization">Organization</label><input id="organization" name="organization" type="text" value="<%= values.organization %>"><% if (errors.organization) { %><p class="err-text"><%= errors.organization %></p><% } %></div>
+      <div><label for="role">Your role</label><input id="role" name="role" type="text" value="<%= values.role %>"><% if (errors.role) { %><p class="err-text"><%= errors.role %></p><% } %></div>
+    </div>
+  </div>
+  <div data-show-types="university"><label for="program">University program</label><input id="program" name="program" type="text" value="<%= values.program %>"><% if (errors.program) { %><p class="err-text"><%= errors.program %></p><% } %></div>
+  <div data-show-types="donor funder"><label for="giving">Approximate giving range (optional)</label>
+    <select id="giving" name="giving"><option value="">Choose…</option>
+      <% givingRanges.forEach(function (g) { %><option <%= values.giving === g ? 'selected' : '' %>><%= g %></option><% }) %>
+    </select></div>
+
+  <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-top:16px">Areas of interest</legend>
+    <div class="checks">
+      <% pillars.forEach(function (p) { %><label><input type="checkbox" name="pillars" value="<%= p.key %>" <%= values.pillars.includes(p.key) ? 'checked' : '' %>> <%= p.label %></label><% }) %>
+      <label><input type="checkbox" name="pillars" value="not-sure" <%= values.pillars.includes('not-sure') ? 'checked' : '' %>> Still exploring</label>
+    </div><% if (errors.pillars) { %><p class="err-text"><%= errors.pillars %></p><% } %>
+  </fieldset>
+  <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-top:16px">Kind of support</legend>
+    <div class="checks">
+      <% Object.entries(supportTypes).forEach(function ([key, label]) { %><label><input type="checkbox" name="support" value="<%= key %>" <%= values.support.includes(key) ? 'checked' : '' %>> <%= label %></label><% }) %>
+    </div><% if (errors.support) { %><p class="err-text"><%= errors.support %></p><% } %>
+  </fieldset>
+
+  <label for="message">Message</label>
+  <textarea id="message" name="message" rows="6"><%= values.message %></textarea>
+  <% if (errors.message) { %><p class="err-text"><%= errors.message %></p><% } %>
+
+  <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+
+  <div class="checks" style="margin-top:14px">
+    <label><input type="checkbox" name="newsletter" value="yes" <%= values.newsletter ? 'checked' : '' %>> Send me occasional SR&amp;C updates</label>
+    <label><input type="checkbox" name="consent" value="yes" <%= values.consent ? 'checked' : '' %>> SR&amp;C may contact me about this inquiry</label>
+  </div>
+  <% if (errors.consent) { %><p class="err-text"><%= errors.consent %></p><% } %>
+  <p style="margin:22px 0 0"><button class="btn" type="submit">Send Inquiry <%- icon('arrow', 16) %></button></p>
+</form>
+<script src="/assets/js/inquiry.js" defer></script>
+<% } %>
+</div>
+<%- include('partials/footer') %>

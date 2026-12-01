@@ -1,13 +1,22 @@
+// Public wording shared by the page templates and the inquiry form.
+// `pillars` keeps the same `key` values as before because inquiries.js and the database use them.
 const pillars = [
-  { key: 'education', label: 'Education', text: 'Help learners access education and build practical skills for their futures.' },
-  { key: 'basic-needs', label: 'Basic human needs', text: 'Support community access to clean water and safe shelter.' },
-  { key: 'job-creation', label: 'Job creation', text: 'Create paid work and help people build the experience to run businesses of their own.' },
+  { key: 'education', label: 'Education', image: 'edu.jpg', alt: 'Children sitting and smiling in a plumeria tree',
+    text: 'Tuition, uniforms, books and mentoring for children from nursery through Form 7, so cost never keeps a child out of school.' },
+  { key: 'basic-needs', label: 'Basic Human Needs', image: 'water.jpg', alt: 'Two women standing beside a new SR&C water tank',
+    text: 'Water tanks, toilets, showers and sinks, home repairs, and food support that bring safe water and shelter to families.' },
+  { key: 'job-creation', label: 'Job Creation', image: 'jobs.jpg', alt: 'SR&C crew members in orange and yellow work shirts beside a water tank',
+    text: 'Paid work for local crews and new SR&C-owned businesses, so people learn to hold a job before running one of their own.' },
 ];
 
+// The three "Get Involved" cards on Home and on the Donate page.
 const audiences = [
-  { type: 'donor', label: 'Donors', text: 'Ask how your giving can support education, clean water, shelter, or jobs.', action: 'Explore giving', icon: 'heart' },
-  { type: 'funder', label: 'Investors & funders', text: 'Discuss institutional funding, project priorities, and how results are reported.', action: 'Discuss funding', icon: 'trend' },
-  { type: 'partner', label: 'Partners', text: 'Bring an idea, expertise, or resources from your organization.', action: 'Propose a partnership', icon: 'people' },
+  { type: 'donor', label: 'Become a Donor', icon: 'heart', tint: '#fbe9d9', action: 'Donate Here', href: '/donate#give',
+    text: 'Your gift keeps children in school, puts clean water in family homes, repairs unsafe shelters, and creates paid work for local crews. Choose where your donation goes, and follow the results through approved field updates that show how it was used.' },
+  { type: 'funder', label: 'Fund Our Work', icon: 'trend', tint: '#e1ecf5', action: 'Learn More', href: '/inquiry?type=funder&source=home',
+    text: 'Foundations, family offices, and institutional funders can support SR&C’s programs over several years. We share our governance documents, annual reports, and field-verified results so you can review how funds are used, and we connect you with a named SR&C contact to discuss priorities and submit a proposal.' },
+  { type: 'partner', label: 'Partner With Us', icon: 'users', tint: '#e3eee4', action: 'Learn More', href: '/inquiry?type=partner&source=home',
+    text: 'Universities, NGOs, and businesses can offer expertise, student projects, mentoring, or in-kind support that helps Solomon Islanders learn, earn, and grow where they live. Tell us about your idea and we will explore how it fits our programs and local conditions.' },
 ];
 
 const inquiryTypes = {
@@ -32,8 +41,17 @@ const supportTypes = {
 const contact = {
   name: process.env.SRCA_CONTACT_NAME?.trim() || '',
   role: process.env.SRCA_CONTACT_ROLE?.trim() || 'Donor & partner inquiries',
-  email: process.env.SRCA_CONTACT_EMAIL?.trim() || '',
+  email: process.env.SRCA_CONTACT_EMAIL?.trim() || 'solomonriseandcare@gmail.com',
   responseTime: process.env.SRCA_RESPONSE_TIME?.trim() || '',
 };
 
-module.exports = { pillars, audiences, inquiryTypes, supportTypes, contact };
+// Footer details taken from the SR&C company profile.
+const org = {
+  name: 'Solomon Rise & Care Association',
+  tagline: 'Rising Together, Caring Forever',
+  address: ['Unit F, Ace Compound, Kukum Highway', 'Honiara, Solomon Islands', 'PO Box 739'],
+  phones: '+677 715 0132 or +677 756 6868',
+  legal: 'Registered under CT 134 of 2026, Charitable Trust Act',
+};
+
+module.exports = { pillars, audiences, inquiryTypes, supportTypes, contact, org };

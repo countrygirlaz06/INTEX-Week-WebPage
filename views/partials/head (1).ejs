@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= title || 'Solomon Rise & Care Association' %></title>
+<meta name="description" content="Solomon Rise &amp; Care Association empowers Solomon Islands communities through education, basic human needs and job creation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Lora:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+<div class="page">
+<nav class="nav" aria-label="Main">
+  <a class="brand" href="/" aria-label="Solomon Rise and Care home"><%- logo(40, '#ffffff', '#f2c879') %><span><b>SR&amp;C</b><small>Solomon Rise &amp; Care</small></span></a>
+  <a href="/" class="<%= page === 'home' ? 'on' : '' %>">Home</a>
+  <a href="/about" class="<%= page === 'about' ? 'on' : '' %>">About</a>
+  <a href="/businesses" class="<%= page === 'businesses' ? 'on' : '' %>">Our Businesses</a>
+  <a href="/accountability" class="<%= page === 'accountability' ? 'on' : '' %>">Accountability</a>
+  <a href="/inquiry" class="<%= page === 'inquiry' ? 'on' : '' %>">Inquiry</a>
+  <% roleTabs.forEach(function (t) { %>
+    <a href="<%= t.href %>" class="role <%= page === t.key ? 'on' : '' %>"><%= t.label %></a>
+  <% }) %>
+  <a class="donate" href="/donate">Donate</a>
+  <% if (user) { %>
+    <span class="who"><%= user.role_label %>: <%= user.full_name %></span>
+    <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken() %>"><button class="out" type="submit">Log out</button></form>
+  <% } else { %>
+    <a class="login" href="/login">Log in</a>
+  <% } %>
+</nav>
+<% if (flash) { %><div class="flash <%= flash.type === 'ok' ? 'ok' : '' %>" role="status"><%= flash.text %></div><% } %>
+<main id="main">

@@ -1,72 +1,20 @@
-<%- include('partials/header') %>
-<main id="main">
-  <section class="section about-intro">
-    <div class="wrap about-grid">
-      <div class="section-heading">
-        <p class="eyebrow">About SR&amp;C</p>
-        <h1>Working alongside island communities.</h1>
-        <p>Solomon Rise &amp; Care Association is a nonprofit charitable association founded in the Solomon Islands in 2025. We work to help communities access education, clean water, safe shelter, and paid work.</p>
-        <div class="actions">
-          <a class="button button-primary" href="/inquiry?source=about">Make an inquiry <%- include('partials/icon', { icon: 'arrow' }) %></a>
-          <a class="text-link" href="#accountability">Accountability <%- include('partials/icon', { icon: 'arrow' }) %></a>
-        </div>
-      </div>
-      <figure class="about-photo">
-        <img src="/assets/images/coast-small.webp" alt="An illustrated view of a palm-lined coastline and distant islands" width="768" height="512">
-        <figcaption>Illustrative image</figcaption>
-      </figure>
-    </div>
-  </section>
-
-  <section class="section wrap split-section" aria-labelledby="story-title">
-    <div class="section-heading">
-      <p class="eyebrow">Our history</p>
-      <h2 id="story-title">How we started</h2>
-    </div>
-    <div class="body-copy">
-      <p>A couple serving a mission in the Solomon Islands founded SR&amp;C in 2025. The association focuses on three areas: education, basic human needs, and job creation.</p>
-      <p>SR&amp;C starts small businesses and hires local community members. Those jobs give people paid work and a chance to build the skills and experience to run businesses of their own.</p>
-      <a class="text-link" href="/#our-work">Explore our three pillars <%- include('partials/icon', { icon: 'arrow' }) %></a>
-    </div>
-  </section>
-
-  <section class="section impact-section" id="accountability">
-    <div class="wrap">
-      <div class="section-heading">
-        <p class="eyebrow">Accountability</p>
-        <h2>Know who you’re supporting</h2>
-        <p>Find out what SR&amp;C works on and ask our team for current governance or funding information.</p>
-      </div>
-      <div class="card-grid">
-        <article class="pillar-card">
-          <span class="icon-tile"><%- include('partials/icon', { icon: 'document' }) %></span>
-          <h3>Legal status</h3>
-          <p>SR&amp;C is a nonprofit charitable association in the Solomon Islands. Contact the team for registration details.</p>
-        </article>
-        <article class="pillar-card">
-          <span class="icon-tile"><%- include('partials/icon', { icon: 'people' }) %></span>
-          <h3>Board &amp; leadership</h3>
-          <p>Board and leadership details are pending publication.</p>
-        </article>
-        <article class="pillar-card">
-          <span class="icon-tile"><%- include('partials/icon', { icon: 'trend' }) %></span>
-          <h3>Funding &amp; reports</h3>
-          <p>Ask which projects need support and request available reports or governance documents.</p>
-        </article>
-      </div>
-      <a class="text-link standalone-link" href="/inquiry?type=funder&amp;source=about#inquiry-form">Ask for funding or governance details <%- include('partials/icon', { icon: 'arrow' }) %></a>
-    </div>
-  </section>
-
-  <section class="section wrap split-section" aria-labelledby="partners-title">
-    <div class="section-heading">
-      <p class="eyebrow">Partnerships</p>
-      <h2 id="partners-title">Work with us</h2>
-    </div>
-    <div class="body-copy">
-      <p>SR&amp;C welcomes ideas from universities, nonprofits, and businesses. Our team can share information about current partnerships and talk through where your organization can help.</p>
-      <a class="text-link" href="/inquiry?type=partner&amp;source=about#inquiry-form">Propose a partnership <%- include('partials/icon', { icon: 'arrow' }) %></a>
-    </div>
-  </section>
-</main>
+<%- include('partials/head', { page: 'about' }) %>
+<%- include('partials/pagehead', { heading: 'About SR&C', lead: 'A non-profit charitable association in the Solomon Islands, established in 2025 by a couple serving a mission there.' }) %>
+<div class="sec" style="padding-top:28px"><div class="g2" style="align-items:center">
+  <div>
+    <h2 style="font-size:28px;margin-bottom:10px">Who we are</h2>
+    <p style="color:#33443f">Solomon Rise &amp; Care Association (SR&amp;C) was founded to bridge the gap between need and opportunity for Solomon Islands families. Today about 115 people work with SR&amp;C, almost all of them local, building water stations, repairing homes, supporting students and helping families earn a living.</p>
+    <p style="color:#33443f">Our work rests on dignity, faith and self-reliance. We do not give handouts that create dependency. We pay local crews, teach skills, and help people build the experience to run businesses of their own.</p>
+    <p><a class="btn" href="/businesses">See Our Businesses <%- icon('arrow', 16) %></a></p>
+  </div>
+  <img src="/assets/images/team.jpg" alt="The SR&amp;C team in the Honiara office" style="width:100%;border-radius:18px;max-height:360px;object-fit:cover">
+</div></div>
+<div class="sec" style="padding-top:8px">
+  <h2>Our Three Pillars</h2>
+  <div class="g3" style="margin-top:14px">
+    <% pillars.forEach(function (p) { %>
+      <div class="card pillar"><img src="/assets/images/<%= p.image %>" alt="<%= p.alt %>"><div class="bd"><h3><%= p.label %></h3><p><%= p.text %></p></div></div>
+    <% }) %>
+  </div>
+</div>
 <%- include('partials/footer') %>
