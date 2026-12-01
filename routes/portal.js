@@ -23,7 +23,7 @@ module.exports = function portalRoutes({ pool, auth }) {
   router.get('/field-app', auth.requireRole('employee', 'admin'), async (req, res) => {
     const impact = await employeeImpact(pool, req.user.user_id);
     res.render('field-app', {
-      page: 'field-app', title: 'Field App | SR&C', impact, fieldAppUrl: process.env.FIELD_APP_URL || '',
+      page: 'field-app', title: 'Field App | SR&C', impact, fieldAppUrl: process.env.FIELD_APP_URL || '/field',
     });
   });
 

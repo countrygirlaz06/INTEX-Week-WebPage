@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Field entries (temporary)</title>
+</head>
+<body>
+    <h1>Field entries</h1>
+    <p><strong>Temporary page, no login yet.</strong> Stand-in for the admin review screen.</p>
+    <p>
+        Storage: <strong><%= mode %></strong><% if (mode === "memory") { %> (wiped when the server restarts)<% } %> ·
+        <%= entries.length %> entries ·
+        <%= entries.reduce((n, e) => n + e.photos.length, 0) %> photos
+    </p>
+    <p><a href="/admin/field-entries">Refresh</a></p>
+
+    <% if (!entries.length) { %>
+        <p>Nothing synced yet.</p>
+    <% } else { %>
+        <table border="1" cellpadding="6">
+            <thead>
+                <tr>
+                    <th>#</th><th>Received</th><th>By</th><th>Type</th><th>Project / business</th><th>Pillar</th>
+                    <th>Date</th><th>Details</th><th>Location</th><th>Note</th><th>Photos</th><th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                <% entries.forEach(e => { %>
+                    <tr>
+                        <td><%= e.id %></td>
+                        <td><%= new Date(e.received_at).toLocaleString() %></td>
+                        <td><%= e.recorded_by %></td>
+                        <td><%= label[e.entry_type] || e.entry_type %></td>
+                        <td><%= label[e.project] || e.project %></td>
+                        <td><%= label[e.pillar] || e.pillar %></td>
+                        <td><%= e.entry_date instanceof Date ? e.entry_date.toISOString().slice(0, 10) : String(e.entry_date).slice(0, 10) %></td>
+                        <td>
+                            <% if (e.people_served !== null && e.people_served !== undefined) { %><%= e.people_served %> people served<br><% } %>
+                            <% if (e.entry_type === "business") { %>
+                                <%= e.employees %> employees<br>
+                                <%= e.hours_worked %> hours<br>
+                                SBD <%= e.monthly_revenue_sbd %> revenue
+                            <% } %>
+                            <% if (e.story) { %>
+                                <p><%= e.story %></p>
+                                <small>consent: <%= e.consent_by %><%= e.involves_children ? " (guardian)" : "" %></small>
+                            <% } %>
+                        </td>
+                        <td>
+                            <% if (e.latitude !== null && e.latitude !== undefined) { %>
+                                <a href="https://www.openstreetmap.org/?mlat=<%= e.latitude %>&mlon=<%= e.longitude %>#map=14/<%= e.latitude %>/<%= e.longitude %>">
+                                    <%= Number(e.latitude).toFixed(4) %>, <%= Number(e.longitude).toFixed(4) %>
+                                </a>
+                                <% if (e.gps_accuracy_m) { %>(±<%= e.gps_accuracy_m %> m)<% } %>
+                            <% } else { %><strong>missing</strong><% } %>
+                        </td>
+                        <td><%= e.note || "" %></td>
+                        <td>
+                            <% e.photos.forEach(p => { %>
+                                <a href="/admin/photos/<%= p.file_name %>"><img src="/admin/photos/<%= p.file_name %>" width="80" alt="Field photo"></a>
+                                <br><small>consent: <%= p.consent_by %><%= p.shows_children ? " (guardian)" : "" %></small><br>
+                            <% }) %>
+                        </td>
+                        <td><%= e.status %></td>
+                    </tr>
+                <% }) %>
+            </tbody>
+        </table>
+    <% } %>
+</body>
+</html>

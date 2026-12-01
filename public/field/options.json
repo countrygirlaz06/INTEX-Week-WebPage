@@ -1,0 +1,20 @@
+{
+  "types": [
+    { "id": "visit", "name": "Project visit" },
+    { "id": "people_served", "name": "People served" },
+    { "id": "business", "name": "Business metrics" },
+    { "id": "story", "name": "Story" }
+  ],
+  "pillars": [
+    { "id": "education", "name": "Education" },
+    { "id": "basic-needs", "name": "Clean water & shelter" },
+    { "id": "job-creation", "name": "Job creation" }
+  ],
+  "projects": [
+    { "id": "education-support", "name": "Education support (school fees)", "pillar": "education", "business": false },
+    { "id": "water-shelter", "name": "Clean water & shelter projects", "pillar": "basic-needs", "business": false },
+    { "id": "cafe", "name": "Café & shave ice shop", "pillar": "job-creation", "business": true },
+    { "id": "farming", "name": "Farming & gardens", "pillar": "job-creation", "business": true },
+    { "id": "her", "name": "HER Project (Makira)", "pillar": "job-creation", "business": true }
+  ]
+}

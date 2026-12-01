@@ -1,0 +1,585 @@
+// =====================================================================
+// app.js — the field app screens
+// =====================================================================
+// Screens (picked from the ☰ menu or by tapping things):
+//   #new           the entry form (fields follow the brief's table)
+//   #recent        last 30 days, "just mine" or "all entries", each with
+//                  its sync and review status, plus a big SYNC button
+//   #edit/<id>     the same form, filled in, to change an entry
+//   #resolve/<id>  an edit clashed with someone else's: choose per field
+//
+// Saving never waits on the network; syncing happens whenever it can.
+// =====================================================================
+
+(async () => {
+    const $ = (sel) => document.querySelector(sel);
+    const $$ = (sel) => [...document.querySelectorAll(sel)];
+    const form = $("#entry");
+    const whoForm = $("#who");
+    let options = { types: [], pillars: [], projects: [] };
+    let pendingPhotos = [];   // shrunk photos waiting for "Save"
+    let gps = null;
+    let syncing = false;
+    let justSaved = null;     // client_id to highlight on Recent
+    let editing = null;       // the entry being edited (#edit/<id>), or null
+
+    // ---------- helpers ----------
+    // build elements with textContent (never innerHTML with user text,
+    // so a note can't inject HTML into the page)
+    function el(tag, props = {}, ...kids) {
+        const e = Object.assign(document.createElement(tag), props);
+        kids.forEach(k => e.append(k));
+        return e;
+    }
+    const localDay = (d = new Date()) => d.toLocaleDateString("en-CA");   // YYYY-MM-DD, phone's timezone
+    const nameOf = (list, id) => (options[list].find(o => o.id === id) || { name: id }).name;
+    const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+    const me = () => localStorage.getItem("field-name") || "";
+    const isMine = (e) => String(e.recorded_by || "").trim().toLowerCase() === me().trim().toLowerCase();
+    const LABELS = {
+        project: "Project or business", pillar: "Pillar", entry_date: "Date", people_served: "Number of people served",
+        employees: "Employees", hours_worked: "Hours worked", monthly_revenue_sbd: "Revenue (SBD)",
+        story: "Story", note: "Note"
+    };
+    // a field's value, readable
+    function show(field, v) {
+        if (v === null || v === undefined || v === "") return "(empty)";
+        if (field === "project") return nameOf("projects", v);
+        if (field === "pillar") return nameOf("pillars", v);
+        return String(v);
+    }
+
+    // ---------- connection pill ----------
+    function showNet() {
+        const on = navigator.onLine;
+        $("#net").textContent = on ? "Online" : "Offline";
+        $("#net").className = "pill " + (on ? "pill-on" : "pill-off");
+    }
+
+    // ---------- ☰ menu ----------
+    function setMenu(open) {
+        $("#menu").hidden = !open;
+        $("#menu-btn").setAttribute("aria-expanded", String(open));
+    }
+    $("#menu-btn").addEventListener("click", () => setMenu($("#menu").hidden));
+    $("#menu").addEventListener("click", (e) => { if (e.target.closest("a")) setMenu(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenu(false); });
+    document.addEventListener("click", (e) => { if (!e.target.closest(".bar")) setMenu(false); });
+
+    // ---------- screens ----------
+    async function route() {
+        const name = me();
+        whoForm.hidden = !!name;
+        $("#menu-name").textContent = name;
+        setMenu(false);
+
+        const [view, id] = (location.hash.slice(1) || "new").split("/");
+        const screen = { new: "new", edit: "new", recent: "recent", today: "recent", resolve: "resolve" }[view] || "new";
+        ["new", "recent", "resolve"].forEach(v => { $("#view-" + v).hidden = !name || v !== screen; });
+        scrollTo(0, 0);
+        if (!name) return;
+
+        if (view === "edit") {
+            const entry = (await FieldSync.listEntries()).find(e => e.client_id === id);
+            if (!entry) { location.hash = "#recent"; return; }
+            startEdit(entry);
+        } else if (editing) {
+            stopEdit();
+        }
+
+        if (screen === "new") {
+            $("#view-title").textContent = editing ? "Edit entry" : "New entry";
+            $("#recent-saved").hidden = true;
+            justSaved = null;
+            if (!editing && !gps) findLocation();
+        } else if (screen === "recent") {
+            $("#view-title").textContent = "Recent & sync";
+            drawRecent();
+        } else {
+            $("#view-title").textContent = "Choose a version";
+            drawResolve(id);
+        }
+    }
+    addEventListener("hashchange", route);
+
+    // after a save: banner on Recent, the entry highlighted
+    function goRecent(message, clientId) {
+        justSaved = clientId;
+        $("#recent-saved").textContent = message;
+        $("#recent-saved").hidden = false;
+        location.hash = "#recent";
+    }
+
+    // ---------- who's recording (until real login exists) ----------
+    whoForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        localStorage.setItem("field-name", whoForm.staff_name.value.trim());
+        route();
+    });
+    $("#change-name").addEventListener("click", () => {
+        whoForm.staff_name.value = me();
+        localStorage.removeItem("field-name");
+        route();
+    });
+
+    // ---------- entry type -> which fields show ----------
+    function showType() {
+        const type = form.entry_type.value;
+
+        // [data-show="visit people_served"] = only show for those types
+        $$("[data-show]").forEach(n => { n.hidden = !n.dataset.show.split(" ").includes(type); });
+        $$("[data-required-for]").forEach(i => { i.required = i.dataset.requiredFor === type; });
+
+        // business metrics only make sense for a business
+        const keep = form.project.value;
+        const list = options.projects.filter(p => type !== "business" || p.business);
+        form.project.replaceChildren(...list.map(p => el("option", { value: p.id, textContent: p.name })));
+        if (list.some(p => p.id === keep)) form.project.value = keep;
+        else showPillarFor();
+
+        showConsent();
+    }
+    form.querySelectorAll("[name=entry_type]").forEach(r => r.addEventListener("change", showType));
+
+    // picking a project fills in its pillar (staff can still change it)
+    function showPillarFor() {
+        const p = options.projects.find(p => p.id === form.project.value);
+        if (p) form.pillar.value = p.pillar;
+    }
+    form.project.addEventListener("change", showPillarFor);
+
+    // consent is needed for photos or a story (brief); not when editing,
+    // since consent stays as recorded
+    function showConsent() {
+        $("#consent").hidden = !!editing || (pendingPhotos.length === 0 && form.entry_type.value !== "story");
+    }
+
+    // ---------- edit mode ----------
+    // the same form, filled in. type, photos, consent and GPS can't
+    // change; any edit sends the entry back for review.
+    function startEdit(entry) {
+        editing = entry;
+        form.querySelector(`[name=entry_type][value="${entry.entry_type}"]`).checked = true;
+        form.querySelectorAll("[name=entry_type]").forEach(r => { r.disabled = true; });
+        showType();
+        FieldSync.EDITABLE.forEach(f => { form[f].value = entry[f] === null || entry[f] === undefined ? "" : entry[f]; });
+        $("#new-only").hidden = true;
+        $("#consent").hidden = true;
+        $("#mini-sync").hidden = true;
+        $("#edit-info").textContent = "Recorded by " + entry.recorded_by + " on " + entry.entry_date + "." +
+            (entry.synced_at ? " Saving sends it back for review." : "");
+        $("#edit-info").hidden = false;
+        $("#save").textContent = "Save changes";
+        $("#edit-cancel").hidden = false;
+        showError("");
+    }
+
+    function stopEdit() {
+        editing = null;
+        form.querySelectorAll("[name=entry_type]").forEach(r => { r.disabled = false; });
+        FieldSync.EDITABLE.filter(f => !["project", "pillar", "entry_date"].includes(f)).forEach(f => { form[f].value = ""; });
+        $("#entry-date").value = localDay();
+        $("#new-only").hidden = false;
+        $("#mini-sync").hidden = false;
+        $("#edit-info").hidden = true;
+        $("#save").textContent = "Save on this phone";
+        $("#edit-cancel").hidden = true;
+        showType();
+    }
+
+    // ---------- photos: shrink BEFORE saving ----------
+    // a phone photo is 3-5 MB; this makes it ~150-250 KB. that's the
+    // difference between uploading on 3G and not.
+    async function shrink(file) {
+        const img = await createImageBitmap(file, { imageOrientation: "from-image" });
+        const draw = (max) => {
+            const scale = Math.min(1, max / Math.max(img.width, img.height));
+            const c = el("canvas", { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
+            c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+            return c;
+        };
+        const blob = await new Promise(r => draw(1280).toBlob(r, "image/jpeg", 0.7));
+        const thumb = draw(160).toDataURL("image/jpeg", 0.6);   // tiny copy for the list
+        img.close();
+        return { blob, thumb };
+    }
+
+    $("#photos").addEventListener("change", async (e) => {
+        const files = [...e.target.files];
+        e.target.value = "";   // lets them add more in a second go
+        for (const f of files) {
+            try {
+                pendingPhotos.push(await shrink(f));
+            } catch {
+                showError("Couldn't read one of those photos. Try taking it again.");
+            }
+        }
+        drawPreviews();
+    });
+
+    function drawPreviews() {
+        $("#previews").replaceChildren(...pendingPhotos.map((p, i) => {
+            const remove = el("button", { type: "button", className: "x", textContent: "×", ariaLabel: "Remove photo" });
+            remove.addEventListener("click", () => { pendingPhotos.splice(i, 1); drawPreviews(); });
+            return el("span", { className: "thumb" }, el("img", { src: p.thumb, alt: "" }), remove);
+        }));
+        showConsent();
+    }
+
+    $("#shows-children").addEventListener("change", (e) => {
+        $("#guardian-row").hidden = !e.target.checked;
+    });
+
+    // ---------- GPS: captured automatically ----------
+    // satellites, not data, so it works with no signal. if the phone
+    // can't get a fix (indoors, permission off) the entry still saves and
+    // the reviewer sees "location missing" rather than losing the entry.
+    function findLocation() {
+        const status = $("#gps-status");
+        $("#gps-retry").hidden = true;
+        if (!("geolocation" in navigator)) { status.textContent = "This phone can't share location."; return; }
+        status.textContent = "Finding location…";
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                gps = { latitude: pos.coords.latitude, longitude: pos.coords.longitude, gps_accuracy_m: pos.coords.accuracy };
+                status.textContent = "📍 Location captured (±" + Math.round(pos.coords.accuracy) + " m)";
+            },
+            (err) => {
+                gps = null;
+                status.textContent = err.code === 1
+                    ? "Location is blocked. Allow it in the phone's settings."
+                    : "No location yet. Try outside.";
+                $("#gps-retry").hidden = false;
+            },
+            { enableHighAccuracy: true, timeout: 60000, maximumAge: 120000 }
+        );
+    }
+    $("#gps-retry").addEventListener("click", findLocation);
+
+    // ---------- save (new entry or edit) ----------
+    function showError(msg) {
+        $("#form-error").textContent = msg;
+        $("#form-error").hidden = !msg;
+    }
+
+    // the editable fields, keeping only what applies to this type
+    function readFields(type) {
+        return {
+            project: form.project.value,
+            pillar: form.pillar.value,
+            entry_date: form.entry_date.value,
+            people_served: ["visit", "people_served"].includes(type) ? form.people_served.value : null,
+            employees: type === "business" ? form.employees.value : null,
+            hours_worked: type === "business" ? form.hours_worked.value : null,
+            monthly_revenue_sbd: type === "business" ? form.monthly_revenue_sbd.value : null,
+            story: type === "story" ? form.story.value.trim() : null,
+            note: form.note.value.trim()
+        };
+    }
+
+    form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        showError("");
+        if (!form.reportValidity()) return;
+
+        if (editing) return saveEdit();
+
+        const type = form.entry_type.value;
+        const needsConsent = pendingPhotos.length > 0 || type === "story";
+
+        // consent rules (the server checks these again)
+        if (needsConsent) {
+            const what = type === "story" ? "story" : "photos";
+            if (!form.consent_by.value.trim()) return showError("Enter who gave consent for the " + what + ".");
+            if (!form.consent_ok.checked) return showError("Confirm everyone shown or quoted agreed.");
+            if (form.shows_children.checked && !form.guardian_consent.checked) {
+                return showError("Children need a parent or guardian's consent. Remove the " + what + " if you don't have it.");
+            }
+        }
+
+        const now = new Date().toISOString();
+        const consent = {
+            consent_by: form.consent_by.value.trim(),
+            children: form.shows_children.checked,
+            guardian: form.guardian_consent.checked
+        };
+        const isStory = type === "story";
+        const entry = {
+            client_id: crypto.randomUUID(),   // made here, so retries can't duplicate it
+            entry_type: type,
+            ...readFields(type),
+            consent_by: isStory ? consent.consent_by : null,
+            consent_at: isStory ? now : null,
+            involves_children: isStory && consent.children,
+            guardian_consent: isStory && consent.guardian,
+            latitude: gps ? gps.latitude : null,
+            longitude: gps ? gps.longitude : null,
+            gps_accuracy_m: gps ? gps.gps_accuracy_m : null,
+            recorded_by: me(),
+            recorded_at: now
+        };
+        const photos = pendingPhotos.map(p => ({
+            client_id: crypto.randomUUID(),
+            entry_client_id: entry.client_id,
+            blob: p.blob,
+            thumb: p.thumb,
+            consent_by: consent.consent_by,
+            consent_at: now,
+            shows_children: consent.children,
+            guardian_consent: consent.guardian
+        }));
+
+        $("#save").disabled = true;
+        try {
+            await FieldSync.saveEntry(entry, photos);
+        } catch {
+            return showError("Couldn't save on this phone. Is the storage full?");
+        } finally {
+            $("#save").disabled = false;
+        }
+
+        // ask the browser not to clear our storage when space runs low
+        if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+
+        // clear the form but keep type, project, pillar and date: faster
+        // when entering several in a row
+        ["people_served", "employees", "hours_worked", "monthly_revenue_sbd", "story", "note", "consent_by"]
+            .forEach(n => { form[n].value = ""; });
+        ["consent_ok", "shows_children", "guardian_consent"].forEach(n => { form[n].checked = false; });
+        $("#guardian-row").hidden = true;
+        pendingPhotos = [];
+        drawPreviews();
+        gps = null;
+        findLocation();   // fresh fix for the next entry
+
+        goRecent("✓ Saved on this phone" + (photos.length ? " with " + plural(photos.length, "photo", "photos") : "") +
+            (entry.latitude === null ? " (no location)" : "") + ".", entry.client_id);
+        requestSync();
+    });
+
+    async function saveEdit() {
+        const fields = readFields(editing.entry_type);
+        const changed = FieldSync.differences(fields, editing);
+        const id = editing.client_id;
+        if (!changed.length) { location.hash = "#recent"; return; }   // nothing changed
+        $("#save").disabled = true;
+        try {
+            await FieldSync.editEntry(id, fields, me());
+        } catch {
+            return showError("Couldn't save on this phone. Try again.");
+        } finally {
+            $("#save").disabled = false;
+        }
+        goRecent("✓ Changes saved on this phone.", id);
+        requestSync();
+    }
+
+    // ---------- Recent screen ----------
+    // sync state first (what this phone still has to do), then review
+    // state (what the office decided)
+    function entryStatus(e) {
+        const waitingPhotos = e.photos.filter(p => !p.synced_at && !p.rejected).length;
+        if (e.rejected) return { text: "Not accepted: " + e.rejected, cls: "bad" };
+        if (!e.synced_at) return { text: "Waiting to sync", cls: "wait" };
+        if (e.conflict) return { text: "Needs your choice", cls: "bad" };
+        if (e.edit && e.edit.rejected) return { text: "Edit not accepted: " + e.edit.rejected, cls: "bad" };
+        if (e.edit) return { text: "Edits pending sync", cls: "wait" };
+        if (waitingPhotos) return { text: "Synced · " + plural(waitingPhotos, "photo", "photos") + " waiting", cls: "wait" };
+        return { text: "✓ Synced", cls: "good" };
+    }
+
+    function entryItem(e) {
+        const s = entryStatus(e);
+        const when = new Date(e.recorded_at);
+        const whenText = (localDay(when) === localDay() ? "Today" : when.toLocaleDateString([], { day: "numeric", month: "short" })) +
+            " " + when.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        let details = nameOf("types", e.entry_type);
+        if (e.people_served !== null && e.people_served !== undefined && e.people_served !== "") details += " · " + e.people_served + " people";
+        if (e.entry_type === "business") details += " · " + e.employees + " staff · " + e.hours_worked + " hrs · SBD " + e.monthly_revenue_sbd;
+        const hasLocation = e.has_location !== undefined ? e.has_location : e.latitude !== null && e.latitude !== undefined;
+
+        const top = el("div", { className: "entry-top" },
+            el("strong", { textContent: nameOf("projects", e.project) }),
+            el("span", { className: "status " + s.cls, textContent: s.text }));
+        const meta = [whenText];
+        if (!isMine(e)) meta.push("by " + e.recorded_by);
+        const li = el("li", { className: "entry " + s.cls },
+            top,
+            el("div", { className: "small", textContent: meta.join(" · ") + " · " + details + (hasLocation ? " · 📍" : " · no location") }));
+
+        // review status from the office (only once the server has it)
+        if (e.synced_at && e.status) {
+            li.append(el("span", { className: "review review-" + e.status.split(" ")[0].toLowerCase(), textContent: e.status }));
+        }
+        if (e.story) li.append(el("div", { className: "note", textContent: e.story.length > 140 ? e.story.slice(0, 140) + "…" : e.story }));
+        if (e.note) li.append(el("div", { className: "note", textContent: e.note }));
+        if (e.photos.length) {
+            li.append(el("div", { className: "thumbs" }, ...e.photos.map(p => el("img", { src: p.thumb, alt: "" }))));
+        } else if (e.photo_count) {
+            li.append(el("div", { className: "small", textContent: "📷 " + e.photo_count + " (on the server)" }));
+        }
+        const badPhoto = e.photos.find(p => p.rejected);
+        if (badPhoto) li.append(el("div", { className: "error", textContent: "Photo not accepted: " + badPhoto.rejected }));
+
+        const actions = el("div", { className: "actions" });
+        if (e.conflict) {
+            actions.append(el("a", { className: "btn-small btn-alert", href: "#resolve/" + e.client_id, textContent: "Choose a version" }));
+        } else {
+            actions.append(el("a", { className: "link", href: "#edit/" + e.client_id, textContent: "Edit" }));
+        }
+        // only entries the server doesn't have yet can be deleted here
+        if (!e.synced_at) {
+            const del = el("button", { type: "button", className: "link", textContent: "Delete" });
+            del.addEventListener("click", async () => {
+                if (confirm("Delete this entry from the phone? It hasn't synced, so it will be gone.")) {
+                    await FieldSync.deleteEntry(e.client_id);
+                }
+            });
+            actions.append(del);
+        }
+        li.append(actions);
+        if (e.client_id === justSaved) li.classList.add("just-saved");
+        return li;
+    }
+
+    async function drawRecent() {
+        const all = await FieldSync.listEntries();
+        const filter = localStorage.getItem("field-filter") || "mine";
+        form.ownerDocument.querySelector(`[name=who_filter][value="${filter}"]`).checked = true;
+        // conflicts float to the top: they need a person
+        const list = all.filter(e => filter === "all" || isMine(e))
+            .sort((a, b) => (b.conflict ? 1 : 0) - (a.conflict ? 1 : 0));
+        $("#recent-list").replaceChildren(...list.map(entryItem));
+        if (!list.length) {
+            $("#recent-list").append(el("li", { className: "empty",
+                textContent: filter === "all" ? "No entries in the last 30 days." : "You have no entries in the last 30 days." }));
+        }
+    }
+    $$("[name=who_filter]").forEach(r => r.addEventListener("change", () => {
+        localStorage.setItem("field-filter", r.value);
+        drawRecent();
+    }));
+
+    // ---------- conflict: choose per field ----------
+    let resolving = null;
+    async function drawResolve(id) {
+        const e = (await FieldSync.listEntries()).find(x => x.client_id === id);
+        if (!e || !e.conflict) { location.hash = "#recent"; return; }
+        resolving = e;
+        const theirs = e.conflict.server;
+        const fields = FieldSync.differences(e.edit.fields, theirs);
+        $("#resolve-intro").textContent = (theirs.updated_by || "Someone") + " changed this " +
+            nameOf("projects", theirs.project) + " entry on the server while you were editing it. " +
+            "For each difference, choose which to keep. Nothing is saved until you do.";
+        $("#resolve-fields").replaceChildren(...fields.map(f => el("fieldset", { className: "pick" },
+            el("legend", { textContent: LABELS[f] }),
+            el("label", {}, el("input", { type: "radio", name: "pick_" + f, value: "mine", required: true }),
+                el("span", {}, el("b", { textContent: "Yours: " }), show(f, e.edit.fields[f]))),
+            el("label", {}, el("input", { type: "radio", name: "pick_" + f, value: "theirs", required: true }),
+                el("span", {}, el("b", { textContent: (theirs.updated_by || "Server") + "'s: " }), show(f, theirs[f]))))));
+        $("#resolve-error").hidden = true;
+    }
+    const pickAll = (which) => $$("#resolve-fields input[value=" + which + "]").forEach(r => { r.checked = true; });
+    $("#keep-mine").addEventListener("click", () => pickAll("mine"));
+    $("#keep-theirs").addEventListener("click", () => pickAll("theirs"));
+
+    $("#resolve").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        if (!$("#resolve").reportValidity()) return;
+        const theirs = resolving.conflict.server;
+        // start from their version, take mine wherever I picked mine
+        const chosen = {};
+        FieldSync.EDITABLE.forEach(f => {
+            const pick = $("#resolve").querySelector(`[name=pick_${f}]:checked`);
+            chosen[f] = pick && pick.value === "mine" ? resolving.edit.fields[f] : theirs[f];
+        });
+        await FieldSync.resolveConflict(resolving.client_id, chosen, me());
+        goRecent("✓ Your choice is saved. It goes up with the next sync.", resolving.client_id);
+        requestSync();
+    });
+
+    // ---------- sync status everywhere ----------
+    async function drawStatus(note) {
+        const c = await FieldSync.counts();
+        const total = c.entries + c.edits + c.photos;
+        const parts = [];
+        if (c.entries) parts.push(plural(c.entries, "entry", "entries"));
+        if (c.edits) parts.push(plural(c.edits, "edit", "edits"));
+        if (c.photos) parts.push(plural(c.photos, "photo", "photos"));
+        let text = parts.length ? parts.join(", ").replace(/, ([^,]*)$/, " and $1") + " waiting to sync." : "Everything is synced.";
+        if (c.conflicts) text += " " + plural(c.conflicts, "entry needs", "entries need") + " your choice.";
+
+        $("#mini-status").textContent = text;
+        $("#menu-badge").textContent = total + c.conflicts;
+        $("#menu-badge").hidden = !(total + c.conflicts);
+        if (!syncing) {
+            $("#sync-count").textContent = !navigator.onLine ? "offline" : total ? total + " waiting" : "all synced ✓";
+            $("#sync-status").textContent = text + (note ? " " + note : "");
+        }
+        $("#sync-btn").classList.toggle("done", !total);
+    }
+
+    async function syncNow() {
+        if (syncing) return;
+        if (!navigator.onLine) return drawStatus("You're offline; it'll send when you have signal.");
+        syncing = true;
+        $("#sync-btn").classList.add("busy");
+        $("#sync-btn").disabled = true;
+        $("#sync-count").textContent = "syncing…";
+        $("#sync-status").textContent = "Sending and checking for updates…";
+        let result;
+        try {
+            result = await FieldSync.syncAll();
+        } finally {
+            syncing = false;
+            $("#sync-btn").classList.remove("busy");
+            $("#sync-btn").disabled = false;
+        }
+        await drawStatus(result.reachedServer ? "" : "Couldn't reach the server; will keep trying.");
+    }
+
+    async function requestSync() {
+        // Android: let the browser sync even after the app is closed
+        try {
+            const reg = await navigator.serviceWorker.ready;
+            if (reg.sync) await reg.sync.register("field-sync");
+        } catch { /* not supported (iPhone): the triggers below cover it */ }
+        syncNow();
+    }
+
+    $("#sync-btn").addEventListener("click", syncNow);
+    addEventListener("online", () => { showNet(); syncNow(); });
+    addEventListener("offline", () => { showNet(); drawStatus(); });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) syncNow(); });
+    // keep trying while the app is open; a quiet check for other
+    // people's changes every 5 minutes, a quicker retry if we owe the
+    // server something
+    let ticks = 0;
+    setInterval(async () => {
+        ticks++;
+        const c = await FieldSync.counts();
+        if (navigator.onLine && (c.entries || c.edits || c.photos || ticks % 5 === 0)) syncNow();
+    }, 60000);
+
+    // redraw whenever the page OR the service worker changes something
+    FieldSync.onChange(() => {
+        drawStatus();
+        if (!$("#view-recent").hidden) drawRecent();
+    });
+
+    // ---------- start ----------
+    showNet();
+    $("#entry-date").value = localDay();
+    $("#entry-date").max = localDay();
+    try {
+        options = await (await fetch("/assets/field/options.json")).json();
+    } catch {
+        showError("Couldn't load the project list. Open the app once with signal.");
+    }
+    form.pillar.replaceChildren(...options.pillars.map(p => el("option", { value: p.id, textContent: p.name })));
+    showType();
+    showPillarFor();
+    await route();
+    await drawStatus();
+    syncNow();
+})();

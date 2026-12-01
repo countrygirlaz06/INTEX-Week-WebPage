@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en" data-field-page="app" data-allow-browser="<%= allowBrowser ? 'true' : 'false' %>">
+<head>
+    <%- include("partials/field-head") %>
+    <title>SR&amp;C Field</title>
+    <script src="/assets/field/gate.js"></script>
+    <link rel="stylesheet" href="/assets/field/field.css">
+</head>
+<body>
+    <header class="bar">
+        <button type="button" id="menu-btn" class="menu-btn" aria-expanded="false" aria-controls="menu" aria-label="Menu">
+            <span></span><span></span><span></span>
+        </button>
+        <strong id="view-title">New entry</strong>
+        <span id="net" class="pill">…</span>
+
+        <%# screens: #new, #recent, #edit/<id>, #resolve/<id>. hash links
+            mean the phone's back button works and there are no extra pages
+            to cache. %>
+        <nav id="menu" class="menu" hidden>
+            <a href="#new">
+                <span class="menu-icon" aria-hidden="true">＋</span> New entry
+            </a>
+            <a href="#recent">
+                <span class="menu-icon" aria-hidden="true">⟳</span> Recent &amp; sync
+                <span id="menu-badge" class="badge" hidden></span>
+            </a>
+            <button type="button" id="change-name" class="menu-small">Not <span id="menu-name"></span>? Change name</button>
+        </nav>
+    </header>
+
+    <main>
+        <%# asked once, remembered on this phone. replaced by a real staff
+            login later. %>
+        <form id="who" class="card" hidden>
+            <h2>Who's recording?</h2>
+            <label>Your name
+                <input name="staff_name" required maxlength="100" autocomplete="name">
+            </label>
+            <button type="submit">Continue</button>
+        </form>
+
+        <!-- ==================== NEW ENTRY ==================== -->
+        <section id="view-new" class="view" hidden>
+            <a class="card mini-sync" href="#recent" id="mini-sync">
+                <span id="mini-status">Checking…</span>
+                <span class="mini-link">Recent &amp; sync →</span>
+            </a>
+
+            <%# fields follow the brief's "Field entries" table %>
+            <%# the same form edits an entry (#edit/<id>): type, photos,
+                consent and GPS stay as recorded; the rest can change %>
+            <form id="entry" class="card">
+                <p id="edit-info" class="edit-info" hidden></p>
+
+                <fieldset class="choice">
+                    <legend>Entry type</legend>
+                    <label><input type="radio" name="entry_type" value="visit" checked> Project visit</label>
+                    <label><input type="radio" name="entry_type" value="people_served"> People served</label>
+                    <label><input type="radio" name="entry_type" value="business"> Business metrics</label>
+                    <label><input type="radio" name="entry_type" value="story"> Story</label>
+                </fieldset>
+
+                <label>Project or business
+                    <select name="project" id="project" required></select>
+                </label>
+
+                <label>Pillar
+                    <select name="pillar" id="pillar" required></select>
+                </label>
+
+                <label>Date
+                    <input type="date" name="entry_date" id="entry-date" required>
+                </label>
+
+                <div data-show="visit people_served">
+                    <label>Number of people served <span class="opt" data-show="visit">(optional)</span>
+                        <input type="number" name="people_served" min="0" max="1000000" step="1" inputmode="numeric" data-required-for="people_served">
+                    </label>
+                </div>
+
+                <div data-show="business">
+                    <label>Employees
+                        <input type="number" name="employees" min="0" max="1000000" step="1" inputmode="numeric" data-required-for="business">
+                    </label>
+                    <label>Hours worked this month (all staff)
+                        <input type="number" name="hours_worked" min="0" step="0.5" inputmode="decimal" data-required-for="business">
+                    </label>
+                    <label>Revenue this month (SBD)
+                        <input type="number" name="monthly_revenue_sbd" min="0" step="0.01" inputmode="decimal" data-required-for="business">
+                    </label>
+                </div>
+
+                <div data-show="story">
+                    <label>Story
+                        <textarea name="story" maxlength="3000" rows="6" data-required-for="story"
+                            placeholder="What happened, in their words if possible"></textarea>
+                    </label>
+                </div>
+
+                <div id="new-only">
+                <label>Photos (optional)
+                    <input type="file" id="photos" accept="image/*" multiple>
+                </label>
+                <div id="previews" class="thumbs"></div>
+
+                <%# brief: consent recorded for each person shown (checkbox
+                    and name) if photos or a story; children need a guardian %>
+                <fieldset id="consent" class="consent" hidden>
+                    <legend>Consent</legend>
+                    <label>Who gave consent?
+                        <input name="consent_by" maxlength="100" placeholder="Name of the person, or guardian">
+                    </label>
+                    <label class="check"><input type="checkbox" name="consent_ok"> Everyone shown or quoted agreed to SR&amp;C using this</label>
+                    <label class="check"><input type="checkbox" name="shows_children" id="shows-children"> Includes children</label>
+                    <label class="check" id="guardian-row" hidden><input type="checkbox" name="guardian_consent"> A parent or guardian agreed</label>
+                </fieldset>
+
+                <%# location is captured automatically (brief). it uses
+                    satellites, so it works without data signal. %>
+                <p class="gps-line">
+                    <span id="gps-status" class="small">Finding location…</span>
+                    <button type="button" id="gps-retry" class="link" hidden>Try again</button>
+                </p>
+                </div>
+
+                <label>Note (optional)
+                    <textarea name="note" maxlength="500" rows="3"></textarea>
+                    <span class="small">Don't include names or personal details of the people you serve.</span>
+                </label>
+
+                <p id="form-error" class="error" role="alert" hidden></p>
+                <button type="submit" id="save">Save on this phone</button>
+                <a href="#recent" id="edit-cancel" class="cancel" hidden>Cancel</a>
+            </form>
+        </section>
+
+        <!-- ==================== RECENT & SYNC ==================== -->
+        <section id="view-recent" class="view" hidden>
+            <%# shown right after a save brings them here %>
+            <p id="recent-saved" class="saved-banner" role="status" hidden></p>
+
+            <div class="sync-hero">
+                <button type="button" id="sync-btn" class="sync-circle">
+                    <span class="sync-word">SYNC</span>
+                    <span id="sync-count" class="sync-count"></span>
+                </button>
+                <p id="sync-status" class="sync-status" aria-live="polite"></p>
+            </div>
+
+            <%# the team's last 30 days (pulled from the server on each sync)
+                plus anything on this phone that hasn't gone up yet %>
+            <div class="list-head">
+                <h2 class="list-h">Recent <span class="small">last 30 days</span></h2>
+                <div class="seg" role="radiogroup" aria-label="Show">
+                    <label><input type="radio" name="who_filter" value="mine" checked> Just mine</label>
+                    <label><input type="radio" name="who_filter" value="all"> All entries</label>
+                </div>
+            </div>
+            <ul id="recent-list" class="entries"></ul>
+        </section>
+
+        <!-- ==================== RESOLVE A CONFLICT ==================== -->
+        <%# brief: "if two people edit the same record before syncing,
+            nothing is lost silently; staff see both versions and choose" %>
+        <section id="view-resolve" class="view" hidden>
+            <form id="resolve" class="card">
+                <h2>Two versions of this entry</h2>
+                <p id="resolve-intro"></p>
+                <div class="quick">
+                    <button type="button" id="keep-mine" class="btn-small">Keep all mine</button>
+                    <button type="button" id="keep-theirs" class="btn-small">Keep all theirs</button>
+                </div>
+                <div id="resolve-fields"></div>
+                <p id="resolve-error" class="error" role="alert" hidden></p>
+                <button type="submit">Save my choices</button>
+                <a href="#recent" class="cancel">Decide later</a>
+            </form>
+        </section>
+    </main>
+
+    <script src="/assets/field/install.js"></script>
+    <script src="/assets/field/sync.js"></script>
+    <script src="/assets/field/app.js"></script>
+</body>
+</html>
