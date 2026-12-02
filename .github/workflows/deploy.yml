@@ -18,3 +18,6 @@ jobs:
           region: ap-southeast-2
           version_label: ${{ github.sha }}
           deployment_package: deploy.zip
+          version_label: ${{ github.sha }}
+          use_existing_version_if_available: "true"
+          deployment_package: deploy.zip
