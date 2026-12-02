@@ -25,8 +25,8 @@
       <p class="hint">The five most recently synced submissions across the team.</p>
       <% if (!entries.length) { %><p class="admin-empty">No field entries synced yet. Employee submissions will appear here.</p><% } %>
       <ul class="admin-list"><% entries.forEach(function (e) { %><li>
-        <div><span class="admin-item-title"><%= e.project %></span><p><%= e.employee || 'Former employee' %> · <%= e.entry_type.replace(/_/g, ' ') %></p><small><%= adminWhen(e.received_at) %></small></div>
-        <span class="admin-badge <%= e.status === 'Pending review' ? 'attention' : '' %>"><%= e.status %></span>
+        <div><a class="admin-item-title" href="/admin/field-entries/<%= e.entry_id %>"><%= e.project %></a><p><%= e.employee || 'Former employee' %> · <%= e.entry_type.replace(/_/g, ' ') %></p><small><%= adminWhen(e.received_at) %></small></div>
+        <div class="admin-item-end"><span class="admin-badge <%= e.status === 'Pending review' ? 'attention' : '' %>"><%= e.status %></span><a class="admin-subtext" href="/admin/field-entries/<%= e.entry_id %>" aria-label="More about <%= e.project %>">More →</a></div>
       </li><% }) %></ul>
     </section>
   </div>
@@ -38,6 +38,6 @@
     <% employees.forEach(function (e) { %><tr><th scope="row"><%= e.full_name %></th><td><%= e.status %></td><td><%= adminWhen(e.last_sync) %></td><td><%= e.recent_entries %></td><td><%= e.pending_entries %></td></tr><% }) %>
     </tbody></table></div><% } %>
   </section>
-  <p class="hint admin-footnote">Times shown in Solomon Islands time. Refresh to see new submissions. Field entries currently open in the existing read-only listing.</p>
+  <p class="hint admin-footnote">Times shown in Solomon Islands time. Refresh to see new submissions.</p>
 </div></div>
 <%- include('../partials/footer') %>

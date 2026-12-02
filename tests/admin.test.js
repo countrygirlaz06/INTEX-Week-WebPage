@@ -14,6 +14,8 @@ const { ROLE_INFO } = require('../lib/roles');
 const { dateLong } = require('../lib/format');
 const { overview, inquiryFilters, inquiryList, inquiryDetail } = require('../lib/adminOverview');
 const userList = require('../lib/adminUsers');
+const { createFieldStore } = require('../db/field-store');
+const fieldView = require('../lib/adminFieldEntries');
 
 let db, server, origin, contactId;
 before(async () => {
@@ -82,6 +84,7 @@ before(async () => {
     },
   };
   app.use(require('../routes/admin')({ pool, auth: makeAuth(db), csrf }));
+  app.use(require('../field')({ pool, auth: makeAuth(db), production: false }));
   app.use((error, req, res, next) => res.status(500).send(error.stack));
   server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
@@ -120,7 +123,7 @@ test('inquiry filters combine status, ownership and closed exclusion safely', as
 });
 
 test('admin, editor and viewer can read; other roles and visitors cannot', async () => {
-  for (const url of ['/admin', '/admin/inquiries', `/admin/inquiries/${contactId}`, '/admin/users', '/admin/activity']) {
+  for (const url of ['/admin', '/admin/inquiries', `/admin/inquiries/${contactId}`, '/admin/users', '/admin/activity', '/admin/field-entries', '/admin/field-entries/1']) {
     for (const role of ['admin', 'editor', 'viewer']) {
       const response = await request(url, role);
       assert.equal(response.status, 200, `${role} ${url}: ${await response.text()}`);
@@ -282,5 +285,92 @@ test('empty database renders useful overview and queue empty states', async () =
     assert.ok(html.includes('No field entries synced yet.'));
     assert.ok(html.includes('No active or invited employee accounts yet.'));
     assert.ok((await (await request('/admin/inquiries')).text()).includes('No inquiries match these filters.'));
+    const field = await (await request('/admin/field-entries')).text();
+    assert.ok(field.includes('No entries are pending review.'));
+    assert.ok(field.includes('No approved entries yet.'));
   } finally { await db.query('ROLLBACK TO SAVEPOINT empty_state'); }
+});
+
+test('field entries separate pending from approved and sort by received time', async () => {
+  await db.query('SAVEPOINT field_sections');
+  try {
+    const ids = [];
+    for (const [status, days, workDays] of [['Pending review', 12, 12], ['Approved', 1, 40], ['Approved', 4, 1], ['Rejected', 0, 0]]) {
+      ids.push((await db.query(`INSERT INTO srca.field_entries
+        (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, received_at, status, people_served)
+        VALUES ($1, 1, 2, 'people_served', current_date - $2::int, now(), now() - make_interval(days => $3), $4, 0)
+        RETURNING entry_id`, [randomUUID(), workDays, days, status])).rows[0].entry_id);
+    }
+    const store = createFieldStore(db);
+    const grouped = fieldView.groups(await store.listEntries());
+    assert.deepEqual(grouped.pending.map(e => e.id), [ids[0], '1']);
+    assert.deepEqual(grouped.approved.map(e => e.id), [ids[1], ids[2], '2']);
+    assert.deepEqual(grouped.rejected.map(e => e.id), [ids[3]]);
+    const html = await (await request('/admin/field-entries')).text();
+    assert.ok(html.indexOf('id="pending-review"') < html.indexOf('id="approved-entries"'));
+    assert.ok(html.indexOf('id="approved-entries"') < html.indexOf('id="rejected-entries"'));
+    assert.ok(html.indexOf(`id="entry-${ids[1]}"`) < html.indexOf(`id="entry-${ids[2]}"`), 'Approved order uses received time, not field work date.');
+    assert.ok(!/<th[^>]*>Status<\/th>/.test(html));
+    assert.equal((html.match(/<thead>([\s\S]*?)<\/thead>/)[1].match(/<th\b/g) || []).length, 5);
+    assert.ok(html.includes('0 people served'));
+    assert.match(html, /class="field-entry-expand" hidden/);
+  } finally { await db.query('ROLLBACK TO SAVEPOINT field_sections'); }
+});
+
+test('More details show type-specific data, escaped notes, photos and consent', async () => {
+  await db.query('SAVEPOINT field_details');
+  try {
+    const id = (await db.query(`INSERT INTO srca.field_entries
+      (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, status,
+       employees, hours_worked, monthly_revenue_sbd, note, latitude, longitude, gps_accuracy_m)
+      VALUES ($1, 1, 2, 'business', current_date, now(), 'Approved', 0, 12.5, 1234.50,
+        '<script>private note</script>', -9.43, 159.95, 8) RETURNING entry_id`, [randomUUID()])).rows[0].entry_id;
+    for (const [name, withdrawn] of [['sample field.jpg', false], ['withdrawn.jpg', true]]) {
+      await db.query(`INSERT INTO srca.field_photos
+        (client_id, entry_id, photo_num, file_name, consent_by, consent_at, withdrawn_at)
+        VALUES ($1, $2, $3, $4, 'Sample consent giver', now(), CASE WHEN $5 THEN now() ELSE NULL END)`,
+      [randomUUID(), id, withdrawn ? 2 : 1, name, withdrawn]);
+    }
+    const store = createFieldStore(db);
+    const entry = await store.getAdminEntry(id);
+    assert.equal(entry.photos.length, 2);
+    assert.equal((await store.getAdminEntry('1')).photos.length, 0);
+    const response = await request(`/admin/field-entries/${id}`);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.ok(html.includes('Business figures'));
+    assert.match(html, /<dt>Employees<\/dt><dd>0<\/dd>/);
+    assert.ok(html.includes('12.5'));
+    assert.ok(html.includes('1,234.50'));
+    assert.ok(html.includes('&lt;script&gt;private note&lt;/script&gt;'));
+    assert.ok(!html.includes('<script>private note</script>'));
+    assert.ok(html.includes('/admin/photos/sample%20field.jpg'));
+    assert.ok(html.includes('Sample consent giver'));
+    assert.ok(html.includes('Photo 2: consent withdrawn'));
+    assert.ok(!html.includes('/admin/photos/withdrawn.jpg'));
+    assert.ok(html.includes('openstreetmap.org'));
+    assert.ok(html.includes('GPS accuracy ±8 m'));
+  } finally { await db.query('ROLLBACK TO SAVEPOINT field_details'); }
+});
+
+test('story details handle withdrawn consent and links reject invalid or missing entries', async () => {
+  await db.query('SAVEPOINT field_story');
+  try {
+    const id = (await db.query(`INSERT INTO srca.field_entries
+      (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, story,
+       story_consent_by, story_consent_at, story_withdrawn_at)
+      VALUES ($1, 1, 2, 'story', current_date, now(), 'Withdrawn private story text', 'Sample consent giver', now(), now())
+      RETURNING entry_id`, [randomUUID()])).rows[0].entry_id;
+    const html = await (await request(`/admin/field-entries/${id}`)).text();
+    assert.ok(html.includes('Story consent withdrawn'));
+    assert.ok(!html.includes('Withdrawn private story text'));
+    assert.ok(html.includes('No location recorded.'));
+    assert.ok(html.includes('No note provided.'));
+    assert.ok(html.includes('No photos attached.'));
+    const overviewHtml = await (await request('/admin')).text();
+    assert.ok(overviewHtml.includes(`href="/admin/field-entries/${id}"`));
+    for (const invalid of ['abc', '0', '-1', '99999999', '9223372036854775808']) {
+      assert.equal((await request(`/admin/field-entries/${invalid}`)).status, 404);
+    }
+  } finally { await db.query('ROLLBACK TO SAVEPOINT field_story'); }
 });

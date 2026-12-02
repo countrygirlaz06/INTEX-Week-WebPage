@@ -32,7 +32,7 @@ const FIELD_ROLES = ['employee', 'admin', 'editor', 'viewer'];
 // has. later columns override same-named ones from e.* in the row object.
 const ENTRY_SELECT = `
   SELECT e.*, e.entry_id AS id, to_char(e.entry_date, 'YYYY-MM-DD') AS entry_date,
-         p.slug AS project, pl.pillar_key AS pillar,
+         p.slug AS project, p.name AS project_name, pl.pillar_key AS pillar, pl.label AS pillar_label,
          rb.full_name AS recorded_by, ub.full_name AS updated_by, rv.full_name AS reviewed_by,
          e.story_consent_by AS consent_by, e.story_consent_at AS consent_at,
          (SELECT count(*)::int FROM srca.field_photos f WHERE f.entry_id = e.entry_id) AS photo_count
@@ -251,8 +251,21 @@ function createFieldStore(pool) {
     return entries.map((e) => ({ ...e, photos: photos.filter((p) => p.entry_client_id === e.client_id) }));
   }
 
+  // One full record for direct links and browsers without the inline More control.
+  async function getAdminEntry(id) {
+    if (pool) {
+      const entry = (await pool.query(`${ENTRY_SELECT} WHERE e.entry_id = $1`, [id])).rows[0];
+      if (!entry) return null;
+      const photos = (await pool.query(`SELECT f.*, f.photo_id AS id FROM srca.field_photos f
+        WHERE f.entry_id = $1 ORDER BY f.photo_num`, [id])).rows;
+      return { ...entry, photos };
+    }
+    const entry = mem.entries.find(e => String(e.id) === String(id));
+    return entry ? { ...entry, photos: mem.photos.filter(p => p.entry_client_id === entry.client_id) } : null;
+  }
+
   return {
-    getEntry, addEntry, updateEntry, listChanged, entryExists, photoExists, addPhoto, listEntries, mode,
+    getEntry, addEntry, updateEntry, listChanged, entryExists, photoExists, addPhoto, listEntries, getAdminEntry, mode,
   };
 }
 
