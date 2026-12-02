@@ -49,7 +49,7 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
 
     const { rows } = await pool.query(
       `SELECT u.user_id, u.password_hash, u.status, u.must_change_password, u.failed_attempts, u.locked_until, r.role_key
-         FROM srca_accounts.users u JOIN srca_accounts.roles r USING (role_id) WHERE lower(u.email) = $1`,
+         FROM srca.users u JOIN srca.roles r USING (role_id) WHERE lower(u.email) = $1`,
       [email],
     );
     const account = rows[0];
@@ -68,7 +68,7 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
     if (!matches) {
       const attempts = account.failed_attempts + 1;
       await pool.query(
-        `UPDATE srca_accounts.users SET failed_attempts = $2,
+        `UPDATE srca.users SET failed_attempts = $2,
                 locked_until = CASE WHEN $2 >= $3 THEN now() + make_interval(mins => $4) ELSE locked_until END
           WHERE user_id = $1`,
         [account.user_id, attempts, MAX_FAILURES, LOCK_MINUTES],
@@ -78,7 +78,7 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
     }
 
     await pool.query(
-      'UPDATE srca_accounts.users SET failed_attempts = 0, locked_until = NULL, last_login_at = now() WHERE user_id = $1',
+      'UPDATE srca.users SET failed_attempts = 0, locked_until = NULL, last_login_at = now() WHERE user_id = $1',
       [account.user_id],
     );
     await startSession(req, account.user_id);
@@ -108,7 +108,7 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
       page: 'account', title: 'Choose a password | SR&C', error, forced: req.user.must_change_password,
     });
 
-    const { rows } = await pool.query('SELECT password_hash FROM srca_accounts.users WHERE user_id = $1', [req.user.user_id]);
+    const { rows } = await pool.query('SELECT password_hash FROM srca.users WHERE user_id = $1', [req.user.user_id]);
     if (!(await passwords.verify(String(current).slice(0, 200), rows[0].password_hash))) return render('Your current password is not correct.');
     if (password !== confirm) return render('The two new passwords do not match.');
     const weak = passwords.checkStrength(password, req.user.email);
@@ -116,11 +116,11 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
     if (await passwords.verify(password, rows[0].password_hash)) return render('Choose a password different from your current one.');
 
     await pool.query(
-      `UPDATE srca_accounts.users SET password_hash = $2, must_change_password = FALSE, status = 'active',
+      `UPDATE srca.users SET password_hash = $2, must_change_password = FALSE, status = 'active',
               failed_attempts = 0, locked_until = NULL WHERE user_id = $1`,
       [req.user.user_id, await passwords.hash(password)],
     );
-    await pool.query(`UPDATE srca_accounts.auth_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL`, [req.user.user_id]);
+    await pool.query(`UPDATE srca.auth_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL`, [req.user.user_id]);
     await audit(pool, req, 'password_changed', req.user.user_id);
     req.session.flash = { type: 'ok', text: 'Your password has been updated.' };
     return res.redirect(ROLE_INFO[req.user.role_key]?.home || '/');
@@ -131,7 +131,7 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
     if (!token) return null;
     const { rows } = await pool.query(
       `SELECT t.token_id, t.user_id, u.email, u.full_name, u.status
-         FROM srca_accounts.auth_tokens t JOIN srca_accounts.users u USING (user_id)
+         FROM srca.auth_tokens t JOIN srca.users u USING (user_id)
         WHERE t.token_hash = $1 AND t.purpose = $2 AND t.used_at IS NULL AND t.expires_at > now() AND u.status <> 'disabled'`,
       [passwords.hashToken(token), purpose],
     );
@@ -162,10 +162,10 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
       const newHash = await passwords.hash(password);
       await withTransaction(pool, async (client) => {
         // Marking the token used inside the same transaction makes the link strictly single use.
-        const used = await client.query('UPDATE srca_accounts.auth_tokens SET used_at = now() WHERE token_id = $1 AND used_at IS NULL', [found.token_id]);
+        const used = await client.query('UPDATE srca.auth_tokens SET used_at = now() WHERE token_id = $1 AND used_at IS NULL', [found.token_id]);
         if (used.rowCount !== 1) throw new Error('Token already used');
         await client.query(
-          `UPDATE srca_accounts.users SET password_hash = $2, must_change_password = FALSE, status = 'active',
+          `UPDATE srca.users SET password_hash = $2, must_change_password = FALSE, status = 'active',
                   failed_attempts = 0, locked_until = NULL WHERE user_id = $1`,
           [found.user_id, newHash],
         );
@@ -184,12 +184,12 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
   router.post('/account/forgot', limiter(8), csrf.verify, async (req, res) => {
     const email = String(req.body.email || '').trim().toLowerCase().slice(0, 254);
     const { rows } = await pool.query(
-      `SELECT user_id, full_name, email FROM srca_accounts.users WHERE lower(email) = $1 AND status <> 'disabled'`, [email],
+      `SELECT user_id, full_name, email FROM srca.users WHERE lower(email) = $1 AND status <> 'disabled'`, [email],
     );
     if (rows[0]) {
       const { token, tokenHash } = passwords.newToken();
       await pool.query(
-        `INSERT INTO srca_accounts.auth_tokens (user_id, purpose, token_hash, expires_at) VALUES ($1, 'reset', $2, now() + interval '1 hour')`,
+        `INSERT INTO srca.auth_tokens (user_id, purpose, token_hash, expires_at) VALUES ($1, 'reset', $2, now() + interval '1 hour')`,
         [rows[0].user_id, tokenHash],
       );
       try {

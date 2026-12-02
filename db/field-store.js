@@ -5,10 +5,17 @@
 // no database in development, entries are kept in memory so the field
 // app can still be demoed (wiped on restart), same idea as the public
 // site's demo mode. In production a database is required.
+//
+// The phone speaks in names and slugs ("cafe", "Mary Tome"); the
+// database stores ids (project_id, users.user_id; see db/schema.sql).
+// This file translates both ways, so the phone and the admin page see
+// the same shape whichever mode is running.
 // =====================================================================
 
 // the columns a phone is allowed to change when editing an entry. type,
 // GPS, photos, consent and who/when it was recorded stay as recorded.
+// (pillar is accepted for older phones but ignored by the database:
+// it always comes from the project.)
 const EDITABLE = ['project', 'pillar', 'entry_date', 'people_served', 'employees',
   'hours_worked', 'monthly_revenue_sbd', 'story', 'note'];
 
@@ -16,20 +23,61 @@ const EDITABLE = ['project', 'pillar', 'entry_date', 'people_served', 'employees
 // rejection, small enough to stay cheap on Solomon Islands data
 const WINDOW_DAYS = 30;
 
-// entry_date as plain 'YYYY-MM-DD' (pg would otherwise turn it into a
-// timezone-shifted Date), plus how many photos the entry has. the later
-// entry_date column overrides the one from e.* in the row object.
-const ENTRY_COLS = `e.*, to_char(e.entry_date, 'YYYY-MM-DD') AS entry_date,
-  (SELECT count(*)::int FROM srca_public.field_photos p WHERE p.entry_client_id = e.client_id) AS photo_count`;
+// staff who can record field entries
+const FIELD_ROLES = ['employee', 'admin', 'editor', 'viewer'];
+
+// an entry as the app sees it: project slug, pillar key and people's
+// names instead of ids; entry_date as plain 'YYYY-MM-DD' (pg would
+// otherwise turn it into a timezone-shifted Date); how many photos it
+// has. later columns override same-named ones from e.* in the row object.
+const ENTRY_SELECT = `
+  SELECT e.*, e.entry_id AS id, to_char(e.entry_date, 'YYYY-MM-DD') AS entry_date,
+         p.slug AS project, pl.pillar_key AS pillar,
+         rb.full_name AS recorded_by, ub.full_name AS updated_by, rv.full_name AS reviewed_by,
+         e.story_consent_by AS consent_by, e.story_consent_at AS consent_at,
+         (SELECT count(*)::int FROM srca.field_photos f WHERE f.entry_id = e.entry_id) AS photo_count
+    FROM srca.field_entries e
+    JOIN srca.projects p USING (project_id)
+    JOIN srca.pillars pl ON pl.pillar_id = p.pillar_id
+    JOIN srca.users rb ON rb.user_id = e.recorded_by
+    LEFT JOIN srca.users ub ON ub.user_id = e.updated_by
+    LEFT JOIN srca.users rv ON rv.user_id = e.reviewed_by`;
+
+// a problem with what the phone sent (unknown name or project). field.js
+// answers 400, so the phone shows the reason instead of retrying forever.
+function badInput(message) {
+  return Object.assign(new Error(message), { status: 400 });
+}
 
 function createFieldStore(pool) {
   const mem = { entries: [], photos: [], nextEntry: 1, nextPhoto: 1 };
   const mode = pool ? 'database' : 'memory';
   const memPhotoCount = (e) => mem.photos.filter((p) => p.entry_client_id === e.client_id).length;
 
+  // "Your name" on the phone -> the staff account with that full name.
+  // (Until the app is tied to a login, the typed name is how we know who
+  // recorded an entry, so it has to match exactly one staff account.)
+  async function staffId(name) {
+    const { rows } = await pool.query(
+      `SELECT u.user_id FROM srca.users u JOIN srca.roles r USING (role_id)
+        WHERE lower(u.full_name) = lower($1) AND u.status <> 'disabled' AND r.role_key = ANY($2::text[])
+        LIMIT 2`,
+      [name, FIELD_ROLES],
+    );
+    if (!rows.length) throw badInput(`"${name}" doesn't match a staff account. Check "Your name" matches your account, or ask an admin to add you.`);
+    if (rows.length > 1) throw badInput(`more than one staff account is named "${name}". Ask an admin to make the names different.`);
+    return rows[0].user_id;
+  }
+
+  async function projectId(slug) {
+    const { rows } = await pool.query('SELECT project_id FROM srca.projects WHERE slug = $1', [slug]);
+    if (!rows.length) throw badInput(`unknown project "${slug}"`);
+    return rows[0].project_id;
+  }
+
   async function getEntry(clientId) {
     if (pool) {
-      const { rows } = await pool.query(`SELECT ${ENTRY_COLS} FROM srca_public.field_entries e WHERE e.client_id = $1`, [clientId]);
+      const { rows } = await pool.query(`${ENTRY_SELECT} WHERE e.client_id = $1`, [clientId]);
       return rows[0] || null;
     }
     const e = mem.entries.find((x) => x.client_id === clientId);
@@ -40,13 +88,34 @@ function createFieldStore(pool) {
   // saved) is still a success, so the phone stops resending.
   async function addEntry(row) {
     if (pool) {
-      // column names come from the row the server built, never from the phone
-      const cols = Object.keys(row);
+      if (await getEntry(row.client_id)) return { duplicate: true, entry: await getEntry(row.client_id) };
+      const recordedBy = await staffId(row.recorded_by);
+      const values = {
+        client_id: row.client_id,
+        project_id: await projectId(row.project),
+        recorded_by: recordedBy,
+        entry_type: row.entry_type,
+        entry_date: row.entry_date,
+        latitude: row.latitude,
+        longitude: row.longitude,
+        gps_accuracy_m: row.gps_accuracy_m,
+        people_served: row.people_served,
+        employees: row.employees,
+        hours_worked: row.hours_worked,
+        monthly_revenue_sbd: row.monthly_revenue_sbd,
+        story: row.story,
+        story_consent_by: row.consent_by,
+        story_consent_at: row.consent_at,
+        note: row.note,
+        recorded_at: row.recorded_at,
+        updated_by: recordedBy,
+      };
+      const cols = Object.keys(values);
       const { rowCount } = await pool.query(
-        `INSERT INTO srca_public.field_entries (${cols.join(', ')})
+        `INSERT INTO srca.field_entries (${cols.join(', ')})
          VALUES (${cols.map((c, i) => '$' + (i + 1)).join(', ')})
          ON CONFLICT (client_id) DO NOTHING`,
-        Object.values(row),
+        Object.values(values),
       );
       return { duplicate: rowCount === 0, entry: await getEntry(row.client_id) };
     }
@@ -69,17 +138,25 @@ function createFieldStore(pool) {
   async function updateEntry(clientId, baseVersion, fields, editId, updatedBy) {
     const cols = EDITABLE.filter((c) => c in fields);
     if (pool) {
-      const sets = cols.map((c, i) => `${c} = $${i + 1}`);
-      const n = cols.length;
+      // phone names -> database columns (project slug -> project_id; pillar comes from the project)
+      const values = {};
+      for (const c of cols) {
+        if (c === 'pillar') continue;
+        if (c === 'project') values.project_id = await projectId(fields.project);
+        else values[c] = fields[c];
+      }
+      const set = Object.keys(values);
+      const n = set.length;
       // version check and update in ONE statement, so two phones syncing
       // at the same moment can't both win. any edit sends the entry back
       // to review: approved numbers changed, so a person checks again.
       const { rowCount } = await pool.query(
-        `UPDATE srca_public.field_entries
-            SET ${sets.join(', ')}, version = version + 1, updated_at = CURRENT_TIMESTAMP,
-                updated_by = $${n + 1}, last_edit_id = $${n + 2}, status = 'Pending review'
+        `UPDATE srca.field_entries
+            SET ${set.map((c, i) => `${c} = $${i + 1}`).join(', ')}${n ? ', ' : ''}version = version + 1,
+                updated_at = now(), updated_by = $${n + 1}, last_edit_id = $${n + 2}, status = 'Pending review',
+                reviewed_by = NULL, reviewed_at = NULL
           WHERE client_id = $${n + 3} AND version = $${n + 4}`,
-        [...cols.map((c) => fields[c]), updatedBy, editId, clientId, baseVersion],
+        [...Object.values(values), await staffId(updatedBy), editId, clientId, baseVersion],
       );
       const entry = await getEntry(clientId);
       if (!entry) return { missing: true };
@@ -100,9 +177,9 @@ function createFieldStore(pool) {
   // next "since"; it's read BEFORE the query so nothing slips between.
   async function listChanged(since) {
     if (pool) {
-      const { rows: [{ now }] } = await pool.query('SELECT CURRENT_TIMESTAMP AS now');
+      const { rows: [{ now }] } = await pool.query('SELECT now() AS now');
       const { rows } = await pool.query(
-        `SELECT ${ENTRY_COLS} FROM srca_public.field_entries e
+        `${ENTRY_SELECT}
           WHERE e.updated_at > $1 AND e.entry_date >= CURRENT_DATE - $2::int
           ORDER BY e.updated_at`,
         [since || new Date(0), WINDOW_DAYS],
@@ -119,26 +196,35 @@ function createFieldStore(pool) {
   }
 
   async function entryExists(clientId) {
-    return !!(await getEntry(clientId));
+    if (pool) {
+      const { rowCount } = await pool.query('SELECT 1 FROM srca.field_entries WHERE client_id = $1', [clientId]);
+      return rowCount > 0;
+    }
+    return mem.entries.some((e) => e.client_id === clientId);
   }
 
   async function photoExists(clientId) {
     if (pool) {
-      const { rowCount } = await pool.query('SELECT 1 FROM srca_public.field_photos WHERE client_id = $1', [clientId]);
+      const { rowCount } = await pool.query('SELECT 1 FROM srca.field_photos WHERE client_id = $1', [clientId]);
       return rowCount > 0;
     }
     return mem.photos.some((p) => p.client_id === clientId);
   }
 
+  // row.entry_client_id is the phone's id for the entry; the photo gets
+  // the next photo_num within that entry.
   async function addPhoto(row) {
     if (pool) {
-      // column names come from the row the server built, never from the phone
-      const cols = Object.keys(row);
       const { rowCount } = await pool.query(
-        `INSERT INTO srca_public.field_photos (${cols.join(', ')})
-         VALUES (${cols.map((c, i) => '$' + (i + 1)).join(', ')})
+        `INSERT INTO srca.field_photos
+           (client_id, entry_id, photo_num, file_name, consent_by, consent_at, shows_children, guardian_consent)
+         SELECT $1, e.entry_id,
+                COALESCE((SELECT max(f.photo_num) FROM srca.field_photos f WHERE f.entry_id = e.entry_id), 0) + 1,
+                $3, $4, $5, $6, $7
+           FROM srca.field_entries e WHERE e.client_id = $2
          ON CONFLICT (client_id) DO NOTHING`,
-        Object.values(row),
+        [row.client_id, row.entry_client_id, row.file_name, row.consent_by, row.consent_at,
+          row.shows_children, row.guardian_consent],
       );
       return { duplicate: rowCount === 0 };
     }
@@ -152,8 +238,12 @@ function createFieldStore(pool) {
     let entries;
     let photos;
     if (pool) {
-      entries = (await pool.query(`SELECT ${ENTRY_COLS} FROM srca_public.field_entries e ORDER BY e.received_at DESC`)).rows;
-      photos = (await pool.query('SELECT * FROM srca_public.field_photos ORDER BY id')).rows;
+      entries = (await pool.query(`${ENTRY_SELECT} ORDER BY e.received_at DESC`)).rows;
+      photos = (await pool.query(
+        `SELECT f.*, f.photo_id AS id, e.client_id AS entry_client_id
+           FROM srca.field_photos f JOIN srca.field_entries e USING (entry_id)
+          ORDER BY f.entry_id, f.photo_num`,
+      )).rows;
     } else {
       entries = [...mem.entries].reverse();
       photos = mem.photos;

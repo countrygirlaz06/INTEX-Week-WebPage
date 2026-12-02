@@ -244,6 +244,8 @@ self.addEventListener('activate', (e) => e.waitUntil(
       const { duplicate, entry } = await store.addEntry(row);
       return res.json({ ok: true, duplicate, entry: forPhone(entry) });
     } catch (error) {
+      // unknown name or project: tell the phone why (400 = don't retry as-is)
+      if (error.status === 400) return res.status(400).json({ error: error.message });
       console.error('[field] entry failed', error.code || error.name);
       return res.status(500).json({ error: 'server error, try again' }); // 500 = phone retries later
     }
@@ -279,6 +281,8 @@ self.addEventListener('activate', (e) => e.waitUntil(
       if (result.conflict) return res.status(409).json({ error: 'conflict', server: forPhone(result.entry) });
       return res.json({ ok: true, entry: forPhone(result.entry) });
     } catch (error) {
+      // unknown name or project: tell the phone why (400 = don't retry as-is)
+      if (error.status === 400) return res.status(400).json({ error: error.message });
       console.error('[field] edit failed', error.code || error.name);
       return res.status(500).json({ error: 'server error, try again' });
     }

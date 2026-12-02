@@ -1,0 +1,256 @@
+-- =====================================================================
+-- SR&C database: the 13 tables in the IS 402 ERD (db/erd.png),
+-- plus the login session table express-session needs.
+-- =====================================================================
+-- Run once against your database (safe to re-run: IF NOT EXISTS /
+-- ON CONFLICT DO NOTHING everywhere):
+--   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/schema.sql
+--   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/seed-projects.sql
+--   node scripts/create-admin.js
+--
+-- Everything lives in the "srca" schema. Tables, in ERD order:
+--   lookups            roles, pillars, support_types
+--   accounts/security  users, auth_tokens, audit_log
+--   projects/donations projects, donations
+--   field data         field_entries, field_photos
+--   inquiries / CRM    inquiries, inquiry_pillars, inquiry_support_types
+-- =====================================================================
+
+BEGIN;
+
+CREATE SCHEMA IF NOT EXISTS srca;
+SET LOCAL search_path TO srca;
+
+-- ---------------------------------------------------------------------
+-- LOOKUPS (fixed lists; the *_key values are what the code uses)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS roles (
+  role_id   SMALLSERIAL PRIMARY KEY,
+  role_key  TEXT NOT NULL UNIQUE,
+  label     TEXT NOT NULL
+);
+INSERT INTO roles (role_key, label) VALUES
+  ('admin', 'Admin'), ('editor', 'Editor'), ('viewer', 'Viewer'),
+  ('employee', 'Employee'), ('partner', 'Partner'), ('funder', 'Funder'), ('donor', 'Donor')
+ON CONFLICT (role_key) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS pillars (
+  pillar_id   SMALLSERIAL PRIMARY KEY,
+  pillar_key  TEXT NOT NULL UNIQUE,
+  label       TEXT NOT NULL
+);
+-- 'not-sure' exists for the inquiry form ("which pillar interests you?").
+-- Projects always belong to one of the three real pillars.
+INSERT INTO pillars (pillar_key, label) VALUES
+  ('education', 'Education'), ('basic-needs', 'Basic Human Needs'),
+  ('job-creation', 'Job Creation'), ('not-sure', 'Not sure')
+ON CONFLICT (pillar_key) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS support_types (
+  support_type_id  SMALLSERIAL PRIMARY KEY,
+  support_key      TEXT NOT NULL UNIQUE,
+  label            TEXT NOT NULL
+);
+INSERT INTO support_types (support_key, label) VALUES
+  ('funding', 'Funding'), ('student-projects', 'Student projects'), ('mentoring', 'Mentoring'),
+  ('expertise', 'Professional expertise'), ('in-kind', 'In-kind support'), ('not-sure', 'Still exploring')
+ON CONFLICT (support_key) DO NOTHING;
+
+-- ---------------------------------------------------------------------
+-- ACCOUNTS & SECURITY
+-- ---------------------------------------------------------------------
+-- Staff (admin / editor / viewer / employee) and partner, funder and
+-- donor accounts. Employees' full_name is what the field app matches
+-- "Your name" against, so keep it the way staff type it.
+CREATE TABLE IF NOT EXISTS users (
+  user_id              BIGSERIAL PRIMARY KEY,
+  role_id              SMALLINT NOT NULL REFERENCES roles (role_id),
+  email                TEXT NOT NULL,
+  full_name            TEXT NOT NULL,
+  organization         TEXT,
+  password_hash        TEXT NOT NULL,
+  status               TEXT NOT NULL DEFAULT 'invited' CHECK (status IN ('invited', 'active', 'disabled')),
+  must_change_password BOOLEAN NOT NULL DEFAULT TRUE,
+  failed_attempts      INTEGER NOT NULL DEFAULT 0,
+  locked_until         TIMESTAMPTZ,
+  last_login_at        TIMESTAMPTZ,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_by           BIGINT REFERENCES users (user_id)
+);
+-- one account per email, whatever the capital letters
+CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_key ON users (lower(email));
+
+-- Invitation links, password-reset links and emailed MFA codes (never
+-- SMS). Only a hash of the token or code is stored.
+CREATE TABLE IF NOT EXISTS auth_tokens (
+  token_id    BIGSERIAL PRIMARY KEY,
+  user_id     BIGINT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+  purpose     TEXT NOT NULL CHECK (purpose IN ('invite', 'reset', 'mfa')),
+  token_hash  TEXT NOT NULL UNIQUE,
+  expires_at  TIMESTAMPTZ NOT NULL,
+  used_at     TIMESTAMPTZ,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Who changed or exported what (brief: security).
+CREATE TABLE IF NOT EXISTS audit_log (
+  audit_id       BIGSERIAL PRIMARY KEY,
+  actor_user_id  BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  action         TEXT NOT NULL,
+  target_user_id BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  detail         JSONB NOT NULL DEFAULT '{}'::jsonb,
+  ip             TEXT,
+  occurred_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS audit_log_time_idx ON audit_log (occurred_at DESC);
+
+-- ---------------------------------------------------------------------
+-- PROJECTS & DONATIONS
+-- ---------------------------------------------------------------------
+-- SR&C projects and businesses: the "Our Businesses" pages, what field
+-- entries are recorded against, and what donations support. slug is the
+-- id the field app sends (public/field/options.json must match).
+CREATE TABLE IF NOT EXISTS projects (
+  project_id  SERIAL PRIMARY KEY,
+  pillar_id   SMALLINT NOT NULL REFERENCES pillars (pillar_id),
+  slug        TEXT NOT NULL UNIQUE,
+  name        TEXT NOT NULL,
+  kind        TEXT NOT NULL CHECK (kind IN ('business', 'project')),
+  summary     TEXT NOT NULL,
+  body        TEXT NOT NULL,
+  image       TEXT NOT NULL,
+  sort_order  INTEGER NOT NULL DEFAULT 100,
+  published   BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+-- Donations RECORDED by staff (the site doesn't take payments).
+-- Amounts in integer cents.
+CREATE TABLE IF NOT EXISTS donations (
+  donation_id  BIGSERIAL PRIMARY KEY,
+  user_id      BIGINT NOT NULL REFERENCES users (user_id),
+  project_id   INTEGER NOT NULL REFERENCES projects (project_id),
+  reference    TEXT UNIQUE,                 -- receipt / transfer reference, when there is one
+  amount_cents BIGINT NOT NULL CHECK (amount_cents > 0),
+  donated_on   DATE NOT NULL,
+  recorded_by  BIGINT REFERENCES users (user_id),
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS donations_user_idx ON donations (user_id, donated_on DESC);
+
+-- ---------------------------------------------------------------------
+-- FIELD DATA (offline field app)
+-- ---------------------------------------------------------------------
+-- client_id is a UUID the PHONE makes when the entry is saved. It's
+-- UNIQUE, so a retried sync can't create a duplicate. The pillar comes
+-- from the project (3NF), so it isn't stored here.
+CREATE TABLE IF NOT EXISTS field_entries (
+  entry_id            BIGSERIAL PRIMARY KEY,
+  client_id           UUID NOT NULL UNIQUE,
+  project_id          INTEGER NOT NULL REFERENCES projects (project_id),
+  recorded_by         BIGINT NOT NULL REFERENCES users (user_id),
+  entry_type          TEXT NOT NULL CHECK (entry_type IN ('visit', 'people_served', 'business', 'story')),
+  entry_date          DATE NOT NULL,
+  latitude            NUMERIC(9,6),        -- captured automatically; null only if the
+  longitude           NUMERIC(9,6),        -- phone couldn't get a fix (reviewer sees that)
+  gps_accuracy_m      INTEGER,
+  people_served       INTEGER CHECK (people_served >= 0),               -- visit / people served
+  employees           INTEGER CHECK (employees >= 0),                   -- business metrics
+  hours_worked        NUMERIC(7,1) CHECK (hours_worked >= 0),           -- business, this month
+  monthly_revenue_sbd NUMERIC(12,2) CHECK (monthly_revenue_sbd >= 0),   -- business
+  story               VARCHAR(3000),
+  story_consent_by    VARCHAR(100),        -- who agreed to the story being used, and when
+  story_consent_at    TIMESTAMPTZ,
+  story_withdrawn_at  TIMESTAMPTZ,         -- set when consent is withdrawn: off the public site
+  note                VARCHAR(500),
+  recorded_at         TIMESTAMPTZ NOT NULL,                 -- saved on the phone
+  received_at         TIMESTAMPTZ NOT NULL DEFAULT now(),   -- synced to the server
+  status              TEXT NOT NULL DEFAULT 'Pending review'
+                      CHECK (status IN ('Pending review', 'Approved', 'Rejected')),
+  reviewed_by         BIGINT REFERENCES users (user_id),
+  reviewed_at         TIMESTAMPTZ,
+  -- editing: every saved edit bumps version. A phone's edit says which
+  -- version it started from; if the server has moved on, that's a
+  -- conflict and the phone shows both versions so staff can choose.
+  version             INTEGER NOT NULL DEFAULT 1,
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),   -- phones pull changes since their last sync
+  updated_by          BIGINT REFERENCES users (user_id),
+  last_edit_id        UUID,     -- the phone's id for its last edit, so a resent edit isn't a "conflict" with itself
+  CHECK (entry_type <> 'story' OR (story IS NOT NULL AND story_consent_by IS NOT NULL AND story_consent_at IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS field_entries_updated_idx ON field_entries (updated_at);
+CREATE INDEX IF NOT EXISTS field_entries_recorded_by_idx ON field_entries (recorded_by, status);
+
+-- One row per photo, each with its own consent (brief: who and when;
+-- a guardian for children; can be withdrawn).
+CREATE TABLE IF NOT EXISTS field_photos (
+  photo_id          BIGSERIAL PRIMARY KEY,
+  client_id         UUID NOT NULL UNIQUE,
+  entry_id          BIGINT NOT NULL REFERENCES field_entries (entry_id) ON DELETE CASCADE,
+  photo_num         SMALLINT NOT NULL,   -- 1, 2, 3... within the entry
+  file_name         TEXT NOT NULL,
+  consent_by        VARCHAR(100) NOT NULL,
+  consent_at        TIMESTAMPTZ NOT NULL,
+  shows_children    BOOLEAN NOT NULL DEFAULT FALSE,
+  guardian_consent  BOOLEAN NOT NULL DEFAULT FALSE,
+  withdrawn_at      TIMESTAMPTZ,
+  received_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (entry_id, photo_num),
+  CHECK (NOT shows_children OR guardian_consent)   -- children in the photo: a guardian must have agreed
+);
+
+-- ---------------------------------------------------------------------
+-- INQUIRIES & LITE CRM
+-- ---------------------------------------------------------------------
+-- One row per inquiry-form submission. submission_key stops a resent
+-- form creating a second row. Staff move it through status and assign
+-- an owner (the CRM is a view over this table).
+CREATE TABLE IF NOT EXISTS inquiries (
+  inquiry_id          BIGSERIAL PRIMARY KEY,
+  submission_key      UUID NOT NULL UNIQUE,
+  inquiry_type        TEXT NOT NULL CHECK (inquiry_type IN ('donor', 'funder', 'partner', 'university', 'business', 'volunteer', 'other')),
+  contact_name        VARCHAR(120) NOT NULL,
+  email               VARCHAR(254) NOT NULL,
+  phone               VARCHAR(40),
+  organization        VARCHAR(160),
+  role                VARCHAR(120),
+  country             VARCHAR(120) NOT NULL,
+  region              VARCHAR(120),
+  giving_range        TEXT,
+  university_program  VARCHAR(160),
+  message             VARCHAR(3000) NOT NULL,
+  newsletter_opt_in   BOOLEAN NOT NULL DEFAULT FALSE,
+  consent_to_contact  BOOLEAN NOT NULL CHECK (consent_to_contact),
+  source_page         TEXT NOT NULL CHECK (source_page IN ('home', 'about', 'inquiry')),
+  received_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  status              TEXT NOT NULL DEFAULT 'New'
+                      CHECK (status IN ('New', 'Contacted', 'In conversation', 'Partner/Donor', 'Closed')),
+  owner_id            BIGINT REFERENCES users (user_id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS inquiries_received_idx ON inquiries (received_at DESC);
+CREATE INDEX IF NOT EXISTS inquiries_email_idx ON inquiries (lower(email));
+
+CREATE TABLE IF NOT EXISTS inquiry_pillars (
+  inquiry_id  BIGINT NOT NULL REFERENCES inquiries (inquiry_id) ON DELETE CASCADE,
+  pillar_id   SMALLINT NOT NULL REFERENCES pillars (pillar_id),
+  PRIMARY KEY (inquiry_id, pillar_id)
+);
+
+CREATE TABLE IF NOT EXISTS inquiry_support_types (
+  inquiry_id       BIGINT NOT NULL REFERENCES inquiries (inquiry_id) ON DELETE CASCADE,
+  support_type_id  SMALLINT NOT NULL REFERENCES support_types (support_type_id),
+  PRIMARY KEY (inquiry_id, support_type_id)
+);
+
+-- ---------------------------------------------------------------------
+-- LOGIN SESSIONS (infrastructure, not in the ERD)
+-- ---------------------------------------------------------------------
+-- connect-pg-simple keeps sessions here so every Elastic Beanstalk
+-- instance shares them.
+CREATE TABLE IF NOT EXISTS session (
+  sid    VARCHAR NOT NULL PRIMARY KEY,
+  sess   JSON NOT NULL,
+  expire TIMESTAMP(6) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS session_expire_idx ON session (expire);
+
+COMMIT;

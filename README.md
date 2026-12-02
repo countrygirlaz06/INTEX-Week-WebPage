@@ -13,14 +13,28 @@ Open `http://localhost:3000`. With no database configured, development runs in d
 
 ## Connect PostgreSQL
 
-Run the schema script against a development database before starting the app. The prototype uses its own `srca_public` schema.
+The database is the 13-table design from the IS 402 ERD ([`db/erd.png`](db/erd.png)), all in one `srca` schema (`db/schema.sql`). Run these once against a development database before starting the app (each is safe to re-run):
 
 ```sh
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/public-site.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/schema.sql          # tables + lookup rows (roles, pillars, support types)
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/seed-projects.sql   # SR&C projects and businesses
+node scripts/create-admin.js                                       # first admin account
 npm start
 ```
 
-Set and export `DATABASE_URL` for both commands. The database user needs access to the schema, permission to insert inquiry rows and their choices, and permission to read published results. Use database TLS for a remote deployment. With `NODE_ENV=production`, inquiries require a working database.
+`db/sample-data.sql` (optional, never in production) adds demo donations and approved field entries once a partner and an employee account exist.
+
+| Area | Tables |
+| --- | --- |
+| Lookups | `roles`, `pillars`, `support_types` |
+| Accounts & security | `users`, `auth_tokens` (invite / reset / emailed MFA codes), `audit_log` |
+| Projects & donations | `projects`, `donations` (recorded by staff, not processed) |
+| Field data | `field_entries`, `field_photos` (one row per photo, each with its own consent) |
+| Inquiries & CRM | `inquiries`, `inquiry_pillars`, `inquiry_support_types` |
+
+Plus `session` for logins (infrastructure, not in the ERD). Project slugs in `db/seed-projects.sql` must match the project ids in `public/field/options.json`.
+
+Set and export `DATABASE_URL` for these commands. The database user needs access to the `srca` schema. Use database TLS for a remote deployment. With `NODE_ENV=production`, inquiries require a working database.
 
 | Setting | Purpose |
 | --- | --- |
@@ -33,8 +47,8 @@ Set and export `DATABASE_URL` for both commands. The database user needs access 
 
 - Home explains the three pillars and offers direct inquiry paths for donors, funders, and partners.
 - About includes the association’s history and an accountability section. Add approved board, registration, partner, and reporting details there when available.
-- Inquiry uses a single form with type-specific fields. PostgreSQL saves the inquiry as `New` and stores its pillar and support choices in the same transaction. The screen confirms successful receipt. Set the contact name to record an owner with each new inquiry. Email acknowledgments, staff notifications, and overdue follow-up tracking require the team's staff workflow.
-- Home sums approved, incremental field results by metric and displays each latest recording date. The database starts empty. Connect `db/store.js` to the team's approved field-entry source when that pipeline is available.
+- Inquiry uses a single form with type-specific fields. PostgreSQL saves the inquiry as `New` and stores its pillar and support choices in the same transaction. The screen confirms successful receipt. If the contact name matches a staff account's full name, new inquiries get that person as owner. Email acknowledgments, staff notifications, and overdue follow-up tracking require the team's staff workflow.
+- Home's "Measurable Impact" numbers are calculated from approved field entries (`getPublishedResults` in `db/store.js`): people served in Education entries, and each business's latest approved headcount. Numbers with no data yet keep the figures built into `lib/results.js`.
 
 The coast image is an AI-generated landscape for the design prototype. Replace it with an approved photo from the client before publishing. The palm logo is editable at `public/images/palm.svg`.
 
@@ -54,14 +68,12 @@ Sync goes both ways: the phone sends new entries, photos and edits, then pulls t
 
 Everything saves on the phone first and syncs when there's signal.
 
-```sh
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/field-app.sql   # after public-site.sql
-```
+The field app's tables (`field_entries`, `field_photos`) are part of `db/schema.sql`. Until the app is tied to a login, the name typed in the app ("Your name") must match exactly one active staff account's full name (any capitals); otherwise the server refuses the entry and the phone shows why. The pillar comes from the project, so the app's pillar choice is ignored by the database.
 
 Without `DATABASE_URL`, development keeps synced entries in memory (wiped on restart). In production a database is required.
 
 - `field.js` — routes for the app, its service worker, and the sync API (`POST`/`PUT`/`GET /api/field-entries`, `POST /api/field-entries/:id/photos`)
-- `db/field-store.js`, `db/field-app.sql` — `srca_public.field_entries` and `srca_public.field_photos`
+- `db/field-store.js` — saves to `srca.field_entries` and `srca.field_photos`, turning the phone's project slugs and names into ids and back
 - `public/field/gate.js` — sends browser-tab visits back to the download page (a file, not inline, because the site's CSP blocks inline scripts)
 - `views/field-install.ejs` — the download page; `views/field.ejs` — the app; `views/partials/field-head.ejs` — install tags
 - `public/field/` — `app.js` (screen), `sync.js` (offline queue + sync), `sw.js` (service worker), `field.css`, `options.json` (projects; the server validates against it), `manifest.json`, `icons/`
@@ -72,6 +84,6 @@ How sync avoids losing or duplicating entries: each entry and photo gets an id o
 
 **After changing any file in `public/field/`, bump `CACHE` in `public/field/sw.js` (`field-v10` → `field-v11`)** or installed apps keep the old version.
 
-Photos are written to `uploads/field/` (gitignored). Beanstalk wipes local disk on deploy, so these move to S3 before launch. Approved entries still need to feed `srca_public.field_results` (the home page numbers) once the admin review screen exists.
+Photos are written to `uploads/field/` (gitignored). Beanstalk wipes local disk on deploy, so these move to S3 before launch. Approving entries needs the admin review screen (it sets `status`, `reviewed_by`, `reviewed_at`).
 
 Testing on the Android emulator: run `adb reverse tcp:3000 tcp:3000`, then open `http://localhost:3000/field` in the emulator's Chrome and install the app.

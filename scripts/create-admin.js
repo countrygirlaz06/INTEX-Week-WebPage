@@ -20,8 +20,8 @@ const passwords = require('../lib/passwords');
   const temp = passwords.generateTemporaryPassword();
   try {
     await pool.query(
-      `INSERT INTO srca_accounts.users (email, full_name, role_id, password_hash)
-       VALUES ($1, $2, (SELECT role_id FROM srca_accounts.roles WHERE role_key = 'admin'), $3)`,
+      `INSERT INTO srca.users (email, full_name, role_id, password_hash)
+       VALUES ($1, $2, (SELECT role_id FROM srca.roles WHERE role_key = 'admin'), $3)`,
       [email.trim(), fullName, await passwords.hash(temp)],
     );
     console.log(`Admin created for ${email}\nTemporary password: ${temp}\nLog in at /login; you will be asked to choose a new password.`);

@@ -21,7 +21,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
   async function loadPage() {
     const accounts = (await pool.query(
       `SELECT u.user_id, u.email, u.full_name, u.organization, u.status, u.last_login_at, r.role_key, r.label
-         FROM srca_accounts.users u JOIN srca_accounts.roles r USING (role_id) ORDER BY u.created_at DESC`,
+         FROM srca.users u JOIN srca.roles r USING (role_id) ORDER BY u.created_at DESC`,
     )).rows;
     return { accounts, contacts: await recentInquiryContacts(pool) };
   }
@@ -33,9 +33,9 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
   router.get('/admin/activity', viewers, async (req, res) => {
     const rows = (await pool.query(
       `SELECT a.occurred_at, a.action, a.detail, a.ip, actor.email AS actor, target.email AS target
-         FROM srca_accounts.audit_log a
-         LEFT JOIN srca_accounts.users actor ON actor.user_id = a.actor_user_id
-         LEFT JOIN srca_accounts.users target ON target.user_id = a.target_user_id
+         FROM srca.audit_log a
+         LEFT JOIN srca.users actor ON actor.user_id = a.actor_user_id
+         LEFT JOIN srca.users target ON target.user_id = a.target_user_id
         ORDER BY a.occurred_at DESC LIMIT 200`,
     )).rows;
     res.render('admin/activity', { page: 'admin', section: 'activity', title: 'Activity | SR&C Admin', rows });
@@ -65,13 +65,13 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     try {
       userId = await withTransaction(pool, async (client) => {
         const created = await client.query(
-          `INSERT INTO srca_accounts.users (email, full_name, organization, role_id, password_hash, created_by)
-           VALUES ($1, $2, NULLIF($3, ''), (SELECT role_id FROM srca_accounts.roles WHERE role_key = $4), $5, $6)
+          `INSERT INTO srca.users (email, full_name, organization, role_id, password_hash, created_by)
+           VALUES ($1, $2, NULLIF($3, ''), (SELECT role_id FROM srca.roles WHERE role_key = $4), $5, $6)
            RETURNING user_id`,
           [form.email, form.full_name, form.organization, form.role_key, await passwords.hash(temp), req.user.user_id],
         );
         await client.query(
-          `INSERT INTO srca_accounts.auth_tokens (user_id, purpose, token_hash, expires_at)
+          `INSERT INTO srca.auth_tokens (user_id, purpose, token_hash, expires_at)
            VALUES ($1, 'invite', $2, now() + make_interval(hours => $3))`,
           [created.rows[0].user_id, tokenHash, INVITE_HOURS],
         );
@@ -126,7 +126,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
       return res.redirect('/admin');
     }
     await pool.query(
-      'UPDATE srca_accounts.users SET role_id = (SELECT role_id FROM srca_accounts.roles WHERE role_key = $2) WHERE user_id = $1',
+      'UPDATE srca.users SET role_id = (SELECT role_id FROM srca.roles WHERE role_key = $2) WHERE user_id = $1',
       [id, roleKey],
     );
     await audit(pool, req, 'role_changed', id, { role: roleKey });
@@ -144,12 +144,12 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
       return res.redirect('/admin');
     }
     await pool.query(
-      `UPDATE srca_accounts.users SET status = CASE WHEN $2 THEN 'disabled'
+      `UPDATE srca.users SET status = CASE WHEN $2 THEN 'disabled'
                                                     WHEN must_change_password THEN 'invited' ELSE 'active' END WHERE user_id = $1`,
       [id, disable],
     );
     // Remove their existing logins so a disabled person is signed out immediately.
-    if (disable) await pool.query(`DELETE FROM srca_accounts.session WHERE (sess->>'userId')::bigint = $1`, [id]);
+    if (disable) await pool.query(`DELETE FROM srca.session WHERE (sess->>'userId')::bigint = $1`, [id]);
     await audit(pool, req, disable ? 'account_disabled' : 'account_enabled', id);
     req.session.flash = { type: 'ok', text: disable ? 'Account disabled.' : 'Account enabled.' };
     return res.redirect('/admin');
@@ -159,7 +159,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
   router.post('/admin/users/:id/resend', adminOnly, csrf.verify, async (req, res) => {
     const id = Number(req.params.id);
     const { rows } = await pool.query(
-      `SELECT u.user_id, u.email, u.full_name, r.role_key FROM srca_accounts.users u JOIN srca_accounts.roles r USING (role_id)
+      `SELECT u.user_id, u.email, u.full_name, r.role_key FROM srca.users u JOIN srca.roles r USING (role_id)
         WHERE u.user_id = $1 AND u.status <> 'disabled'`, [id],
     );
     if (!rows[0]) return res.redirect('/admin');
@@ -167,17 +167,17 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     const { token, tokenHash } = passwords.newToken();
     const passwordHash = await passwords.hash(temp);
     await withTransaction(pool, async (client) => {
-      await client.query(`UPDATE srca_accounts.auth_tokens SET used_at = now() WHERE user_id = $1 AND purpose = 'invite' AND used_at IS NULL`, [id]);
+      await client.query(`UPDATE srca.auth_tokens SET used_at = now() WHERE user_id = $1 AND purpose = 'invite' AND used_at IS NULL`, [id]);
       await client.query(
-        `UPDATE srca_accounts.users SET password_hash = $2, must_change_password = TRUE, status = 'invited', failed_attempts = 0, locked_until = NULL WHERE user_id = $1`,
+        `UPDATE srca.users SET password_hash = $2, must_change_password = TRUE, status = 'invited', failed_attempts = 0, locked_until = NULL WHERE user_id = $1`,
         [id, passwordHash],
       );
       await client.query(
-        `INSERT INTO srca_accounts.auth_tokens (user_id, purpose, token_hash, expires_at) VALUES ($1, 'invite', $2, now() + make_interval(hours => $3))`,
+        `INSERT INTO srca.auth_tokens (user_id, purpose, token_hash, expires_at) VALUES ($1, 'invite', $2, now() + make_interval(hours => $3))`,
         [id, tokenHash, INVITE_HOURS],
       );
     });
-    await pool.query(`DELETE FROM srca_accounts.session WHERE (sess->>'userId')::bigint = $1`, [id]);
+    await pool.query(`DELETE FROM srca.session WHERE (sess->>'userId')::bigint = $1`, [id]);
     await audit(pool, req, 'invite_resent', id);
     req.session.flash = await deliverInvite({ to: rows[0], roleKey: rows[0].role_key, temp, token, sendEmail: true });
     return res.redirect('/admin');

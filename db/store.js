@@ -4,13 +4,17 @@ async function saveInquiry(pool, inquiry, assignedContact, submissionKey) {
     await client.query('BEGIN');
 
     const result = await client.query(
-      `INSERT INTO srca_public.inquiries (
+      `INSERT INTO srca.inquiries (
         inquiry_type, source_page, contact_name, email, phone, organization, role,
         country, region, university_program, giving_range, message, newsletter_opt_in,
-        consent_to_contact, assigned_contact, submission_key
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+        consent_to_contact, owner_id, submission_key
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+        -- owner: the site's named contact, if they have a staff account with that name
+        (SELECT u.user_id FROM srca.users u WHERE lower(u.full_name) = lower($15) AND u.status <> 'disabled'
+          ORDER BY u.user_id LIMIT 1),
+        $16)
       ON CONFLICT (submission_key) DO NOTHING
-      RETURNING id`,
+      RETURNING inquiry_id`,
       [
         inquiry.type, inquiry.source, inquiry.name, inquiry.email, inquiry.phone || null,
         inquiry.organization || null, inquiry.role || null,
@@ -27,13 +31,16 @@ async function saveInquiry(pool, inquiry, assignedContact, submissionKey) {
       return;
     }
 
-    const { id } = result.rows[0];
+    // the form sends keys ('education', 'funding'); the link tables hold the lookup ids
+    const id = result.rows[0].inquiry_id;
     await client.query(
-      'INSERT INTO srca_public.inquiry_pillars (inquiry_id, pillar) SELECT $1, UNNEST($2::text[])',
+      `INSERT INTO srca.inquiry_pillars (inquiry_id, pillar_id)
+       SELECT $1, pillar_id FROM srca.pillars WHERE pillar_key = ANY($2::text[])`,
       [id, inquiry.pillars],
     );
     await client.query(
-      'INSERT INTO srca_public.inquiry_support (inquiry_id, support_type) SELECT $1, UNNEST($2::text[])',
+      `INSERT INTO srca.inquiry_support_types (inquiry_id, support_type_id)
+       SELECT $1, support_type_id FROM srca.support_types WHERE support_key = ANY($2::text[])`,
       [id, inquiry.support],
     );
 
@@ -46,14 +53,32 @@ async function saveInquiry(pool, inquiry, assignedContact, submissionKey) {
   }
 }
 
+// Home page "Measurable Impact" numbers, calculated from APPROVED field entries (brief:
+// "results from data", each with an as-of date). Keys match lib/results.js:
+//   education  people served in approved Education entries
+//   employees  each business's most recent approved headcount, added up
+// Anything not calculated here keeps the figure built into lib/results.js.
 async function getPublishedResults(pool) {
   const { rows } = await pool.query(
-    `SELECT metric, SUM(amount)::text AS total, MAX(recorded_on)::text AS "asOf"
-       FROM srca_public.field_results
-      WHERE approved_for_publication AND recorded_on <= CURRENT_DATE
-      GROUP BY metric`,
+    `WITH approved AS (
+       SELECT e.*, pl.pillar_key, p.kind
+         FROM srca.field_entries e
+         JOIN srca.projects p USING (project_id)
+         JOIN srca.pillars pl USING (pillar_id)
+        WHERE e.status = 'Approved' AND e.story_withdrawn_at IS NULL
+     ),
+     latest_staff AS (
+       SELECT DISTINCT ON (project_id) employees, entry_date
+         FROM approved
+        WHERE kind = 'business' AND employees IS NOT NULL
+        ORDER BY project_id, entry_date DESC, entry_id DESC
+     )
+     SELECT 'education' AS metric, SUM(people_served)::text AS total, MAX(entry_date)::text AS "asOf"
+       FROM approved WHERE pillar_key = 'education' AND people_served IS NOT NULL
+     UNION ALL
+     SELECT 'employees', SUM(employees)::text, MAX(entry_date)::text FROM latest_staff`,
   );
-  return Object.fromEntries(rows.map((row) => [row.metric, row]));
+  return Object.fromEntries(rows.filter((row) => row.total !== null).map((row) => [row.metric, row]));
 }
 
 module.exports = { saveInquiry, getPublishedResults };

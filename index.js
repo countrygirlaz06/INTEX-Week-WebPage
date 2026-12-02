@@ -65,7 +65,7 @@ app.use(express.urlencoded({ extended: false, limit: '24kb', parameterLimit: 60 
 
 // Sessions live in PostgreSQL so every Elastic Beanstalk instance recognises a logged-in visitor.
 const store = pool
-  ? new (require('connect-pg-simple')(session))({ pool, schemaName: 'srca_accounts', tableName: 'session', createTableIfMissing: false })
+  ? new (require('connect-pg-simple')(session))({ pool, schemaName: 'srca', tableName: 'session', createTableIfMissing: false })
   : undefined; // development without a database: in-memory sessions
 app.use(session({
   name: 'srca.sid',
