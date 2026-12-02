@@ -1,6 +1,6 @@
 -- =====================================================================
--- SR&C database: the tables in the IS 402 ERD (db/erd.png), gifts from
--- the Donate page, inquiry call scheduling, plus the login session table
+-- SR&C database: the 16 tables in the IS 402 ERD (db/erd.png), including
+-- online gifts and call scheduling, plus the login session table
 -- express-session needs.
 -- =====================================================================
 -- Run once against your database (safe to re-run: IF NOT EXISTS /

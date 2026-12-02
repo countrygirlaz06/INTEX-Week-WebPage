@@ -355,7 +355,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
       const { delivered } = await mailer.send(to.email, message);
       return delivered
         ? { type: 'ok', text: `Account created and an invitation was emailed to ${to.email}.` }
-        : { type: 'ok', text: `Account created for ${to.email}. Email is not configured on this server, so the invitation was printed in the server log. Temporary password: ${temp}` };
+        : { type: 'ok', text: `Account created for ${to.email}. Email is not configured on this server, so no invitation was sent. Give them this temporary password yourself: ${temp}` };
     } catch (error) {
       console.error('Could not send invitation', error.code || error.name);
       return { type: 'err', text: `Account created for ${to.email}, but the email could not be sent. Temporary password: ${temp}. Use “Resend invite” to try again.` };
