@@ -13,7 +13,7 @@ Open `http://localhost:3000`. With no database configured, development runs in d
 
 ## Connect PostgreSQL
 
-The database is the 13-table design from the IS 402 ERD ([`db/erd.png`](db/erd.png)) plus `donation_pledges` for quick donations (not yet drawn on the ERD), all in one `srca` schema (`db/schema.sql`). Run these once against a development database before starting the app (each is safe to re-run):
+The database is the 13-table design from the IS 402 ERD ([`db/erd.png`](db/erd.png)) plus `donation_pledges` for online gifts and `schedule_hours` / `appointments` for booking calls (not yet drawn on the ERD), all in one `srca` schema (`db/schema.sql`). Run these once against a development database before starting the app (each is safe to re-run):
 
 ```sh
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/schema.sql          # tables + lookup rows (roles, pillars, support types)
@@ -29,6 +29,7 @@ npm start
 | Lookups | `roles`, `pillars`, `support_types` |
 | Accounts & security | `users`, `auth_tokens` (invite / reset / emailed MFA codes), `audit_log` |
 | Projects & donations | `projects`, `donations` (recorded by staff, not processed), `donation_pledges` (gifts from the `/donate` form; status updated by Stripe) |
+| Scheduling | `schedule_hours` (weekly call hours, Mon–Fri 9–5 to start), `appointments` (one booked call per inquiry; a partial unique index blocks double-booking a slot) |
 | Field data | `field_entries`, `field_photos` (one row per photo, each with its own consent) |
 | Inquiries & CRM | `inquiries`, `inquiry_pillars`, `inquiry_support_types` |
 

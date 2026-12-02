@@ -1,6 +1,7 @@
 -- =====================================================================
--- SR&C database: the 13 tables in the IS 402 ERD (db/erd.png),
--- plus the login session table express-session needs.
+-- SR&C database: the tables in the IS 402 ERD (db/erd.png), gifts from
+-- the Donate page, inquiry call scheduling, plus the login session table
+-- express-session needs.
 -- =====================================================================
 -- Run once against your database (safe to re-run: IF NOT EXISTS /
 -- ON CONFLICT DO NOTHING everywhere):
@@ -14,6 +15,8 @@
 --   projects/donations projects, donations
 --   field data         field_entries, field_photos
 --   inquiries / CRM    inquiries, inquiry_pillars, inquiry_support_types
+--   online giving      donation_pledges
+--   scheduling         schedule_hours, appointments
 -- =====================================================================
 
 
@@ -251,15 +254,15 @@ CREATE TABLE IF NOT EXISTS inquiry_support_types (
 );
 
 -- ---------------------------------------------------------------------
--- QUICK DONATIONS (pledges from /donate/quick)
+-- ONLINE GIFTS (pledges from the /donate form)
 -- ---------------------------------------------------------------------
--- One row per quick-donation form. This is a PLEDGE, not money received:
--- staff follow up, and once the gift arrives they record it in donations
--- and link it here (donation_id). Visitors don't need an account, so the
--- donor's name and contact details live on this row, like inquiries.
+-- One row per gift started on the Donate page. It begins as Pending; the
+-- Stripe webhook (or the thank-you page) marks it Received once Stripe
+-- confirms payment. Staff can later record it in donations and link it
+-- here (donation_id). Visitors don't need an account, so the donor's name
+-- and contact details live on this row, like inquiries.
 -- pillar_id NULL means "where it's needed most".
--- payment_reference holds the Stripe Checkout session / payment id once
--- online payment is connected.
+-- payment_reference holds the Stripe Checkout session id (cs_...).
 CREATE TABLE IF NOT EXISTS donation_pledges (
   pledge_id           BIGSERIAL PRIMARY KEY,
   submission_key      UUID NOT NULL UNIQUE,
@@ -286,6 +289,41 @@ CREATE TABLE IF NOT EXISTS donation_pledges (
 );
 CREATE INDEX IF NOT EXISTS donation_pledges_received_idx ON donation_pledges (received_at DESC);
 CREATE INDEX IF NOT EXISTS donation_pledges_email_idx ON donation_pledges (lower(email));
+
+-- ---------------------------------------------------------------------
+-- SCHEDULING (inquirers book a call with SR&C)
+-- ---------------------------------------------------------------------
+-- schedule_hours: the weekly hours staff take calls, one row per weekday
+-- (1 = Monday ... 7 = Sunday, ISO numbering). Admins open/close days and
+-- change the times; starts Monday-Friday 9:00-17:00, weekends closed.
+CREATE TABLE IF NOT EXISTS schedule_hours (
+  weekday     SMALLINT PRIMARY KEY CHECK (weekday BETWEEN 1 AND 7),
+  is_open     BOOLEAN NOT NULL DEFAULT FALSE,
+  start_time  TIME NOT NULL DEFAULT '09:00',
+  end_time    TIME NOT NULL DEFAULT '17:00',
+  CHECK (end_time > start_time)
+);
+INSERT INTO schedule_hours (weekday, is_open) VALUES
+  (1, TRUE), (2, TRUE), (3, TRUE), (4, TRUE), (5, TRUE), (6, FALSE), (7, FALSE)
+ON CONFLICT (weekday) DO NOTHING;
+
+-- appointments: a call booked for an inquiry. At most one per inquiry
+-- (UNIQUE inquiry_id, so inquiries 1 : 0..1 appointments). Cancelling keeps
+-- the row (status Cancelled, who and when) as a record. The partial unique
+-- index means two BOOKED calls can never share a start time, which stops
+-- double-booking even if two people click the same slot at once; a
+-- cancelled slot frees up for someone else.
+CREATE TABLE IF NOT EXISTS appointments (
+  appointment_id  BIGSERIAL PRIMARY KEY,
+  inquiry_id      BIGINT NOT NULL UNIQUE REFERENCES inquiries (inquiry_id) ON DELETE CASCADE,
+  starts_at       TIMESTAMPTZ NOT NULL,
+  status          TEXT NOT NULL DEFAULT 'Booked' CHECK (status IN ('Booked', 'Cancelled')),
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  cancelled_by    BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  cancelled_at    TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS appointments_booked_slot_idx
+  ON appointments (starts_at) WHERE status = 'Booked';
 
 -- ---------------------------------------------------------------------
 -- LOGIN SESSIONS (infrastructure, not in the ERD)
