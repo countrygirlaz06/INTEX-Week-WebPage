@@ -68,8 +68,8 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
     if (!matches) {
       const attempts = account.failed_attempts + 1;
       await pool.query(
-        `UPDATE srca.users SET failed_attempts = $2,
-                locked_until = CASE WHEN $2 >= $3 THEN now() + make_interval(mins => $4) ELSE locked_until END
+        `UPDATE srca.users SET failed_attempts = $2::int,
+                locked_until = CASE WHEN $2::int >= $3::int THEN now() + make_interval(mins => $4::int) ELSE locked_until END
           WHERE user_id = $1`,
         [account.user_id, attempts, MAX_FAILURES, LOCK_MINUTES],
       );
