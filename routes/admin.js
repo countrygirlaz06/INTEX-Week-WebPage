@@ -7,6 +7,7 @@ const { audit } = require('../lib/audit');
 const { roleKeys, ROLE_INFO } = require('../lib/roles');
 const { recentInquiryContacts } = require('../lib/inquirySource');
 const { withTransaction } = require('../lib/db');
+const dashboard = require('../lib/adminOverview');
 
 const INVITE_HOURS = 72;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -28,7 +29,43 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
 
   const renderAdmin = async (req, res, extra = {}) => res.render('admin/users', await pageData(req, extra));
 
-  router.get('/admin', viewers, (req, res) => renderAdmin(req, res));
+  router.use('/admin', (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    res.locals.adminWhen = (value) => value ? new Date(value).toLocaleString('en-GB', {
+      timeZone: 'Pacific/Guadalcanal', dateStyle: 'medium', timeStyle: 'short',
+    }) : 'No entries yet';
+    next();
+  });
+
+  router.get('/admin', viewers, async (req, res) => {
+    res.render('admin/overview', {
+      page: 'admin', section: 'overview', title: 'Overview | SR&C Admin',
+      ...(await dashboard.overview(pool)),
+    });
+  });
+
+  router.get('/admin/users', viewers, (req, res) => renderAdmin(req, res));
+
+  router.get('/admin/inquiries', viewers, async (req, res) => {
+    const filters = dashboard.inquiryFilters(req.query);
+    res.render('admin/inquiries', {
+      page: 'admin', section: 'inquiries', title: 'Inquiries | SR&C Admin',
+      filters, statuses: dashboard.INQUIRY_STATUSES, ...(await dashboard.inquiryList(pool, filters)),
+    });
+  });
+
+  router.get('/admin/inquiries/:id', viewers, async (req, res) => {
+    const id = req.params.id;
+    // Validate as text first: bigint IDs must not lose precision in JavaScript.
+    const validId = /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
+    const inquiry = validId ? await dashboard.inquiryDetail(pool, id) : null;
+    if (!inquiry) return res.status(404).render('error', {
+      page: 'admin', title: 'Inquiry not found', message: 'This inquiry could not be found.',
+    });
+    res.render('admin/inquiry', {
+      page: 'admin', section: 'inquiries', title: 'Inquiry | SR&C Admin', inquiry,
+    });
+  });
 
   router.get('/admin/activity', viewers, async (req, res) => {
     const rows = (await pool.query(
@@ -86,7 +123,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     await audit(pool, req, 'account_created', userId, { role: form.role_key });
 
     req.session.flash = await deliverInvite({ to: form, roleKey: form.role_key, temp, token, sendEmail });
-    return res.redirect('/admin');
+    return res.redirect('/admin/users');
   });
 
   async function pageData(req, extra) {
@@ -120,10 +157,10 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
   router.post('/admin/users/:id/role', adminOnly, csrf.verify, async (req, res) => {
     const id = Number(req.params.id);
     const roleKey = String(req.body.role_key || '');
-    if (!Number.isInteger(id) || !roleKeys.includes(roleKey)) return res.redirect('/admin');
-    if (id === req.user.user_id) {
+    if (!Number.isInteger(id) || !roleKeys.includes(roleKey)) return res.redirect('/admin/users');
+    if (String(id) === String(req.user.user_id)) {
       req.session.flash = { type: 'err', text: 'You cannot change your own account type. Ask another admin.' };
-      return res.redirect('/admin');
+      return res.redirect('/admin/users');
     }
     await pool.query(
       'UPDATE srca.users SET role_id = (SELECT role_id FROM srca.roles WHERE role_key = $2) WHERE user_id = $1',
@@ -131,17 +168,17 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     );
     await audit(pool, req, 'role_changed', id, { role: roleKey });
     req.session.flash = { type: 'ok', text: 'Account type updated.' };
-    return res.redirect('/admin');
+    return res.redirect('/admin/users');
   });
 
   // Disable or re-enable an account (never deletes history).
   router.post('/admin/users/:id/status', adminOnly, csrf.verify, async (req, res) => {
     const id = Number(req.params.id);
     const disable = req.body.action === 'disable';
-    if (!Number.isInteger(id)) return res.redirect('/admin');
-    if (id === req.user.user_id) {
+    if (!Number.isInteger(id)) return res.redirect('/admin/users');
+    if (String(id) === String(req.user.user_id)) {
       req.session.flash = { type: 'err', text: 'You cannot disable your own account.' };
-      return res.redirect('/admin');
+      return res.redirect('/admin/users');
     }
     await pool.query(
       `UPDATE srca.users SET status = CASE WHEN $2 THEN 'disabled'
@@ -152,7 +189,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     if (disable) await pool.query(`DELETE FROM srca.session WHERE (sess->>'userId')::bigint = $1`, [id]);
     await audit(pool, req, disable ? 'account_disabled' : 'account_enabled', id);
     req.session.flash = { type: 'ok', text: disable ? 'Account disabled.' : 'Account enabled.' };
-    return res.redirect('/admin');
+    return res.redirect('/admin/users');
   });
 
   // New temporary password + fresh link (old link stops working).
@@ -162,7 +199,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
       `SELECT u.user_id, u.email, u.full_name, r.role_key FROM srca.users u JOIN srca.roles r USING (role_id)
         WHERE u.user_id = $1 AND u.status <> 'disabled'`, [id],
     );
-    if (!rows[0]) return res.redirect('/admin');
+    if (!rows[0]) return res.redirect('/admin/users');
     const temp = passwords.generateTemporaryPassword();
     const { token, tokenHash } = passwords.newToken();
     const passwordHash = await passwords.hash(temp);
@@ -180,7 +217,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     await pool.query(`DELETE FROM srca.session WHERE (sess->>'userId')::bigint = $1`, [id]);
     await audit(pool, req, 'invite_resent', id);
     req.session.flash = await deliverInvite({ to: rows[0], roleKey: rows[0].role_key, temp, token, sendEmail: true });
-    return res.redirect('/admin');
+    return res.redirect('/admin/users');
   });
 
   return router;

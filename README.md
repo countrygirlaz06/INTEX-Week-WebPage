@@ -43,6 +43,25 @@ Set and export `DATABASE_URL` for these commands. The database user needs access
 | `SRCA_CONTACT_EMAIL` | Approved public email address |
 | `SRCA_RESPONSE_TIME` | Approved follow-up wording |
 
+## Staff overview
+
+With a database configured, admin, editor and viewer accounts open `/admin` after signing in. The overview links to both inquiry follow-up and employee field work:
+
+- `/admin` shows new inquiries, unassigned inquiries excluding closed ones, pending field entries, active employee accounts, five open inquiries, five recent field submissions and up to ten active/invited employees.
+- `/admin/inquiries` filters the newest 100 matching inquiries by status, unassigned ownership and closed exclusion. Open a contact to see their message, interests, assigned owner and contact details. This first version is read-only; email links open the staff member's email app. Reply logging, owner assignment and status changes are not implemented here.
+- `/admin/field-entries` keeps the existing read-only submission listing, now with the shared admin navigation.
+- `/admin/users` retains account management and `/admin/activity` retains the audit log. Account changes remain restricted to admins. Employee accounts continue to use `/field-app` rather than gaining access to other people's inquiries.
+
+No schema migration is required beyond the existing `db/schema.sql`. Dashboard timestamps use Solomon Islands time. Counts reflect the stored status; no overdue or reply-time metric is inferred.
+
+Run the admin integration checks against an **empty, disposable PostgreSQL database**, separate from the application database:
+
+```sh
+ADMIN_TEST_DATABASE_URL=postgres://localhost/srca_admin_tests npm run test:admin
+```
+
+The suite refuses databases with an existing `srca` schema. It creates the schema and synthetic records inside a transaction and rolls everything back. It checks SQL totals and filters, role restrictions, CSRF protection, escaped inquiry content, missing records and empty states.
+
 ## Prototype behavior
 
 - Home explains the three pillars and offers direct inquiry paths for donors, funders, and partners.

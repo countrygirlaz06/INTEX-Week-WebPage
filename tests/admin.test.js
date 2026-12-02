@@ -1,0 +1,161 @@
+// Integration tests against an EMPTY, disposable PostgreSQL database.
+// All schema and fixture writes are rolled back; never use the application database.
+const { before, after, test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const express = require('express');
+const { Client } = require('pg');
+const { makeAuth } = require('../lib/auth');
+const csrf = require('../lib/csrf');
+const { icon, logo } = require('../lib/icons');
+const { ROLE_INFO } = require('../lib/roles');
+const { dateLong } = require('../lib/format');
+const { overview, inquiryFilters, inquiryList, inquiryDetail } = require('../lib/adminOverview');
+
+let db, server, origin, contactId;
+before(async () => {
+  const connectionString = process.env.ADMIN_TEST_DATABASE_URL;
+  assert.ok(connectionString, 'Set ADMIN_TEST_DATABASE_URL to an empty, disposable PostgreSQL database.');
+  db = new Client({ connectionString });
+  await db.connect();
+  // A transaction uses one connection; serialize the read model's parallel pool queries.
+  const query = db.query.bind(db);
+  let pending = Promise.resolve();
+  db.query = (...args) => (pending = pending.catch(() => {}).then(() => query(...args)));
+  await db.query('BEGIN');
+  const existing = await db.query("SELECT to_regnamespace('srca') AS schema");
+  assert.equal(existing.rows[0].schema, null, 'Refusing to test against an existing srca database.');
+  const schema = await fs.readFile(path.join(__dirname, '../db/schema.sql'), 'utf8');
+  await db.query(schema.replace(/^BEGIN;$/m, '').replace(/^COMMIT;$/m, ''));
+  await db.query(`INSERT INTO srca.users (user_id, role_id, email, full_name, password_hash, status, must_change_password)
+    SELECT 1, role_id, 'staff@example.test', 'Staff member', 'unused', 'active', false FROM srca.roles WHERE role_key = 'admin';
+    INSERT INTO srca.users (user_id, role_id, email, full_name, password_hash, status, must_change_password)
+    SELECT 2, role_id, 'field@example.test', 'Field employee', 'unused', 'active', false FROM srca.roles WHERE role_key = 'employee';
+    INSERT INTO srca.users (user_id, role_id, email, full_name, password_hash, status)
+    SELECT 3, role_id, 'invited@example.test', 'Invited employee', 'unused', 'invited' FROM srca.roles WHERE role_key = 'employee';
+    INSERT INTO srca.users (user_id, role_id, email, full_name, password_hash, status)
+    SELECT 4, role_id, 'disabled@example.test', 'Disabled employee', 'unused', 'disabled' FROM srca.roles WHERE role_key = 'employee';
+    INSERT INTO srca.projects (project_id, pillar_id, slug, name, kind, summary, body, image)
+    SELECT 1, pillar_id, 'test-project', 'Education project', 'project', '', '', '' FROM srca.pillars WHERE pillar_key = 'education'`);
+  for (const [status, owner, days] of [['New', null, 4], ['New', 1, 1], ['Contacted', null, 6], ['Closed', null, 8]]) {
+    const { rows } = await db.query(`INSERT INTO srca.inquiries
+      (submission_key, inquiry_type, contact_name, email, country, message, consent_to_contact, source_page, status, owner_id, received_at)
+      VALUES ($1, 'partner', $2, 'contact@example.test', 'Solomon Islands', $3, true, 'inquiry', $4, $5, now() - make_interval(days => $6)) RETURNING inquiry_id`,
+    [randomUUID(), '<script>Contact</script>', 'First line\n<img src=x onerror=alert(1)>', status, owner, days]);
+    if (status === 'New' && !owner) contactId = rows[0].inquiry_id;
+  }
+  await db.query(`INSERT INTO srca.inquiry_pillars SELECT $1, pillar_id FROM srca.pillars WHERE pillar_key = 'education'`, [contactId]);
+  await db.query(`INSERT INTO srca.inquiry_support_types SELECT $1, support_type_id FROM srca.support_types WHERE support_key = 'mentoring'`, [contactId]);
+  for (const [status, days] of [['Pending review', 1], ['Approved', 9]]) {
+    await db.query(`INSERT INTO srca.field_entries (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, status, received_at)
+      VALUES ($1, 1, 2, 'visit', current_date, now(), $2, now() - make_interval(days => $3))`, [randomUUID(), status, days]);
+  }
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '../views'));
+  Object.assign(app.locals, require('../site-content'), { icon, logo, dateLong, page: '', demoMode: false });
+  // Test-only identities. The production app continues to load users from its session store.
+  app.use((req, res, next) => {
+    req.session = { csrf: 'test-session-token' };
+    const role = req.get('x-test-role');
+    req.user = ROLE_INFO[role] ? { user_id: '1', role_key: role, role_label: ROLE_INFO[role].label, full_name: 'Test staff', must_change_password: req.get('x-test-temporary') === 'yes' } : null;
+    Object.assign(res.locals, { user: req.user, roleTabs: ROLE_INFO[role]?.tabs || [], flash: null });
+    next();
+  });
+  app.use(express.urlencoded({ extended: false }), csrf.attach);
+  app.use(require('../routes/admin')({ pool: db, auth: makeAuth(db), csrf }));
+  app.use((error, req, res, next) => res.status(500).send(error.stack));
+  server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  origin = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(async () => {
+  if (server) await new Promise(resolve => server.close(resolve));
+  if (db) { await db.query('ROLLBACK'); await db.end(); }
+});
+
+const request = (url, role = 'admin', options = {}) => fetch(origin + url, {
+  redirect: 'manual', ...options, headers: { 'x-test-role': role, ...options.headers },
+});
+
+test('overview totals, priority and employee activity reflect stored records', async () => {
+  const result = await overview(db);
+  assert.deepEqual(result.totals, { new_inquiries: 2, unassigned_inquiries: 2, pending_entries: 1, active_employees: 1 });
+  assert.equal(result.inquiries.length, 3);
+  assert.equal(result.inquiries[0].inquiry_id, contactId);
+  assert.equal(result.inquiries[0].owner, null);
+  assert.equal(result.entries[0].status, 'Pending review');
+  assert.deepEqual(result.employees.map(e => [e.full_name, e.recent_entries, e.pending_entries]), [
+    ['Field employee', 1, 1], ['Invited employee', 0, 0],
+  ]);
+});
+
+test('inquiry filters combine status, ownership and closed exclusion safely', async () => {
+  assert.equal((await inquiryList(db, inquiryFilters({}))).total, 4);
+  assert.equal((await inquiryList(db, inquiryFilters({ owner: 'unassigned', open: 'yes' }))).total, 2);
+  assert.equal((await inquiryList(db, inquiryFilters({ status: 'New', owner: 'unassigned' }))).total, 1);
+  assert.deepEqual(inquiryFilters({ status: "'; DROP TABLE srca.inquiries; --", owner: ['unassigned'] }), { status: '', owner: '', open: false });
+  const detail = await inquiryDetail(db, contactId);
+  assert.deepEqual(detail.pillars, ['Education']);
+  assert.deepEqual(detail.support_types, ['Mentoring']);
+});
+
+test('admin, editor and viewer can read; other roles and visitors cannot', async () => {
+  for (const url of ['/admin', '/admin/inquiries', `/admin/inquiries/${contactId}`, '/admin/users', '/admin/activity']) {
+    for (const role of ['admin', 'editor', 'viewer']) {
+      const response = await request(url, role);
+      assert.equal(response.status, 200, `${role} ${url}: ${await response.text()}`);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+    }
+    for (const role of ['employee', 'partner', 'funder', 'donor']) assert.equal((await request(url, role)).status, 403, `${role} ${url}`);
+    assert.equal((await request(url, '')).status, 302);
+  }
+  const temporary = await request('/admin', 'admin', { headers: { 'x-test-temporary': 'yes' } });
+  assert.equal(temporary.headers.get('location'), '/account/change-password');
+});
+
+test('inquiry pages escape submitted content and handle invalid or missing IDs', async () => {
+  for (const url of ['/admin', '/admin/inquiries', `/admin/inquiries/${contactId}`]) {
+    const html = await (await request(url)).text();
+    assert.ok(html.includes('&lt;script&gt;Contact&lt;/script&gt;'));
+    assert.ok(!html.includes('<script>Contact</script>'));
+  }
+  const detail = await (await request(`/admin/inquiries/${contactId}`)).text();
+  assert.ok(detail.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  for (const id of ['abc', '0', '-1', '999999', '9223372036854775808']) assert.equal((await request(`/admin/inquiries/${id}`)).status, 404);
+});
+
+test('existing account mutations remain admin-only and CSRF-protected', async () => {
+  for (const url of ['/admin/users', '/admin/users/2/role', '/admin/users/2/status', '/admin/users/2/resend']) {
+    assert.equal((await request(url, 'editor', { method: 'POST' })).status, 403);
+    assert.equal((await request(url, 'admin', { method: 'POST' })).status, 403);
+  }
+  const ownAccount = await request('/admin/users/1/status', 'admin', {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: '_csrf=test-session-token&action=disable',
+  });
+  assert.equal(ownAccount.status, 302);
+  assert.equal(ownAccount.headers.get('location'), '/admin/users');
+  assert.equal((await db.query('SELECT status FROM srca.users WHERE user_id = 1')).rows[0].status, 'active');
+  const ownRole = await request('/admin/users/1/role', 'admin', {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: '_csrf=test-session-token&role_key=viewer',
+  });
+  assert.equal(ownRole.headers.get('location'), '/admin/users');
+  assert.equal((await db.query('SELECT r.role_key FROM srca.users u JOIN srca.roles r USING (role_id) WHERE user_id = 1')).rows[0].role_key, 'admin');
+});
+
+test('empty database renders useful overview and queue empty states', async () => {
+  await db.query('SAVEPOINT empty_state');
+  try {
+    await db.query('DELETE FROM srca.inquiries; DELETE FROM srca.field_entries; DELETE FROM srca.users WHERE user_id <> 1');
+    const html = await (await request('/admin')).text();
+    assert.ok(html.includes('No open inquiries.'));
+    assert.ok(html.includes('No field entries synced yet.'));
+    assert.ok(html.includes('No active or invited employee accounts yet.'));
+    assert.ok((await (await request('/admin/inquiries')).text()).includes('No inquiries match these filters.'));
+  } finally { await db.query('ROLLBACK TO SAVEPOINT empty_state'); }
+});

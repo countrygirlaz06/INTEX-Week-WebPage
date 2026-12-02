@@ -382,7 +382,7 @@ self.addEventListener('activate', (e) => e.waitUntil(
       // id -> readable name for projects, pillars and entry types
       const label = {};
       [...fieldOptions.projects, ...fieldOptions.pillars, ...fieldOptions.types].forEach((o) => { label[o.id] = o.name; });
-      res.render('admin-field-entries', { entries, label, mode: store.mode });
+      res.render('admin-field-entries', { page: 'admin', section: 'field-entries', title: 'Field Entries | SR&C Admin', entries, label, mode: store.mode });
     } catch (error) {
       console.error('[field] list failed', error.code || error.name);
       res.status(503).send('Could not load field entries.');

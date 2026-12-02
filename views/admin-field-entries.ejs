@@ -1,13 +1,8 @@
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Field entries (temporary)</title>
-</head>
-<body>
+<%- include('partials/head', { page: 'admin' }) %>
+<div class="admin-shell"><%- include('admin/_side') %><div class="admin-content">
+    <p class="admin-eyebrow">SR&amp;C / Field work</p>
     <h1>Field entries</h1>
-    <p><strong>Temporary page, no login yet.</strong> Stand-in for the admin review screen.</p>
+    <p class="lead">Browse synced employee submissions and their review status. This listing is read-only.</p>
     <p>
         Storage: <strong><%= mode %></strong><% if (mode === "memory") { %> (wiped when the server restarts)<% } %> ·
         <%= entries.length %> entries ·
@@ -18,7 +13,7 @@
     <% if (!entries.length) { %>
         <p>Nothing synced yet.</p>
     <% } else { %>
-        <table border="1" cellpadding="6">
+        <div class="card tblwrap"><table>
             <thead>
                 <tr>
                     <th>#</th><th>Received</th><th>By</th><th>Type</th><th>Project / business</th><th>Pillar</th>
@@ -66,7 +61,6 @@
                     </tr>
                 <% }) %>
             </tbody>
-        </table>
+        </table></div>
     <% } %>
-</body>
-</html>
+</div></div><%- include('partials/footer') %>

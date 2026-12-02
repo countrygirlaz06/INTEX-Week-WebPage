@@ -1,0 +1,26 @@
+<%- include('../partials/head', { page: 'admin' }) %>
+<div class="admin-shell"><%- include('_side') %><div class="admin-content">
+  <a href="/admin/inquiries">← All inquiries</a>
+  <p class="admin-eyebrow">Inquiry #<%= inquiry.inquiry_id %> / <%= inquiry.inquiry_type %></p>
+  <div class="admin-heading"><div><h1><%= inquiry.contact_name %></h1><p class="lead"><%= inquiry.organization || 'Individual inquiry' %> · Received <%= adminWhen(inquiry.received_at) %> (Solomon Islands time)</p></div><span class="admin-badge"><%= inquiry.status %></span></div>
+  <div class="admin-columns">
+    <section class="card admin-panel"><h2>Message</h2><p class="admin-message"><%= inquiry.message %></p>
+      <h3>Areas of interest</h3><p><%= inquiry.pillars.join(', ') || 'None selected' %></p>
+      <h3>Ways to help</h3><p><%= inquiry.support_types.join(', ') || 'None selected' %></p>
+    </section>
+    <section class="card admin-panel"><h2>Contact &amp; follow-up</h2>
+      <dl class="admin-details">
+        <dt>Owner</dt><dd><%= inquiry.owner || 'Unassigned' %></dd>
+        <dt>Email</dt><dd><a href="mailto:<%= encodeURIComponent(inquiry.email) %>"><%= inquiry.email %></a></dd>
+        <dt>Phone</dt><dd><%= inquiry.phone || 'Not provided' %></dd>
+        <dt>Location</dt><dd><%= [inquiry.region, inquiry.country].filter(Boolean).join(', ') %></dd>
+        <dt>Role</dt><dd><%= inquiry.role || 'Not provided' %></dd>
+        <% if (inquiry.giving_range) { %><dt>Giving range</dt><dd><%= inquiry.giving_range %></dd><% } %>
+        <% if (inquiry.university_program) { %><dt>University program</dt><dd><%= inquiry.university_program %></dd><% } %>
+        <dt>Newsletter opt-in</dt><dd><%= inquiry.newsletter_opt_in ? 'Yes' : 'No' %></dd>
+        <dt>Submitted from</dt><dd><%= inquiry.source_page %></dd>
+      </dl>
+      <p class="hint">Email opens your email app. Replies, ownership changes, and status updates are not recorded from this read-only page.</p>
+    </section>
+  </div>
+</div></div><%- include('../partials/footer') %>
