@@ -93,7 +93,7 @@
 
             <tbody>
               <% inquiries.forEach(function (inquiry) { %>
-                <tr style="vertical-align:top">
+                <tr id="inquiry-<%= inquiry.inquiry_id %>" style="vertical-align:top">
                   <th scope="row">
                     <details>
                       <summary style="cursor:pointer;font-weight:600">
@@ -161,7 +161,24 @@
                       <%= inquiry.status %>
                     </span>
                   </td>
-                  <td><%= inquiry.owner || 'Unassigned' %></td>
+                  <td>
+                    <% if (canEdit) { %>
+                      <form class="owner-form" method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+                        <input type="hidden" name="from" value="list">
+                        <input type="hidden" name="status" value="<%= filters.status %>">
+                        <input type="hidden" name="owner" value="<%= filters.owner %>">
+                        <% if (filters.open) { %><input type="hidden" name="open" value="yes"><% } %>
+                        <select name="owner_id" aria-label="Owner for <%= inquiry.contact_name %>" data-autosave>
+                          <option value="">Unassigned</option>
+                          <% owners.forEach(function (o) { %><option value="<%= o.user_id %>" <%= String(inquiry.owner_id) === String(o.user_id) ? 'selected' : '' %>><%= o.full_name %></option><% }) %>
+                        </select>
+                        <button class="linkbtn" type="submit">Save</button>
+                      </form>
+                    <% } else { %>
+                      <%= inquiry.owner || 'Unassigned' %>
+                    <% } %>
+                  </td>
                 </tr>
               <% }) %>
             </tbody>
@@ -172,4 +189,5 @@
   </div>
 </div>
 
+<script src="/assets/js/inquiry-owner.js" defer></script>
 <%- include('../partials/footer') %>

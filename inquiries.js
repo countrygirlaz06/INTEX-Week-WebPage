@@ -23,7 +23,6 @@ function readInquiry(data) {
   const isOrganization = organizationTypes.includes(type);
   const isFunding = ['donor', 'funder'].includes(type);
   const firstName = readText(data.firstName);
-  const middleName = readText(data.middleName);
   const lastName = readText(data.lastName);
   const state = country === 'Other' ? 'Not applicable' : readText(data.state);
 
@@ -31,7 +30,6 @@ function readInquiry(data) {
     type: Object.hasOwn(inquiryTypes, type) ? type : '',
     source: sourcePages.includes(source) ? source : 'inquiry',
     firstName,
-    middleName,
     lastName,
     email: readText(data.email),
     phone: readText(data.phone),
@@ -73,7 +71,7 @@ function validateInquiry(inquiry) {
   if (!inquiry.consent) errors.consent = 'Confirm that SR&C may contact you about this inquiry.';
 
   for (const [field, limit] of Object.entries({
-    firstName: 60, middleName: 60, lastName: 60, email: 254, phone: 40, otherCountry: 120, organization: 160, role: 120, program: 160, message: 3000,
+    firstName: 60, lastName: 60, email: 254, phone: 40, otherCountry: 120, organization: 160, role: 120, program: 160, message: 3000,
   })) {
     if (inquiry[field].length > limit) errors[field] = `Use ${limit.toLocaleString('en')} characters or fewer.`;
     if (inquiry[field].includes('\0')) errors[field] = 'Remove unsupported characters from this field.';

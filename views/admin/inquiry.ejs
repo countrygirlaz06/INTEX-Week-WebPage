@@ -2,7 +2,7 @@
 <div class="admin-shell"><%- include('_side') %><div class="admin-content">
   <a href="/admin/inquiries">← All inquiries</a>
   <p class="admin-eyebrow">Inquiry #<%= inquiry.inquiry_id %> / <%= inquiry.inquiry_type %></p>
-  <div class="admin-heading"><div><h1><%= inquiry.contact_name %></h1><p class="lead"><%= inquiry.organization || 'Individual inquiry' %> · Received <%= adminWhen(inquiry.received_at) %> (Solomon Islands time)</p></div><span class="admin-badge"><%= inquiry.status %></span></div>
+  <div class="admin-heading"><div><h1><%= inquiry.contact_name %></h1><p class="lead"><%= inquiry.organization || 'Individual inquiry' %> · Received <%= adminWhen(inquiry.received_at) %> (Solomon Islands time)</p></div><div class="admin-heading-actions"><span class="admin-badge"><%= inquiry.status %></span><% if (canEdit) { %><a class="btn ghost" href="/admin/inquiries/<%= inquiry.inquiry_id %>/edit">Edit details</a><% } %></div></div>
   <div class="admin-columns">
     <section class="card admin-panel"><h2>Message</h2><p class="admin-message"><%= inquiry.message %></p>
       <h3>Areas of interest</h3><p><%= inquiry.pillars.join(', ') || 'None selected' %></p>
