@@ -281,3 +281,6 @@ body.drawer-open{overflow:hidden}
 .ai-about{margin-top:12px;color:#52675d}.ai-about>summary{font-weight:400!important;font-size:11px!important}
 @media(max-width:760px){.ai-panel{padding:16px}.admin-heading-actions{width:100%}}
 .row3{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 18px}
+
+.inquiry-edit{display:grid;gap:12px;margin-top:8px}.inquiry-edit label{display:grid;gap:4px;font-size:13px}.inquiry-edit .btn{justify-self:start}
+.field-review{margin-bottom:16px}.field-review-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}

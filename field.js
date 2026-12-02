@@ -12,6 +12,7 @@
 //   POST /api/field-entries/:id/photos  phone sends one photo
 //   GET  /admin/field-entries           pending review, then approved entries (staff login)
 //   GET  /admin/field-entries/:id       full entry details (staff login)
+//   POST /admin/field-entries/:id/review approve / reject (admin login)
 //
 // The phone saves everything locally first and syncs when it has signal.
 // Every entry and photo carries an id the PHONE made (client_id). If we
@@ -26,6 +27,7 @@ const multer = require('multer');
 const { createFieldStore } = require('./db/field-store');
 const fieldOptions = require('./public/field/options.json');
 const fieldView = require('./lib/adminFieldEntries');
+const { audit } = require('./lib/audit');
 
 const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 
@@ -34,7 +36,7 @@ function num(v) {
   return v === undefined || v === null || v === '' ? null : Number(v);
 }
 
-function fieldApp({ pool, auth, production }) {
+function fieldApp({ pool, auth, csrf, production }) {
   const router = express.Router();
   const store = createFieldStore(pool);
 
@@ -400,7 +402,30 @@ self.addEventListener('activate', (e) => e.waitUntil(
     });
     res.render('admin/field-entry', {
       page: 'admin', section: 'field-entries', title: 'Field Entry | SR&C Admin', entry, ...fieldView,
+      canReview: !pool || req.user?.role_key === 'admin',
     });
+  });
+
+  // Admins approve or reject an entry. Only Approved entries count toward public results.
+  const adminOnly = pool && auth ? auth.requireRole('admin') : (req, res, next) => next();
+  const verifyCsrf = csrf ? csrf.verify : (req, res, next) => next();
+  const REVIEW = { approve: 'Approved', reject: 'Rejected', reopen: 'Pending review' };
+  router.post('/admin/field-entries/:id/review', adminOnly, verifyCsrf, async (req, res) => {
+    const id = req.params.id;
+    const status = REVIEW[req.body.decision];
+    if (!fieldView.validId(id) || !status) return res.redirect('/admin/field-entries');
+    try {
+      const result = await store.reviewEntry(id, status, req.user?.user_id ?? null);
+      if (!result) return res.redirect('/admin/field-entries');
+      if (pool && result.old_status !== status) {
+        await audit(pool, req, 'field_entry_reviewed', null, { entry_id: id, status: { from: result.old_status, to: status } });
+      }
+      req.session.flash = { type: 'ok', text: result.old_status === status ? 'No change.' : `Entry #${id} marked ${status}.` };
+    } catch (error) {
+      console.error('[field] review failed', error.code || error.name);
+      req.session.flash = { type: 'err', text: 'Could not save the review. Try again.' };
+    }
+    return res.redirect(`/admin/field-entries/${id}`);
   });
 
   return router;

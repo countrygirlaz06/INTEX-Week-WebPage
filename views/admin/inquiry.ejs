@@ -20,7 +20,25 @@
         <dt>Newsletter opt-in</dt><dd><%= inquiry.newsletter_opt_in ? 'Yes' : 'No' %></dd>
         <dt>Submitted from</dt><dd><%= inquiry.source_page %></dd>
       </dl>
-      <p class="hint">Email opens your email app. Replies, ownership changes, and status updates are not recorded from this read-only page.</p>
+      <p class="hint">Email opens your email app. Replies are not recorded here.</p>
+      <% if (canEdit) { %>
+      <h3>Owner &amp; status</h3>
+      <form class="inquiry-edit" method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>">
+        <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+        <label>Owner
+          <select name="owner_id">
+            <option value="">Unassigned</option>
+            <% owners.forEach(function (o) { %><option value="<%= o.user_id %>" <%= String(inquiry.owner_id) === String(o.user_id) ? 'selected' : '' %>><%= o.full_name %></option><% }) %>
+          </select>
+        </label>
+        <label>Status
+          <select name="status">
+            <% statuses.forEach(function (s) { %><option <%= inquiry.status === s ? 'selected' : '' %>><%= s %></option><% }) %>
+          </select>
+        </label>
+        <button class="btn" type="submit">Save</button>
+      </form>
+      <% } else { %><p class="hint">Only admins can change the owner or status.</p><% } %>
     </section>
   </div>
 </div></div><%- include('../partials/footer') %>

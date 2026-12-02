@@ -268,7 +268,31 @@ function createFieldStore(pool) {
     return entry ? { ...entry, photos: mem.photos.filter(p => p.entry_client_id === entry.client_id) } : null;
   }
 
+  // Staff review: mark an entry Approved or Rejected (or back to Pending review).
+  // Bumps updated_at so phones pull the new status on their next sync.
+  async function reviewEntry(id, status, reviewerId) {
+    if (pool) {
+      const { rows } = await pool.query(
+        `UPDATE srca.field_entries e SET status = $2,
+                reviewed_by = CASE WHEN $2 = 'Pending review' THEN NULL ELSE $3::bigint END,
+                reviewed_at = CASE WHEN $2 = 'Pending review' THEN NULL ELSE now() END,
+                updated_at = now()
+           FROM (SELECT status FROM srca.field_entries WHERE entry_id = $1 FOR UPDATE) old
+          WHERE e.entry_id = $1
+          RETURNING old.status AS old_status`,
+        [id, status, reviewerId],
+      );
+      return rows[0] || null;
+    }
+    const entry = mem.entries.find((e) => String(e.id) === String(id));
+    if (!entry) return null;
+    const oldStatus = entry.status;
+    Object.assign(entry, { status, reviewed_at: status === 'Pending review' ? null : new Date(), updated_at: new Date() });
+    return { old_status: oldStatus };
+  }
+
   return {
+    reviewEntry,
     getEntry, addEntry, updateEntry, listChanged, entryExists, photoExists, addPhoto, listEntries, getAdminEntry, mode,
   };
 }

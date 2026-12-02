@@ -3,6 +3,18 @@
   <a href="/admin/field-entries#entry-<%= entry.id %>">← Back to field entries</a>
   <p class="admin-eyebrow user-manage-eyebrow">SR&amp;C / Field entry #<%= entry.id %></p>
   <div class="admin-heading"><div><h1><%= projectName(entry) %></h1><p class="lead"><%= label[entry.entry_type] || entry.entry_type %> · <%= entry.recorded_by %></p></div><span class="admin-badge <%= entry.status === 'Pending review' ? 'attention' : '' %>"><%= entry.status %></span></div>
+  <% if (canReview) { %>
+  <form class="card admin-panel field-review" method="post" action="/admin/field-entries/<%= entry.id %>/review">
+    <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+    <h2>Review</h2>
+    <p class="hint">Approved entries count toward the public results. If the phone edits this entry later, it goes back to Pending review.</p>
+    <div class="field-review-actions">
+      <% if (entry.status !== 'Approved') { %><button class="btn" type="submit" name="decision" value="approve">Approve</button><% } %>
+      <% if (entry.status !== 'Rejected') { %><button class="btn ghost" type="submit" name="decision" value="reject">Reject</button><% } %>
+      <% if (entry.status !== 'Pending review') { %><button class="btn ghost" type="submit" name="decision" value="reopen">Move back to Pending review</button><% } %>
+    </div>
+  </form>
+  <% } %>
   <div class="card admin-panel field-single-entry"><%- include('_field-entry-details') %></div>
   <p class="hint admin-footnote">Times shown in Solomon Islands time.</p>
 </div></div><%- include('../partials/footer') %>

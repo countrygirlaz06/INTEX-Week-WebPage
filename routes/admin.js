@@ -163,7 +163,41 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     });
     res.render('admin/inquiry', {
       page: 'admin', section: 'inquiries', title: 'Inquiry | SR&C Admin', inquiry,
+      statuses: dashboard.INQUIRY_STATUSES, canEdit: req.user.role_key === 'admin',
+      owners: req.user.role_key === 'admin' ? await dashboard.inquiryOwners(pool) : [],
     });
+  });
+
+  // Admins assign an owner and move the inquiry through its status.
+  router.post('/admin/inquiries/:id', adminOnly, csrf.verify, async (req, res) => {
+    const id = req.params.id;
+    const validId = /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
+    const status = String(req.body.status || '');
+    const ownerRaw = String(req.body.owner_id || '');
+    const back = validId ? `/admin/inquiries/${id}` : '/admin/inquiries';
+    const ownerIds = (await dashboard.inquiryOwners(pool)).map((o) => String(o.user_id));
+    if (!validId || !dashboard.INQUIRY_STATUSES.includes(status) || (ownerRaw && !ownerIds.includes(ownerRaw))) {
+      req.session.flash = { type: 'err', text: 'Choose a valid owner and status.' };
+      return res.redirect(back);
+    }
+    const ownerId = ownerRaw || null;
+    const { rows } = await pool.query(
+      `UPDATE srca.inquiries i SET status = $2, owner_id = $3
+         FROM (SELECT status, owner_id FROM srca.inquiries WHERE inquiry_id = $1 FOR UPDATE) old
+        WHERE i.inquiry_id = $1
+        RETURNING old.status AS old_status, old.owner_id AS old_owner`,
+      [id, status, ownerId],
+    );
+    if (!rows.length) return res.redirect('/admin/inquiries');
+    const changed = rows[0].old_status !== status || String(rows[0].old_owner ?? '') !== ownerRaw;
+    if (changed) {
+      await audit(pool, req, 'inquiry_updated', ownerId, {
+        inquiry_id: id, status: { from: rows[0].old_status, to: status },
+        owner_id: { from: rows[0].old_owner, to: ownerId },
+      });
+    }
+    req.session.flash = { type: 'ok', text: changed ? 'Inquiry saved.' : 'No changes to save.' };
+    return res.redirect(back);
   });
 
   router.get('/admin/activity', viewers, async (req, res) => {
