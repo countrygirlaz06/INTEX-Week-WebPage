@@ -54,6 +54,8 @@ html{scroll-behavior:smooth}
 .sn-card .sn-who{padding:8px 14px 10px;margin-bottom:4px;border-bottom:1px solid rgba(255,255,255,.16);font-size:12px;color:rgba(255,255,255,.75)}
 .sn-cta{display:flex;align-items:center;gap:8px;flex:none}
 .sn-cta .btn{min-height:36px;padding:7px 18px;font-size:14px;border-width:1.5px}
+.btn.light-solid{background:#fff;color:var(--brand);border:0}
+.btn.light-solid:hover{background:var(--sage)}
 .btn.line{background:transparent;border:2px solid rgba(255,255,255,.55);color:#fff}
 .btn.line:hover{background:rgba(255,255,255,.14)}
 .sn :focus-visible{outline:3px solid var(--hl);outline-offset:2px}

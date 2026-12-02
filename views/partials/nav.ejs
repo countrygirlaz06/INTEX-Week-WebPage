@@ -54,7 +54,8 @@
         <% } %>
       </ul>
       <div class="sn-cta">
-        <a class="btn accent" href="/donate">Donate</a>
+        <a class="btn accent<%= page === 'inquiry' ? ' on' : '' %>" href="/inquiry"<% if (page === 'inquiry') { %> aria-current="page"<% } %>>Inquire</a>
+        <a class="btn light-solid" href="/donate">Donate</a>
         <% if (!user) { %><a class="btn line" href="/login">Log in</a><% } %>
       </div>
     </nav>
