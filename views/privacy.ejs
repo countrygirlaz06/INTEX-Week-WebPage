@@ -14,7 +14,7 @@
   <h3>When you send an inquiry</h3>
   <p>Your inquiry type, name, email, and optionally phone; your organization and role (if you are not writing as an individual); country and state or province; the pillars and kinds of support you are interested in; a giving range (donors and funders only); university and program (universities only); your message; whether you want our newsletter; your consent to be contacted; and which page you came from. Staff may add notes, an owner, and a status as they follow up.</p>
   <h3>When you make a gift</h3>
-  <p>Your name, email, optionally phone, country and state or province, the amount, how often (once or monthly), where you want it to go, an optional note, your newsletter choice, and your consent for us to email you about the gift. <b>We do not collect or store card or bank details.</b> When online payment is connected, payment details are entered on our payment provider’s secure page and handled by them.</p>
+  <p>Your name, email, optionally phone, country and state or province, the amount, how often (once or monthly), where you want it to go, an optional note, your newsletter choice, and your consent for us to email you about the gift. <b>We do not collect or store card or bank details.</b> Card details are entered on Stripe’s secure payment page and handled by Stripe.</p>
   <h3>Staff, partner and funder accounts</h3>
   <p>Name, email, optionally phone, role, and a securely hashed password (we cannot see your password). For security we record sign-ins, failed sign-in attempts, and changes staff make, with the time and IP address. Partner and funder accounts may also show giving history.</p>
   <h3>Field records</h3>
@@ -45,7 +45,7 @@
     <li><b>Amazon Web Services</b> hosts the website and database (Sydney, Australia region).</li>
     <li><b>Cloudflare</b> provides our domain name service.</li>
     <li><b>Email</b>: when we send replies or notifications, we use an email delivery service.</li>
-    <li><b>Payments</b>: when online giving is connected, a payment provider processes the payment.</li>
+    <li><b>Stripe</b> processes online gifts. You enter card details on Stripe’s secure page; SR&amp;C receives only your name, email, the amount and whether it succeeded.</li>
     <li><b>AI assistance for staff</b>: staff can ask an AI service (OpenAI) to search or summarize inquiries and field records. It receives short excerpts of messages and notes, never photos and never passwords. Results are shown only to staff, and a person reviews anything before it reaches someone outside SR&amp;C. Under the provider’s API terms, this data is not used to train its models.</li>
   </ul>
   <p>We may also share information if the law requires it. Your information is stored in Australia and may be viewed by SR&amp;C staff in the Solomon Islands and the United States.</p>

@@ -53,7 +53,7 @@ app.use((req, res, next) => {
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src https://fonts.gstatic.com",
       "img-src 'self' data:",
-      "form-action 'self'",
+      "form-action 'self' https://checkout.stripe.com", // the gift form redirects to Stripe Checkout
       "frame-ancestors 'none'",
       "base-uri 'self'",
     ].join('; '),

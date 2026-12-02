@@ -9,7 +9,7 @@
       <dl class="project-location"><dt>Project area</dt><dd><%= location.label %></dd></dl>
       <p><a href="/impact-map?area=<%= location.region %>#project-locations">Find this area on the impact map <%- icon('arrow', 16) %></a></p>
     <% } %>
-    <a class="btn ghost" href="/donate/quick<%= pillar ? '?for=' + pillar.key : '' %>">Request a payment link for <%= pillar ? pillar.label.toLowerCase() : 'this work' %> <%- icon('arrow', 16) %></a>
+    <a class="btn ghost" href="/donate<%= pillar ? '?for=' + pillar.key : '' %>#give">Give to <%= pillar ? pillar.label.toLowerCase() : 'this work' %> <%- icon('arrow', 16) %></a>
   </div>
 </section>
 <% if (project.slug === 'water-shelter') { %>

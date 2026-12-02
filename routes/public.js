@@ -4,6 +4,8 @@ const { randomUUID } = require('node:crypto');
 const content = require('../site-content');
 const { readInquiry, validateInquiry, regions } = require('../inquiries');
 const { readPledge, validatePledge, presetAmounts, frequencies, designations } = require('../pledges');
+const express = require('express');
+const payments = require('../lib/stripe');
 const { listProjects, getProject } = require('../lib/projects');
 const { LOCATIONS, publishedImpact, buildPillars, mapRegions } = require('../lib/publicWork');
 const { organizationJsonLd } = require('../lib/seo');
@@ -34,10 +36,6 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
   router.get('/privacy', (req, res) => res.render('privacy', {
     page: 'privacy', title: 'Privacy Policy | SR&C', effective: 'December 2, 2026',
     description: 'What Solomon Rise & Care collects, why, who it is shared with, and how to ask us to change or delete it.',
-  }));
-  router.get('/donate', (req, res) => res.render('donate', {
-    page: 'donate', title: 'Donate | SR&C',
-    description: 'Give once or monthly to Solomon Rise & Care and choose where your gift goes: schooling, clean water and shelter, or local jobs.', donateUrl: process.env.DONATE_URL || '',
   }));
 
   router.get('/businesses', (req, res) => res.redirect(301, '/our-work'));
@@ -170,25 +168,32 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
     return renderInquiry(res, { values: readInquiry({}), receipt: 'saved', bookedCall });
   });
 
-  // ---- Quick donation (/donate/quick): name, contact, amount, where it goes. Saved as a pledge. ----
-  function renderQuickDonate(res, { status = 200, values, errors = {}, receipt = null, submissionKey = randomUUID() }) {
-    return res.status(status).render('donate-quick', {
-      page: 'donate', title: 'Request a Payment Link | SR&C',
-      description: 'Choose an amount and program, then request a secure link to complete your gift to Solomon Rise & Care.',
+  // ---- Donate (/donate): the giving form itself. Amount, how often, where it goes, name and contact.
+  // Saved as a pledge, then paid on Stripe Checkout (see lib/stripe.js). ----
+  function renderQuickDonate(res, { status = 200, values, errors = {}, receipt = null, submissionKey = randomUUID(), cancelled = false }) {
+    return res.status(status).render('donate', {
+      page: 'donate', title: receipt ? 'Thank You | SR&C' : 'Donate | SR&C',
+      description: 'Give once or monthly to Solomon Rise & Care and choose where your gift goes: schooling, clean water and shelter, or local jobs.',
       values, errors, receipt, submissionKey, presetAmounts, frequencies, designations,
+      stripeEnabled: Boolean(payments.stripe()), cancelled,
     });
   }
 
-  router.use('/donate/quick', (req, res, next) => {
-    res.set('Cache-Control', 'no-store');
+  // Old address: the form used to live at /donate/quick. Keep links, bookmarks and in-flight Stripe
+  // returns working by forwarding them (308 keeps a form POST a POST).
+  router.get('/donate/quick/received', (req, res) => res.redirect(301, '/donate/received' + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '')));
+  router.all('/donate/quick', (req, res) => res.redirect(req.method === 'POST' ? 308 : 301, '/donate' + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '')));
+
+  router.use(['/donate', '/donate/received'], (req, res, next) => {
+    res.set('Cache-Control', 'no-store'); // the form carries a one-time submission key
     next();
   });
 
-  router.get('/donate/quick', (req, res) => {
-    renderQuickDonate(res, { values: readPledge({ amount: req.query.amount || '50', designation: req.query.for }) });
+  router.get('/donate', (req, res) => {
+    renderQuickDonate(res, { values: readPledge({ amount: req.query.amount || '50', designation: req.query.for }), cancelled: req.query.cancelled === '1' });
   });
 
-  router.post('/donate/quick', async (req, res) => {
+  router.post('/donate', async (req, res) => {
     const values = readPledge(req.body || {});
     const errors = validatePledge(values);
     const submittedKey = req.body?.submissionKey;
@@ -203,15 +208,23 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
 
     try {
       if (!pool) throw new Error('Database is not configured.');
-      const { savePledge } = require('../db/store');
+      const { savePledge, setPledgePaymentReference } = require('../db/store');
       await savePledge(pool, values, submissionKey);
-      // STRIPE: once connected, create a Checkout Session here (amount, monthly => mode 'subscription',
-      // client_reference_id = submissionKey), save its id in donation_pledges.payment_reference, and
-      // redirect to session.url instead. A Stripe webhook then sets the pledge's status to 'Received'.
+      // Stripe connected: send the visitor to Stripe's secure payment page. The pledge row stays
+      // Pending until the webhook (or the thank-you page) confirms payment.
+      if (payments.stripe()) {
+        const session = await payments.createCheckout({
+          pledge: values, submissionKey, baseUrl: res.locals.baseUrl,
+          designationLabel: designations.find((d) => d.key === values.designation)?.label,
+        });
+        await setPledgePaymentReference(pool, submissionKey, session.id);
+        return res.redirect(303, session.url);
+      }
+      // No Stripe key: keep the pledge and let staff email a payment link.
       res.cookie('srca_pledge_receipt', `${values.amountCents}.${values.frequency}`, {
-        httpOnly: true, sameSite: 'lax', secure: req.secure || app.get('env') === 'production', maxAge: 120_000, path: '/donate/quick/received',
+        httpOnly: true, sameSite: 'lax', secure: req.secure || app.get('env') === 'production', maxAge: 120_000, path: '/donate/received',
       });
-      return res.redirect(303, '/donate/quick/received');
+      return res.redirect(303, '/donate/received');
     } catch (error) {
       console.error('Could not store donation pledge', error.code || error.name);
       return renderQuickDonate(res, {
@@ -221,12 +234,55 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
     }
   });
 
-  router.get('/donate/quick/received', (req, res) => {
+  router.get('/donate/received', async (req, res, next) => {
+    // Back from Stripe: ask Stripe what happened rather than trusting the URL.
+    const sessionId = typeof req.query.session_id === 'string' && /^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(req.query.session_id) ? req.query.session_id : '';
+    if (sessionId && pool && payments.stripe()) {
+      try {
+        const session = await payments.stripe().checkout.sessions.retrieve(sessionId);
+        if (!payments.isPaid(session)) return res.redirect('/donate?cancelled=1#give');
+        const { setPledgeStatusByReference } = require('../db/store');
+        await setPledgeStatusByReference(pool, session.id, 'Received');
+        return renderQuickDonate(res, { values: readPledge({}), receipt: {
+          amountCents: session.amount_total, frequency: session.mode === 'subscription' ? 'monthly' : 'one-time', paid: true,
+        } });
+      } catch (error) {
+        console.error('Could not confirm Stripe payment', error.type || error.code || error.name);
+        return next(error);
+      }
+    }
     const cookie = (req.get('cookie') || '').split(';').map((c) => c.trim())
       .find((c) => c.startsWith('srca_pledge_receipt='));
     const match = cookie && /^srca_pledge_receipt=(\d{1,10})\.(one-time|monthly)$/.exec(cookie);
-    if (!pool || !match) return res.redirect('/donate/quick');
+    if (!pool || !match) return res.redirect('/donate');
     return renderQuickDonate(res, { values: readPledge({}), receipt: { amountCents: Number(match[1]), frequency: match[2] } });
+  });
+
+  // Stripe tells us about payments here (Dashboard > Developers > Webhooks). The body must stay raw
+  // so the signature can be checked; anything without a valid signature is rejected. No CSRF token:
+  // Stripe is the caller, and the signature is what proves it.
+  router.post('/stripe/webhook', express.raw({ type: 'application/json', limit: '256kb' }), async (req, res) => {
+    const secret = (process.env.STRIPE_WEBHOOK_SECRET || '').trim();
+    if (!payments.stripe() || !secret || !pool) return res.status(503).send('Payments are not configured.');
+    let event;
+    try {
+      event = payments.stripe().webhooks.constructEvent(req.body, req.get('stripe-signature'), secret);
+    } catch {
+      return res.status(400).send('Invalid signature.');
+    }
+    try {
+      const { setPledgeStatusByReference } = require('../db/store');
+      const session = event.data.object;
+      if ((event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') && payments.isPaid(session)) {
+        await setPledgeStatusByReference(pool, session.id, 'Received');
+      } else if (event.type === 'checkout.session.expired' || event.type === 'checkout.session.async_payment_failed') {
+        await setPledgeStatusByReference(pool, session.id, 'Cancelled');
+      }
+      return res.json({ received: true });
+    } catch (error) {
+      console.error('Stripe webhook failed', event.type, error.code || error.name);
+      return res.status(500).send('Could not record the payment.'); // Stripe retries later
+    }
   });
 
   return router;

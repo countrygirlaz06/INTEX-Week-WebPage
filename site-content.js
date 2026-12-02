@@ -11,7 +11,7 @@ const pillars = [
 
 // The three "Get Involved" cards on Home and on the Donate page.
 const audiences = [
-  { type: 'donor', label: 'Become a Donor', icon: 'heart', action: 'Request a payment link', href: '/donate/quick',
+  { type: 'donor', label: 'Become a Donor', icon: 'heart', action: 'Give Now', href: '/donate#give',
     text: 'Your gift keeps children in school, puts clean water in family homes, repairs unsafe shelters, and creates paid work for local crews. Choose where your donation goes, and follow the results through approved field updates that show how it was used.' },
   { type: 'funder', label: 'Fund Our Work', icon: 'trend', action: 'Discuss funding', href: '/inquiry?type=funder&source=home',
     text: 'Foundations, family offices, and institutional funders can support SR&C’s programs over several years. We share our governance documents, annual reports, and field-verified results so you can review how funds are used, and we connect you with a named SR&C contact to discuss priorities and submit a proposal.' },

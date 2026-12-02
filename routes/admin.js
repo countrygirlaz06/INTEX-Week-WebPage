@@ -273,7 +273,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     res.render('admin/activity', { page: 'admin', section: 'activity', title: 'Activity | SR&C Admin', rows });
   });
 
-  // Quick donations: every /donate/quick pledge, newest first. Anyone in the admin area can look;
+  // Donations: every gift started on /donate (Stripe updates its status), newest first. Anyone in the admin area can look;
   // only admins change the status (Pending -> Received once the money arrives, or Cancelled).
   router.get('/admin/donations', viewers, async (req, res) => {
     const rows = (await pool.query(
@@ -286,7 +286,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
         LIMIT 500`,
     )).rows;
     res.render('admin/donations', {
-      page: 'admin', section: 'donations', title: 'Quick Donations | SR&C Admin', rows,
+      page: 'admin', section: 'donations', title: 'Donations | SR&C Admin', rows,
       statuses: PLEDGE_STATUSES, canEdit: req.user.role_key === 'admin',
     });
   });
