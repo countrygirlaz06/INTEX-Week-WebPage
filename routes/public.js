@@ -5,6 +5,7 @@ const content = require('../site-content');
 const { readInquiry, validateInquiry } = require('../inquiries');
 const { listProjects, getProject, PILLAR_LABEL } = require('../lib/projects');
 const { homeStats } = require('../lib/results');
+const { organizationJsonLd } = require('../lib/seo');
 
 module.exports = function publicRoutes({ pool, demoMode, app }) {
   const router = Router();
@@ -22,29 +23,48 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
       }
     }
     const { stats, live } = homeStats(results);
-    res.render('home', { page: 'home', title: 'Solomon Rise & Care Association', stats, statsLive: live, resultsUnavailable });
+    res.render('home', {
+      page: 'home', title: 'Solomon Rise & Care Association', stats, statsLive: live, resultsUnavailable,
+      description: 'Solomon Rise & Care Association (SR&C) helps Solomon Islands families through education, clean water and safe shelter, and paid local jobs.',
+      jsonLd: organizationJsonLd(res.locals.baseUrl),
+    });
   });
 
-  router.get('/about', (req, res) => res.render('about', { page: 'about', title: 'About | SR&C' }));
-  router.get('/accountability', (req, res) => res.render('accountability', { page: 'accountability', title: 'Accountability | SR&C' }));
+  router.get('/about', (req, res) => res.render('about', {
+    page: 'about', title: 'About | SR&C',
+    description: 'Who we are: a non-profit charitable association in Honiara, Solomon Islands, working with about 115 local people on schooling, water, shelter and jobs.',
+  }));
+  router.get('/accountability', (req, res) => res.render('accountability', {
+    page: 'accountability', title: 'Accountability | SR&C',
+    description: 'How SR&C earns donor trust: field-verified results, a registered charity, giving history for partners, and governance documents on request.',
+  }));
   router.get('/donate', (req, res) => res.render('donate', {
-    page: 'donate', title: 'Donate | SR&C', donateUrl: process.env.DONATE_URL || '',
+    page: 'donate', title: 'Donate | SR&C',
+    description: 'Give once or monthly to Solomon Rise & Care and choose where your gift goes: schooling, clean water and shelter, or local jobs.', donateUrl: process.env.DONATE_URL || '',
   }));
 
   router.get('/businesses', async (req, res) => {
-    res.render('businesses', { page: 'businesses', title: 'Our Businesses | SR&C', projects: await listProjects(pool), PILLAR_LABEL });
+    res.render('businesses', {
+      page: 'businesses', title: 'Our Businesses | SR&C', projects: await listProjects(pool), PILLAR_LABEL,
+      description: 'SR&C businesses and projects in the Solomon Islands: what each one does, who it employs, and how it is progressing.',
+    });
   });
 
   router.get('/businesses/:slug', async (req, res) => {
     const project = await getProject(pool, req.params.slug);
     if (!project) return res.status(404).render('error', { title: 'Page not found', message: 'We could not find that business or project.' });
-    return res.render('business', { page: 'businesses', title: `${project.name} | SR&C`, project, PILLAR_LABEL });
+    return res.render('business', {
+      page: 'businesses', title: `${project.name} | SR&C`, project, PILLAR_LABEL,
+      description: project.summary, ogImage: project.image, // each business shares with its own photo
+    });
   });
 
   // ---- Inquiry form (unchanged behaviour from the original index.js) ----
   function renderInquiry(res, { status = 200, values, errors = {}, receipt = '', submissionKey = randomUUID() }) {
     return res.status(status).render('inquiry', {
-      page: 'inquiry', title: 'Make an inquiry | SR&C', values, errors, receipt, submissionKey,
+      page: 'inquiry', title: 'Make an inquiry | SR&C',
+      description: 'Contact Solomon Rise & Care about donating, funding, partnering, university projects or volunteering. A member of our team will reply.',
+      values, errors, receipt, submissionKey,
     });
   }
 

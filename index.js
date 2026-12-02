@@ -10,6 +10,8 @@ const csrf = require('./lib/csrf');
 const { icon, logo } = require('./lib/icons');
 const { money, dateLong } = require('./lib/format');
 const { ROLE_INFO } = require('./lib/roles');
+const seo = require('./lib/seo');
+const { listProjects } = require('./lib/projects');
 
 const app = express();
 const isProduction = app.get('env') === 'production';
@@ -34,6 +36,10 @@ Object.assign(app.locals, content, {
 
 // Health check for the load balancer: no database, no redirect, no session.
 app.get('/healthz', (req, res) => res.type('text').send('ok'));
+
+// One official address (SITE_URL), canonical links, and "noindex" on staff pages (lib/seo.js).
+// Before the HTTPS redirect so http://www. goes straight to https://solomonrisecare.org in one hop.
+app.use(seo.middleware);
 
 if (isProduction) {
   app.use((req, res, next) => (req.secure ? next() : res.redirect(301, `https://${req.get('host')}${req.originalUrl}`)));
@@ -61,6 +67,11 @@ app.use((req, res, next) => {
 });
 
 app.use('/assets', express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
+// Browsers ask for /favicon.ico on every site even without a <link>; answering it (instead of a 404)
+// keeps the tab icon consistent and keeps those requests out of Beanstalk's 4xx error rate.
+app.get('/favicon.ico', (req, res) => res.sendFile(path.join(__dirname, 'public', 'images', 'favicon.ico'), { maxAge: '7d' }));
+app.get('/robots.txt', seo.robotsTxt);
+app.get('/sitemap.xml', seo.sitemapRoute(listProjects, pool));
 app.use(express.urlencoded({ extended: false, limit: '24kb', parameterLimit: 60 }));
 
 // Sessions live in PostgreSQL so every Elastic Beanstalk instance recognises a logged-in visitor.
