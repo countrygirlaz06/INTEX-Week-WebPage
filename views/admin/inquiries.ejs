@@ -1,0 +1,49 @@
+<%- include('../partials/head', { page: 'admin' }) %>
+<%
+  // New = waiting for someone; Closed = done; everything else is in progress
+  const statusClass = (s) => (s === 'New' ? 'tag pend' : s === 'Closed' ? 'tag' : 'tag sync');
+  const newCount = rows.filter((r) => r.status === 'New').length;
+%>
+<div style="display:flex;flex-wrap:wrap">
+<%- include('_side') %>
+<div style="flex:999 1 620px;min-width:0;padding:32px;box-sizing:border-box">
+  <h1 style="font-size:32px">Inquiries</h1>
+  <p class="lead" style="margin-bottom:20px">
+    Everyone who has sent the inquiry form, newest first.
+    <%= rows.length %> total<% if (newCount) { %>, <strong><%= newCount %> new</strong><% } %>.
+    Open a name to see the full message and contact details.
+  </p>
+  <div class="card"><div class="tblwrap"><table>
+    <tr><th>Received</th><th>Name</th><th>Type</th><th>Organization</th><th>Country</th><th>Pillars</th><th>Status</th><th>Owner</th></tr>
+    <% if (!rows.length) { %>
+      <tr><td colspan="8">No inquiries yet.</td></tr>
+    <% } %>
+    <% rows.forEach(function (r) { %>
+      <tr style="vertical-align:top">
+        <td style="white-space:nowrap"><%= new Date(r.received_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) %></td>
+        <td>
+          <details>
+            <summary style="cursor:pointer;font-weight:600"><%= r.contact_name %></summary>
+            <div style="margin-top:8px;font-size:14px;line-height:1.5;max-width:46ch">
+              <a href="mailto:<%= r.email %>"><%= r.email %></a><% if (r.phone) { %><br><%= r.phone %><% } %>
+              <% if (r.role) { %><br><%= r.role %><% } %>
+              <% if (r.region) { %><br><%= r.region %>, <%= r.country %><% } %>
+              <% if (r.giving_range) { %><br>Giving range: <%= r.giving_range %><% } %>
+              <% if (r.university_program) { %><br>Program: <%= r.university_program %><% } %>
+              <% if (r.support) { %><br>Can offer: <%= r.support %><% } %>
+              <br>Newsletter: <%= r.newsletter_opt_in ? 'yes' : 'no' %> · Sent from: <%= r.source_page %> page
+              <p style="margin:8px 0 0;white-space:pre-wrap"><%= r.message %></p>
+            </div>
+          </details>
+        </td>
+        <td><%= inquiryTypes[r.inquiry_type] || r.inquiry_type %></td>
+        <td><%= r.organization || '—' %></td>
+        <td><%= r.country %></td>
+        <td><%= r.pillars || '—' %></td>
+        <td><span class="<%= statusClass(r.status) %>"><%= r.status %></span></td>
+        <td><%= r.owner || 'Unassigned' %></td>
+      </tr>
+    <% }) %>
+  </table></div></div>
+</div></div>
+<%- include('../partials/footer') %>

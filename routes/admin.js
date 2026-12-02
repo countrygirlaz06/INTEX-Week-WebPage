@@ -7,6 +7,7 @@ const { audit } = require('../lib/audit');
 const { roleKeys, ROLE_INFO } = require('../lib/roles');
 const { recentInquiryContacts } = require('../lib/inquirySource');
 const { withTransaction } = require('../lib/db');
+const { inquiryTypes } = require('../site-content');
 
 const INVITE_HOURS = 72;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -39,6 +40,25 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
         ORDER BY a.occurred_at DESC LIMIT 200`,
     )).rows;
     res.render('admin/activity', { page: 'admin', section: 'activity', title: 'Activity | SR&C Admin', rows });
+  });
+
+  // Lite CRM: every inquiry-form submission, newest first. Read-only for now (a view over the
+  // inquiries table); pillars and support types come back as readable labels.
+  router.get('/admin/inquiries', viewers, async (req, res) => {
+    const rows = (await pool.query(
+      `SELECT i.*, u.full_name AS owner,
+              (SELECT string_agg(p.label, ', ' ORDER BY p.pillar_id) FROM srca.inquiry_pillars ip
+                 JOIN srca.pillars p USING (pillar_id) WHERE ip.inquiry_id = i.inquiry_id) AS pillars,
+              (SELECT string_agg(s.label, ', ' ORDER BY s.support_type_id) FROM srca.inquiry_support_types ist
+                 JOIN srca.support_types s USING (support_type_id) WHERE ist.inquiry_id = i.inquiry_id) AS support
+         FROM srca.inquiries i
+         LEFT JOIN srca.users u ON u.user_id = i.owner_id
+        ORDER BY i.received_at DESC
+        LIMIT 500`,
+    )).rows;
+    res.render('admin/inquiries', {
+      page: 'admin', section: 'inquiries', title: 'Inquiries | SR&C Admin', rows, inquiryTypes,
+    });
   });
 
   // Create an account and send the invitation.
