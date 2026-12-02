@@ -1,31 +1,20 @@
-// Pages anyone can open: Home, About, Our Businesses, Accountability, Donate, Quick donation, Inquiry.
+// Public website pages.
 const { Router } = require('express');
 const { randomUUID } = require('node:crypto');
 const content = require('../site-content');
 const { readInquiry, validateInquiry, regions } = require('../inquiries');
 const { readPledge, validatePledge, presetAmounts, frequencies, designations } = require('../pledges');
-const { listProjects, getProject, PILLAR_LABEL } = require('../lib/projects');
-const { homeStats } = require('../lib/results');
+const { listProjects, getProject } = require('../lib/projects');
+const { LOCATIONS, publishedImpact, buildPillars, mapRegions } = require('../lib/publicWork');
 const { organizationJsonLd } = require('../lib/seo');
 
 module.exports = function publicRoutes({ pool, demoMode, app }) {
   const router = Router();
 
   router.get('/', async (req, res) => {
-    let results = {};
-    let resultsUnavailable = false;
-    if (pool) {
-      try {
-        const { getPublishedResults } = require('../db/store');
-        results = await getPublishedResults(pool);
-      } catch (error) {
-        console.error('Could not load public results', error.code || error.name);
-        resultsUnavailable = true;
-      }
-    }
-    const { stats, live } = homeStats(results);
+    const [projects, stats] = await Promise.all([listProjects(pool), publishedImpact(pool)]);
     res.render('home', {
-      page: 'home', title: 'Solomon Rise & Care Association', stats, statsLive: live, resultsUnavailable,
+      page: 'home', title: 'Solomon Rise & Care Association', workPillars: buildPillars(projects, stats),
       description: 'Solomon Rise & Care Association (SR&C) helps Solomon Islands families through education, clean water and safe shelter, and paid local jobs.',
       jsonLd: organizationJsonLd(res.locals.baseUrl),
     });
@@ -50,19 +39,49 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
     description: 'Give once or monthly to Solomon Rise & Care and choose where your gift goes: schooling, clean water and shelter, or local jobs.', donateUrl: process.env.DONATE_URL || '',
   }));
 
-  router.get('/businesses', async (req, res) => {
+  router.get('/businesses', (req, res) => res.redirect(301, '/our-work'));
+  router.get('/businesses/:slug', (req, res) => res.redirect(301, '/our-work/projects/' + encodeURIComponent(req.params.slug)));
+
+  router.get('/our-work', async (req, res) => {
+    const [projects, stats] = await Promise.all([listProjects(pool), publishedImpact(pool)]);
     res.render('businesses', {
-      page: 'businesses', title: 'Our Businesses | SR&C', projects: await listProjects(pool), PILLAR_LABEL,
-      description: 'SR&C businesses and projects in the Solomon Islands: what each one does, who it employs, and how it is progressing.',
+      page: 'work', title: 'Our Work | SR&C', workPillars: buildPillars(projects, stats),
+      description: 'Explore education, basic human needs and job creation projects in the Solomon Islands.',
     });
   });
 
-  router.get('/businesses/:slug', async (req, res) => {
+  const missingProject = (res) => res.status(404).render('error', {
+    title: 'Page not found', message: 'We could not find that program or project.',
+  });
+
+  router.get('/our-work/projects/:slug', async (req, res) => {
     const project = await getProject(pool, req.params.slug);
-    if (!project) return res.status(404).render('error', { title: 'Page not found', message: 'We could not find that business or project.' });
-    return res.render('business', {
-      page: 'businesses', title: `${project.name} | SR&C`, project, PILLAR_LABEL,
-      description: project.summary, ogImage: project.image, // each business shares with its own photo
+    if (!project) return missingProject(res);
+    if (project.slug !== req.params.slug) return res.redirect(301, '/our-work/projects/' + encodeURIComponent(project.slug));
+    const pillar = content.pillars.find(p => p.key === project.pillar);
+    res.render('business', {
+      page: 'work', title: `${project.name} | SR&C`, project, pillar,
+      location: LOCATIONS[project.slug], description: project.summary, ogImage: project.image,
+    });
+  });
+
+  router.get('/our-work/:pillar', async (req, res) => {
+    if (!content.pillars.some(pillar => pillar.key === req.params.pillar)) return missingProject(res);
+    const [projects, stats] = await Promise.all([listProjects(pool), publishedImpact(pool)]);
+    const pillar = buildPillars(projects, stats).find(pillar => pillar.key === req.params.pillar);
+    res.render('pillar', {
+      page: 'work', title: `${pillar.label} | SR&C`, pillar,
+      description: pillar.text, ogImage: pillar.image,
+    });
+  });
+
+  router.get('/impact-map', async (req, res) => {
+    const projects = await listProjects(pool);
+    res.render('impact-map', {
+      page: 'impact-map', title: 'Impact Map | SR&C',
+      description: 'Explore published project areas in the Solomon Islands.',
+      regions: mapRegions(projects), selectedArea: req.query.area,
+      unplaced: projects.filter(project => !LOCATIONS[project.slug]),
     });
   });
 
@@ -122,8 +141,8 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
   // ---- Quick donation (/donate/quick): name, contact, amount, where it goes. Saved as a pledge. ----
   function renderQuickDonate(res, { status = 200, values, errors = {}, receipt = null, submissionKey = randomUUID() }) {
     return res.status(status).render('donate-quick', {
-      page: 'donate', title: 'Give Now | SR&C',
-      description: 'Make a quick gift to Solomon Rise & Care: choose an amount, once or monthly, and where it goes.',
+      page: 'donate', title: 'Request a Payment Link | SR&C',
+      description: 'Choose an amount and program, then request a secure link to complete your gift to Solomon Rise & Care.',
       values, errors, receipt, submissionKey, presetAmounts, frequencies, designations,
     });
   }

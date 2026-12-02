@@ -3,10 +3,12 @@
   if (typeof HTMLDialogElement === 'undefined') return;
   const mobile = window.matchMedia('(max-width: 760px)');
   const dialogs = [...document.querySelectorAll('.mobile-drawer')];
-  const brand = document.querySelector('.nav .brand');
+  const brand = document.querySelector('.nav .brand[data-open-drawer]');
   const staffButton = document.querySelector('.mobile-staff-toggle');
   document.documentElement.classList.add('nav-enhanced');
   if (staffButton) staffButton.hidden = false;
+  const siteButton = document.querySelector('.mobile-site-toggle');
+  if (siteButton) siteButton.hidden = false;
 
   function updateBrand() {
     if (!brand) return;
@@ -53,6 +55,21 @@
       document.querySelectorAll('[data-open-drawer="' + drawer.id + '"]').forEach(trigger => trigger.setAttribute('aria-expanded', 'false'));
       if (!dialogs.some(other => other.open)) document.body.classList.remove('drawer-open');
     });
+  });
+  const groups = [...document.querySelectorAll('.site-nav-group')];
+  groups.forEach(group => group.addEventListener('toggle', () => {
+    if (group.open) groups.filter(other => other !== group).forEach(other => { other.open = false; });
+  }));
+  document.addEventListener('click', event => {
+    groups.filter(group => !group.contains(event.target)).forEach(group => { group.open = false; });
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || dialogs.some(dialog => dialog.open)) return;
+    const group = groups.find(group => group.open);
+    if (group) {
+      group.open = false;
+      group.querySelector('summary').focus();
+    }
   });
   mobile.addEventListener('change', () => {
     dialogs.forEach(drawer => { if (drawer.open) drawer.close(); });

@@ -1,51 +1,33 @@
 <%- include('partials/head', { page: 'home' }) %>
-<section class="hero">
-  <img src="/assets/images/hero.jpg" alt="Two boys on a pebble beach in the Solomon Islands, one holding a carved wooden board">
+<section class="hero mission-hero">
+  <img src="/assets/images/hero.jpg" alt="Two boys on a beach in the Solomon Islands, one holding a carved wooden board" fetchpriority="high">
   <div class="shade"></div>
   <div class="in">
-    <div class="eyebrow"><%= org.tagline %></div>
-    <h1>Empowering Communities in the Solomon Islands</h1>
-    <p>Uplifting families by bridging the gap between need and opportunity, with dignity, faith, and self-reliance.</p>
-    <a class="btn light" href="/donate">Support Our Work <%- icon('arrow', 16) %></a>
+    <h1>Rising Together,<br>Caring Forever</h1>
+    <a class="btn light" href="#what-we-do">See how we help <span aria-hidden="true">↓</span></a>
   </div>
 </section>
 
-<div class="sec">
-  <h2>Measurable Impact</h2>
-  <p class="lead">Figures from SR&amp;C program data, calculated from approved field entries.</p>
-  <% if (resultsUnavailable) { %><p class="note">Live figures are temporarily unavailable. Showing the most recent published totals.</p><% } %>
-  <div class="g5">
-    <% stats.forEach(function (s) { %>
-      <div class="stat" style="background:<%= s.tint %>"><div class="ico"><%- icon(s.icon, 20) %></div><div class="num"><%= s.display %></div><div class="lab"><%= s.label %></div></div>
-    <% }) %>
-  </div>
-  <p class="note" style="margin-top:12px">Source: SR&amp;C program data<%= statsLive ? '' : ', November 2026' %>.</p>
-</div>
+<section id="what-we-do" class="sec mission-intro" aria-labelledby="mission-title">
+  <p class="page-kicker">Solomon Rise &amp; Care Association</p>
+  <h2 id="mission-title">Helping Solomon Islands families learn, live safely, and earn a living</h2>
+  <p class="lead">Our Honiara team helps families cover school costs, access clean water, repair homes, and find paid work.</p>
+  <a href="/about">Meet the team in Honiara <%- icon('arrow', 16) %></a>
+</section>
 
-<div class="sec" style="padding-top:8px">
-  <h2>Our Three Pillars</h2>
-  <p class="lead">Every project we start sits inside one of three areas of focus.</p>
-  <div class="g3">
-    <% pillars.forEach(function (p) { %>
-      <div class="card pillar"><img src="/assets/images/<%= p.image %>" alt="<%= p.alt %>"><div class="bd"><h3><%= p.label %></h3><p><%= p.text %></p></div></div>
-    <% }) %>
-  </div>
-</div>
+<section class="sec work-section" aria-labelledby="pillar-title">
+  <div class="public-section-heading"><div><h2 id="pillar-title">Our three pillars</h2><p class="lead">Explore each program and the results it reports.</p></div><a href="/our-work">Browse all projects <%- icon('arrow', 16) %></a></div>
+  <%- include('partials/pillar-explorer') %>
+</section>
 
-<div class="sec" style="padding-top:8px">
-  <h2>Get Involved</h2>
-  <p class="lead">There are several ways to stand with Solomon Islands families. Choose the path that fits you.</p>
+<section class="sec work-section home-map-link" aria-labelledby="map-title">
+  <img src="/assets/images/solomon-islands-map.png" alt="" loading="lazy">
+  <div><h2 id="map-title">Where we work</h2><p class="lead">Find projects across the Solomon Islands, from school fees in Honiara to the HER Project in Makira.</p><a class="btn ghost" href="/impact-map">Open the impact map <%- icon('arrow', 16) %></a></div>
+</section>
+
+<section class="sec work-section" aria-labelledby="involved-title">
+  <h2 id="involved-title">Get involved</h2>
   <%- include('partials/getinvolved') %>
-</div>
-
-<div class="sec" style="padding-top:8px">
-  <div class="card" style="padding:0;overflow:hidden;display:flex;flex-wrap:wrap">
-    <img src="/assets/images/team.jpg" alt="The SR&amp;C team in the Honiara office, smiling together" style="flex:1 1 380px;min-width:0;max-height:340px;object-fit:cover">
-    <div style="flex:1 1 380px;padding:32px;display:flex;flex-direction:column;justify-content:center;gap:12px">
-      <h2 style="font-size:28px">A local team, based in Honiara</h2>
-      <p style="margin:0;color:#33443f">SR&amp;C is led on the ground by Solomon Islanders. Local Church leaders, Relief Society sisters and ministering visits help identify the families most in need, and local crews do the building.</p>
-      <div><a class="btn ghost" href="/about">Meet Our Team <%- icon('arrow', 16) %></a></div>
-    </div>
-  </div>
-</div>
+</section>
+<script src="/assets/js/public-views.js" defer></script>
 <%- include('partials/footer') %>
