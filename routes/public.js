@@ -2,7 +2,7 @@
 const { Router } = require('express');
 const { randomUUID } = require('node:crypto');
 const content = require('../site-content');
-const { readInquiry, validateInquiry } = require('../inquiries');
+const { readInquiry, validateInquiry, regions } = require('../inquiries');
 const { listProjects, getProject, PILLAR_LABEL } = require('../lib/projects');
 const { homeStats } = require('../lib/results');
 
@@ -44,7 +44,7 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
   // ---- Inquiry form (unchanged behaviour from the original index.js) ----
   function renderInquiry(res, { status = 200, values, errors = {}, receipt = '', submissionKey = randomUUID() }) {
     return res.status(status).render('inquiry', {
-      page: 'inquiry', title: 'Make an inquiry | SR&C', values, errors, receipt, submissionKey,
+      page: 'inquiry', title: 'Make an inquiry | SR&C', values, errors, receipt, submissionKey, regions,
     });
   }
 
