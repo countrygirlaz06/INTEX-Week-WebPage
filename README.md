@@ -67,6 +67,24 @@ ADMIN_TEST_DATABASE_URL=postgres://localhost/srca_admin_tests npm run test:admin
 
 The suite refuses databases with an existing `srca` schema. It creates the schema and synthetic records inside a transaction and rolls everything back. It checks SQL totals and filters, role restrictions, CSRF protection, escaped inquiry content, missing records and empty states.
 
+## Email
+
+`lib/mailer.js` sends every email through Amazon SES (set `SES_REGION` and `MAIL_FROM`; the server's IAM role signs the request, so there is no email password) or any SMTP server (`SMTP_*`). With neither, development prints each email in the console and production logs only the subject and a masked recipient, never the body. Courtesy emails never block a page: a failure is logged and the visitor carries on.
+
+| Email | Sent when | To |
+|---|---|---|
+| Account invitation | An admin creates an account or resends the invite | The new user |
+| Password reset link | Someone uses Forgot password | The account email (the page answers the same either way) |
+| Sign-in code | Correct password, and `MFA_EMAIL` covers the account | The user |
+| Password changed | A user changes or resets their password | The user |
+| Inquiry received (with the booked call, if any) | Inquiry form submitted | The person who wrote in (reply-to: SR&C contact) |
+| New inquiry alert (name and type only) | Inquiry form submitted | The inquiry's owner, else `STAFF_ALERT_EMAIL` |
+| Inquiry assigned | An admin makes someone else the owner | The new owner |
+| Call cancelled | An admin cancels a booked call | The person who booked it |
+| Gift thank-you | Stripe confirms payment (webhook or thank-you page, whichever is first; sent once) | The donor |
+
+**Sign-in codes (MFA).** `MFA_EMAIL=staff` asks admin, editor, viewer and employee accounts for a 6-digit code after their password (`all` adds partners, funders and donors). Codes last 10 minutes, work once, are stored only as a hash in `auth_tokens` (purpose `mfa`), and a new code cancels the old one. Five wrong codes send the person back to the password step. Every code sent, wrong try and sign-in is in the activity log. It is off by default so a server without working email cannot lock staff out; turn it on after a test invite arrives.
+
 ## Call scheduling
 
 The public inquiry form has an optional **Schedule a call** button. It lists open 30-minute times in Solomon Islands time (each also shown in the visitor's own time zone), from one day ahead up to two weeks out. The chosen time is saved with the inquiry in one transaction; a unique index on booked times means two people cannot book the same slot, and the second person is asked to pick again. The thank-you screen confirms the booked time.
@@ -102,7 +120,7 @@ Tests use synthetic data and a stubbed provider: no real API key, live record tr
 - Home explains the three pillars and offers direct inquiry paths for donors, funders, and partners.
 - About includes the association’s history and an accountability section. Add approved board, registration, partner, and reporting details there when available.
 - Donate (`/donate`) is the giving form itself: an amount (preset or custom), one-time or monthly, a pillar or "where it's needed most", and the donor's name and contact details. It saves a `Pending` row in `donation_pledges`, then sends the donor to **Stripe Checkout** (Stripe's hosted page, so card details never touch our server; monthly gifts become Stripe subscriptions). The thank-you page (`/donate/received`) confirms the payment with Stripe, and the signed webhook `POST /stripe/webhook` does the same in the background, marking the pledge `Received` (or `Cancelled` if the checkout expires). Code: `lib/stripe.js` and the `/donate` routes in `routes/public.js`. Settings: `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (Beanstalk environment secrets). Without them the form still saves the pledge and staff send a payment link. Staff see every gift under **Admin → Donations**. The old `/donate/quick` address redirects to `/donate`.
-- Inquiry uses a single form with type-specific fields. PostgreSQL saves the inquiry as `New` and stores its pillar and support choices in the same transaction. The screen confirms successful receipt. If the contact name matches a staff account's full name, new inquiries get that person as owner. Email acknowledgments, staff notifications, and overdue follow-up tracking require the team's staff workflow.
+- Inquiry uses a single form with type-specific fields. PostgreSQL saves the inquiry as `New` and stores its pillar and support choices in the same transaction. The screen confirms successful receipt. If the contact name matches a staff account's full name, new inquiries get that person as owner. The person gets a confirmation email and the owner (or `STAFF_ALERT_EMAIL`) gets an alert; see **Email**. Overdue follow-up tracking is not built.
 - Home's "Measurable Impact" numbers are calculated from approved field entries (`getPublishedResults` in `db/store.js`): people served in Education entries, and each business's latest approved headcount. Numbers with no data yet keep the figures built into `lib/results.js`.
 
 The coast image is an AI-generated landscape for the design prototype. Replace it with an approved photo from the client before publishing. The palm logo is editable at `public/images/palm.svg`.

@@ -10,7 +10,7 @@ const { withTransaction } = require('../lib/db');
 const dashboard = require('../lib/adminOverview');
 const users = require('../lib/adminUsers');
 const schedule = require('../lib/schedule');
-const { inquiryTypes } = require('../site-content');
+const { inquiryTypes, contact } = require('../site-content');
 
 const INVITE_HOURS = 72;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -203,6 +203,18 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
         owner_id: { from: rows[0].old_owner, to: ownerId },
       });
     }
+    // A new owner (other than the admin making the change) gets an email.
+    if (ownerId && String(rows[0].old_owner ?? '') !== ownerRaw && ownerRaw !== String(req.user.user_id)) {
+      const { rows: info } = await pool.query(
+        `SELECT u.email, u.first_name, i.inquiry_type, concat_ws(' ', i.first_name, i.middle_name, i.last_name) AS contact_name
+           FROM srca.users u, srca.inquiries i WHERE u.user_id = $1 AND i.inquiry_id = $2`, [ownerId, id]);
+      if (info[0]) {
+        await mailer.notify(info[0].email, mailer.buildInquiryAssigned({
+          firstName: info[0].first_name, contactName: info[0].contact_name,
+          typeLabel: inquiryTypes[info[0].inquiry_type] || info[0].inquiry_type, inquiryId: id,
+        }));
+      }
+    }
     req.session.flash = { type: 'ok', text: changed ? 'Inquiry saved.' : 'No changes to save.' };
     return res.redirect(back);
   });
@@ -253,12 +265,20 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     const id = req.params.id;
     const back = validDate(req.body.start) ? `/admin/calendar?start=${req.body.start}` : '/admin/calendar';
     if (!/^[1-9]\d{0,18}$/.test(id)) return res.redirect(back);
-    const { rows } = await pool.query(`UPDATE srca.appointments SET status = 'Cancelled', cancelled_by = $2, cancelled_at = now()
-      WHERE appointment_id = $1 AND status = 'Booked' RETURNING inquiry_id, starts_at`, [id, req.user.user_id]);
+    const { rows } = await pool.query(`UPDATE srca.appointments a SET status = 'Cancelled', cancelled_by = $2, cancelled_at = now()
+      FROM srca.inquiries i
+      WHERE a.appointment_id = $1 AND a.status = 'Booked' AND i.inquiry_id = a.inquiry_id
+      RETURNING a.inquiry_id, a.starts_at, i.first_name, i.email`, [id, req.user.user_id]);
+    let emailed = false;
     if (rows.length) {
       await audit(pool, req, 'appointment_cancelled', null, { appointment_id: id, inquiry_id: rows[0].inquiry_id, starts_at: rows[0].starts_at });
+      ({ delivered: emailed } = await mailer.notify(rows[0].email, mailer.buildCallCancelled({
+        firstName: rows[0].first_name, when: schedule.whenLabel(rows[0].starts_at), contactEmail: contact.email,
+      }), { replyTo: contact.email }));
     }
-    req.session.flash = { type: 'ok', text: rows.length ? 'Call cancelled. That time is open again on the form. Let the person know by email.' : 'No change.' };
+    req.session.flash = { type: 'ok', text: !rows.length ? 'No change.' : emailed
+      ? 'Call cancelled and the person was emailed. That time is open again on the form.'
+      : 'Call cancelled. That time is open again on the form. Email could not be sent, so let the person know yourself.' };
     return res.redirect(back);
   });
 
