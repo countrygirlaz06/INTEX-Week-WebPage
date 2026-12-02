@@ -10,13 +10,18 @@
 
   function updateBrand() {
     if (!brand) return;
-    brand.setAttribute('aria-label', mobile.matches ? 'Open website navigation' : 'Solomon Rise and Care home');
+    // WCAG 2.5.3 (label in name): no custom aria-label, so the accessible name is the visible
+    // text "SR&C Solomon Rise & Care" and voice-control users can say what they see. On phones the
+    // logo opens the menu; role=button + aria-haspopup tells screen readers that instead.
+    brand.removeAttribute('aria-label');
     if (mobile.matches) {
       brand.setAttribute('role', 'button');
+      brand.setAttribute('aria-haspopup', 'dialog');
       brand.setAttribute('aria-controls', 'site-menu');
       brand.setAttribute('aria-expanded', 'false');
     } else {
       brand.removeAttribute('role');
+      brand.removeAttribute('aria-haspopup');
       brand.removeAttribute('aria-controls');
       brand.removeAttribute('aria-expanded');
     }
