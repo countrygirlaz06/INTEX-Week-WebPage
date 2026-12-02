@@ -37,13 +37,18 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     next();
   });
 
-  // Sidebar notification bell: count of inquiries still marked New.
+  // Sidebar notifications: how many inquiries are still New, and the newest few to list.
   router.use('/admin', async (req, res, next) => {
     try {
-      const { rows } = await pool.query(`SELECT count(*)::int AS n FROM srca.inquiries WHERE status = 'New'`);
-      res.locals.newInquiryCount = rows[0].n;
+      const [count, recent] = await Promise.all([
+        pool.query(`SELECT count(*)::int AS n FROM srca.inquiries WHERE status = 'New'`),
+        dashboard.newInquiries(pool, 5),
+      ]);
+      res.locals.newInquiryCount = count.rows[0].n;
+      res.locals.newInquiries = recent;
     } catch (err) {
       res.locals.newInquiryCount = 0;
+      res.locals.newInquiries = [];
     }
     next();
   });

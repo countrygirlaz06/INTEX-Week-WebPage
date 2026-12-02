@@ -88,9 +88,20 @@ input[type=text],input[type=email],input[type=password],input[type=tel],select,t
 .side{width:236px;flex:none;background:#1d4a42;color:#e9f0ea;padding:24px 16px;box-sizing:border-box;position:relative;overflow:hidden}
 .side a{display:flex;align-items:center;gap:10px;color:#dbe8df;text-decoration:none;font-size:14px;padding:10px 12px;border-radius:10px;margin-bottom:4px}
 .side a.on{background:#2f6a5f;color:#fff;font-weight:600}
-.notify-btn{border:1px solid rgba(233,240,234,.25);margin-bottom:14px!important}
-.notify-btn.has-new{background:#237a4b;border-color:#237a4b;color:#fff!important;font-weight:600}
+.notify{margin-bottom:14px;grid-column:1/-1}
+.notify-btn{display:flex;align-items:center;gap:10px;list-style:none;cursor:pointer;color:#dbe8df;font-size:14px;padding:10px 12px;border-radius:10px;border:1px solid rgba(233,240,234,.25)}
+.notify-btn::-webkit-details-marker{display:none}
+.notify-btn:focus-visible{outline:2px solid #f2c879;outline-offset:2px}
+.notify.has-new .notify-btn{background:#237a4b;border-color:#237a4b;color:#fff;font-weight:600}
 .notify-count{margin-left:auto;background:#fff;color:#1d4a42;border-radius:999px;font-size:12px;font-weight:700;padding:1px 8px}
+.notify-panel{margin-top:6px;background:#fff;color:#1f2e29;border-radius:10px;padding:6px;font-size:13px}
+.notify-panel ul{list-style:none;margin:0;padding:0}
+.notify-panel li a,.notify-panel a.notify-crm{display:flex;flex-direction:column;align-items:flex-start;gap:2px;color:#1f2e29;padding:8px;margin:0;border-radius:8px;font-size:13px;text-decoration:none}
+.notify-panel li a:hover,.notify-panel a.notify-crm:hover{background:#eef4ef}
+.notify-panel li+li{border-top:1px solid #e6ece7}
+.notify-panel small{color:#52675d;font-size:12px;text-transform:capitalize}
+.notify-panel a.notify-crm{border-top:1px solid #e6ece7;border-radius:0 0 8px 8px;font-weight:600;color:#1d4a42}
+.notify-empty,.notify-more{margin:0;padding:8px;color:#52675d;font-size:12.5px}
 .email{background:#e9e6dc;border-radius:14px;padding:18px;border:1px solid #d6d0bd}
 
 /* visually hidden but read by screen readers (e.g. what a "Learn More" button is about) */

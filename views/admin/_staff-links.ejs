@@ -1,5 +1,20 @@
-<% const newCount = typeof newInquiryCount === 'number' ? newInquiryCount : 0; %>
-<a href="/admin/inquiries?status=New" class="notify-btn<%= newCount ? ' has-new' : '' %>" aria-label="<%= newCount ? `${newCount} new inquir${newCount === 1 ? 'y' : 'ies'}` : 'No new inquiries' %>"><%- icon('bell', 18) %> Notifications<% if (newCount) { %><span class="notify-count"><%= newCount %></span><% } %></a>
+<%
+  const newCount = typeof newInquiryCount === 'number' ? newInquiryCount : 0;
+  const newList = typeof newInquiries !== 'undefined' && Array.isArray(newInquiries) ? newInquiries : [];
+  const notifyWhen = (value) => value ? new Date(value).toLocaleString('en-GB', { timeZone: 'Pacific/Guadalcanal', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+%>
+<details class="notify<%= newCount ? ' has-new' : '' %>">
+  <summary class="notify-btn" aria-label="Notifications: <%= newCount ? `${newCount} new inquir${newCount === 1 ? 'y' : 'ies'}` : 'no new inquiries' %>"><%- icon('bell', 18) %> Notifications<% if (newCount) { %><span class="notify-count"><%= newCount %></span><% } %></summary>
+  <div class="notify-panel">
+    <% if (!newList.length) { %><p class="notify-empty">No new inquiries.</p><% } else { %>
+      <ul>
+        <% newList.forEach(function (n) { %><li><a href="/admin/inquiries/<%= n.inquiry_id %>"><span>New inquiry from <b><%= n.contact_name %></b></span><small><%= n.inquiry_type %> · <%= notifyWhen(n.received_at) %></small></a></li><% }) %>
+      </ul>
+      <% if (newCount > newList.length) { %><p class="notify-more">+ <%= newCount - newList.length %> more</p><% } %>
+    <% } %>
+    <a class="notify-crm" href="/admin/inquiries<%= newCount ? '?status=New' : '' %>">Open Inquiry CRM →</a>
+  </div>
+</details>
 <a href="/admin" class="<%= section === 'overview' ? 'on' : '' %>" <%- section === 'overview' ? 'aria-current="page"' : '' %>><%- icon('grid', 18) %> Overview</a>
 <a href="/admin/inquiries" class="<%= section === 'inquiries' ? 'on' : '' %>" <%- section === 'inquiries' ? 'aria-current="page"' : '' %>><%- icon('mail', 18) %> Inquiry CRM</a>
 <a href="/admin/donations" class="<%= section === 'donations' ? 'on' : '' %>" <%- section === 'donations' ? 'aria-current="page"' : '' %>><%- icon('heart', 18) %> Quick Donations</a>
