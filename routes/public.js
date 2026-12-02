@@ -39,6 +39,12 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
     page: 'accountability', title: 'Accountability | SR&C',
     description: 'How SR&C earns donor trust: field-verified results, a registered charity, giving history for partners, and governance documents on request.',
   }));
+  // Privacy policy (brief: "a published privacy policy, consent on every form"). The effective date
+  // is set here so it is changed deliberately whenever the policy text changes.
+  router.get('/privacy', (req, res) => res.render('privacy', {
+    page: 'privacy', title: 'Privacy Policy | SR&C', effective: 'December 2, 2026',
+    description: 'What Solomon Rise & Care collects, why, who it is shared with, and how to ask us to change or delete it.',
+  }));
   router.get('/donate', (req, res) => res.render('donate', {
     page: 'donate', title: 'Donate | SR&C',
     description: 'Give once or monthly to Solomon Rise & Care and choose where your gift goes: schooling, clean water and shelter, or local jobs.', donateUrl: process.env.DONATE_URL || '',
