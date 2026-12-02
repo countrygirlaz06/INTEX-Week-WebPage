@@ -1,0 +1,499 @@
+// Integration tests against an EMPTY, disposable PostgreSQL database.
+// All schema and fixture writes are rolled back; never use the application database.
+const { before, after, test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const express = require('express');
+const { Client } = require('pg');
+const { makeAuth } = require('../lib/auth');
+const csrf = require('../lib/csrf');
+const { icon, logo } = require('../lib/icons');
+const { ROLE_INFO } = require('../lib/roles');
+const { dateLong } = require('../lib/format');
+const { overview, inquiryFilters, inquiryList, inquiryDetail } = require('../lib/adminOverview');
+const userList = require('../lib/adminUsers');
+const { createFieldStore } = require('../db/field-store');
+const fieldView = require('../lib/adminFieldEntries');
+
+let db, server, origin, contactId;
+before(async () => {
+  const connectionString = process.env.ADMIN_TEST_DATABASE_URL;
+  assert.ok(connectionString, 'Set ADMIN_TEST_DATABASE_URL to an empty, disposable PostgreSQL database.');
+  db = new Client({ connectionString });
+  await db.connect();
+  // A transaction uses one connection; serialize the read model's parallel pool queries.
+  const query = db.query.bind(db);
+  let pending = Promise.resolve();
+  db.query = (...args) => (pending = pending.catch(() => {}).then(() => query(...args)));
+  await db.query('BEGIN');
+  const existing = await db.query("SELECT to_regnamespace('srca') AS schema");
+  assert.equal(existing.rows[0].schema, null, 'Refusing to test against an existing srca database.');
+  const schema = await fs.readFile(path.join(__dirname, '../db/schema.sql'), 'utf8');
+  await db.query(schema.replace(/^BEGIN;$/m, '').replace(/^COMMIT;$/m, ''));
+  await db.query(`INSERT INTO srca.users (user_id, role_id, email, first_name, last_name, password_hash, status, must_change_password)
+    SELECT 1, role_id, 'staff@example.test', 'Staff', 'member', 'unused', 'active', false FROM srca.roles WHERE role_key = 'admin';
+    INSERT INTO srca.users (user_id, role_id, email, first_name, last_name, password_hash, status, must_change_password)
+    SELECT 2, role_id, 'field@example.test', 'Field', 'employee', 'unused', 'active', false FROM srca.roles WHERE role_key = 'employee';
+    INSERT INTO srca.users (user_id, role_id, email, first_name, last_name, password_hash, status)
+    SELECT 3, role_id, 'invited@example.test', 'Invited', 'employee', 'unused', 'invited' FROM srca.roles WHERE role_key = 'employee';
+    INSERT INTO srca.users (user_id, role_id, email, first_name, last_name, password_hash, status)
+    SELECT 4, role_id, 'disabled@example.test', 'Disabled', 'employee', 'unused', 'disabled' FROM srca.roles WHERE role_key = 'employee';
+    INSERT INTO srca.projects (project_id, pillar_id, slug, name, kind, summary, body, image)
+    SELECT 1, pillar_id, 'test-project', 'Education project', 'project', '', '', '' FROM srca.pillars WHERE pillar_key = 'education'`);
+  await db.query(`UPDATE srca.users SET created_at = now() - make_interval(days => (5 - user_id)::int)`);
+  await db.query("SELECT setval('srca.users_user_id_seq', 4)");
+  for (const [status, owner, days] of [['New', null, 4], ['New', 1, 1], ['Contacted', null, 6], ['Closed', null, 8]]) {
+    const { rows } = await db.query(`INSERT INTO srca.inquiries
+      (submission_key, inquiry_type, first_name, last_name, email, country, state_province, phone, message, consent_to_contact, source_page, status, owner_id, received_at)
+      VALUES ($1, 'partner', $2, 'Example', 'contact@example.test', 'Solomon Islands', 'Guadalcanal', '+677 12345', $3, true, 'inquiry', $4, $5, now() - make_interval(days => $6)) RETURNING inquiry_id`,
+    [randomUUID(), '<script>Contact</script>', 'First line\n<img src=x onerror=alert(1)>', status, owner, days]);
+    if (status === 'New' && !owner) contactId = rows[0].inquiry_id;
+  }
+  await db.query(`INSERT INTO srca.inquiry_pillars SELECT $1, pillar_id FROM srca.pillars WHERE pillar_key = 'education'`, [contactId]);
+  await db.query(`INSERT INTO srca.inquiry_support_types SELECT $1, support_type_id FROM srca.support_types WHERE support_key = 'mentoring'`, [contactId]);
+  for (const [status, days] of [['Pending review', 1], ['Approved', 9]]) {
+    await db.query(`INSERT INTO srca.field_entries (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, status, received_at)
+      VALUES ($1, 1, 2, 'visit', current_date, now(), $2, now() - make_interval(days => $3))`, [randomUUID(), status, days]);
+  }
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '../views'));
+  Object.assign(app.locals, require('../site-content'), { icon, logo, dateLong, page: '', demoMode: false });
+  // Test-only identities. The production app continues to load users from its session store.
+  app.use((req, res, next) => {
+    req.session = { csrf: 'test-session-token' };
+    const role = req.get('x-test-role');
+    req.user = ROLE_INFO[role] ? { user_id: '1', role_key: role, role_label: ROLE_INFO[role].label, full_name: 'Test staff', must_change_password: req.get('x-test-temporary') === 'yes' } : null;
+    Object.assign(res.locals, { user: req.user, roleTabs: ROLE_INFO[role]?.tabs || [], flash: null });
+    next();
+  });
+  app.use(require('../lib/seo').middleware);
+  app.use(express.urlencoded({ extended: false }), csrf.attach);
+  // Exercise transaction-backed routes inside the outer rollback-only fixture transaction.
+  let transactionNumber = 0;
+  const pool = {
+    query: (...args) => db.query(...args),
+    connect: async () => {
+      const savepoint = `route_${++transactionNumber}`;
+      return {
+        query: (sql, params) => db.query(sql === 'BEGIN' ? `SAVEPOINT ${savepoint}`
+          : sql === 'COMMIT' ? `RELEASE SAVEPOINT ${savepoint}`
+            : sql === 'ROLLBACK' ? `ROLLBACK TO SAVEPOINT ${savepoint}` : sql, params),
+        release() {},
+      };
+    },
+  };
+  app.use(require('../routes/admin')({ pool, auth: makeAuth(db), csrf }));
+  app.use(require('../field')({ pool, auth: makeAuth(db), production: false }));
+  app.use((error, req, res, next) => res.status(500).send(error.stack));
+  server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  origin = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(async () => {
+  if (server) await new Promise(resolve => server.close(resolve));
+  if (db) { await db.query('ROLLBACK'); await db.end(); }
+});
+
+const request = (url, role = 'admin', options = {}) => fetch(origin + url, {
+  redirect: 'manual', ...options, headers: { 'x-test-role': role, ...options.headers },
+});
+
+test('test setup applies the current split-name schema without legacy name columns', async () => {
+  for (const [table, legacy] of [['users', 'full_name'], ['inquiries', 'contact_name']]) {
+    const { rows } = await db.query(`SELECT column_name FROM information_schema.columns
+      WHERE table_schema = 'srca' AND table_name = $1`, [table]);
+    const columns = rows.map(row => row.column_name);
+    for (const name of ['first_name', 'middle_name', 'last_name']) assert.ok(columns.includes(name), `${table}.${name}`);
+    assert.ok(!columns.includes(legacy), `${table}.${legacy} must not be needed by the dashboard`);
+  }
+});
+
+test('overview totals, priority and employee activity reflect stored records', async () => {
+  const result = await overview(db);
+  assert.deepEqual(result.totals, { new_inquiries: 2, unassigned_inquiries: 2, pending_entries: 1, active_employees: 1 });
+  assert.equal(result.inquiries.length, 3);
+  assert.equal(result.inquiries[0].inquiry_id, contactId);
+  assert.equal(result.inquiries[0].owner, null);
+  assert.equal(result.entries[0].status, 'Pending review');
+  assert.deepEqual(result.employees.map(e => [e.full_name, e.recent_entries, e.pending_entries]), [
+    ['Field employee', 1, 1], ['Invited employee', 0, 0],
+  ]);
+});
+
+test('inquiry filters combine status, ownership and closed exclusion safely', async () => {
+  assert.equal((await inquiryList(db, inquiryFilters({}))).total, 4);
+  assert.equal((await inquiryList(db, inquiryFilters({ owner: 'unassigned', open: 'yes' }))).total, 2);
+  assert.equal((await inquiryList(db, inquiryFilters({ status: 'New', owner: 'unassigned' }))).total, 1);
+  assert.deepEqual(inquiryFilters({ status: "'; DROP TABLE srca.inquiries; --", owner: ['unassigned'] }), { status: '', owner: '', open: false });
+  const detail = await inquiryDetail(db, contactId);
+  assert.deepEqual(detail.pillars, ['Education']);
+  assert.deepEqual(detail.support_types, ['Mentoring']);
+});
+
+test('admin, editor and viewer can read; other roles and visitors cannot', async () => {
+  for (const url of ['/admin', '/admin/inquiries', `/admin/inquiries/${contactId}`, '/admin/users', '/admin/activity', '/admin/field-entries', '/admin/field-entries/1']) {
+    for (const role of ['admin', 'editor', 'viewer']) {
+      const response = await request(url, role);
+      assert.equal(response.status, 200, `${role} ${url}: ${await response.text()}`);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+    }
+    for (const role of ['employee', 'partner', 'funder', 'donor']) assert.equal((await request(url, role)).status, 403, `${role} ${url}`);
+    assert.equal((await request(url, '')).status, 302);
+  }
+  const temporary = await request('/admin', 'admin', { headers: { 'x-test-temporary': 'yes' } });
+  assert.equal(temporary.headers.get('location'), '/account/change-password');
+});
+
+test('inquiry pages escape submitted content and handle invalid or missing IDs', async () => {
+  for (const url of ['/admin', '/admin/inquiries', `/admin/inquiries/${contactId}`]) {
+    const html = await (await request(url)).text();
+    assert.ok(html.includes('&lt;script&gt;Contact&lt;/script&gt;'));
+    assert.ok(!html.includes('<script>Contact</script>'));
+  }
+  const detail = await (await request(`/admin/inquiries/${contactId}`)).text();
+  assert.ok(detail.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  for (const id of ['abc', '0', '-1', '999999', '9223372036854775808']) assert.equal((await request(`/admin/inquiries/${id}`)).status, 404);
+});
+
+test('filtered inquiry queue retains expanded contact details from main', async () => {
+  const result = await inquiryList(db, inquiryFilters({ status: 'New', owner: 'unassigned' }));
+  const inquiry = result.inquiries[0];
+  assert.equal(inquiry.contact_name, '<script>Contact</script> Example');
+  assert.equal(inquiry.email, 'contact@example.test');
+  assert.equal(inquiry.phone, '+677 12345');
+  assert.deepEqual(inquiry.pillars, ['Education']);
+  assert.deepEqual(inquiry.support, ['Mentoring']);
+  const html = await (await request('/admin/inquiries?status=New&owner=unassigned')).text();
+  for (const value of ['<details>', 'contact@example.test', '+677 12345', 'Guadalcanal, Solomon Islands', 'Education', 'Mentoring', 'Unassigned', '&lt;img src=x onerror=alert(1)&gt;']) {
+    assert.ok(html.includes(value), value);
+  }
+  const detail = await (await request(`/admin/inquiries/${contactId}`)).text();
+  assert.ok(detail.includes('Guadalcanal'));
+});
+
+test('existing account mutations remain admin-only and CSRF-protected', async () => {
+  for (const url of ['/admin/users', '/admin/users/2', '/admin/users/2/role', '/admin/users/2/status', '/admin/users/2/resend']) {
+    assert.equal((await request(url, 'editor', { method: 'POST' })).status, 403);
+    assert.equal((await request(url, 'admin', { method: 'POST' })).status, 403);
+  }
+  const ownAccount = await request('/admin/users/1/status', 'admin', {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: '_csrf=test-session-token&action=disable',
+  });
+  assert.equal(ownAccount.status, 302);
+  assert.equal(ownAccount.headers.get('location'), '/admin/users');
+  assert.equal((await db.query('SELECT status FROM srca.users WHERE user_id = 1')).rows[0].status, 'active');
+  const ownRole = await request('/admin/users/1/role', 'admin', {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: '_csrf=test-session-token&role_key=viewer',
+  });
+  assert.equal(ownRole.headers.get('location'), '/admin/users');
+  assert.equal((await db.query('SELECT r.role_key FROM srca.users u JOIN srca.roles r USING (role_id) WHERE user_id = 1')).rows[0].role_key, 'admin');
+});
+
+const saveAccount = (id, values, role = 'admin') => request(`/admin/users/${id}`, role, {
+  method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+  body: new URLSearchParams({ _csrf: 'test-session-token', ...values }).toString(),
+});
+
+test('account list defaults to all accounts sorted recent and filters safely', async () => {
+  const defaults = userList.filters({});
+  const recent = await userList.list(db, defaults);
+  assert.deepEqual(recent.accounts.map(a => a.user_id), ['4', '3', '2', '1']);
+  assert.equal(recent.totalAccounts, 4);
+  const oldest = await userList.list(db, userList.filters({ sort: 'oldest' }));
+  assert.deepEqual(oldest.accounts.map(a => a.user_id), ['1', '2', '3', '4']);
+  const filtered = await userList.list(db, userList.filters({ role: 'employee', status: 'active', q: 'FIELD@' }));
+  assert.deepEqual(filtered.accounts.map(a => a.user_id), ['2']);
+  assert.equal((await userList.list(db, userList.filters({ q: '%' }))).accounts.length, 0, 'Search treats wildcards as literal text.');
+  assert.deepEqual(userList.filters({ sort: 'constructor', role: 'root', status: 'deleted', q: ['x'] }), defaults);
+  const html = await (await request('/admin/users')).text();
+  assert.match(html, /value="recent" selected/);
+  const body = html.match(/<tbody>([\s\S]*?)<\/tbody>/)[1];
+  assert.match(body, /data-edit-email[^>]*hidden disabled/);
+  assert.match(body, /data-edit-role[^>]*hidden[^>]*disabled/);
+  assert.equal((body.match(/>Manage<\/a>/g) || []).length, 4);
+  assert.ok(!/onchange=/.test(html));
+  assert.ok(html.includes('href="/admin/users/new"'));
+  assert.ok(!html.includes('id="an"'));
+  assert.ok(html.includes('Full name'));
+  const empty = await (await request('/admin/users?q=nonexistent-person')).text();
+  assert.ok(empty.includes('No accounts match these filters.'));
+});
+
+test('account name sorting and search include middle names while preserving phone display', async () => {
+  await db.query('SAVEPOINT split_names');
+  try {
+    await db.query("UPDATE srca.users SET middle_name = 'Jane', phone = '+677 98765' WHERE user_id = 2");
+    const sorted = await userList.list(db, userList.filters({ sort: 'name' }));
+    assert.deepEqual(sorted.accounts.map(a => a.full_name), ['Disabled employee', 'Field Jane employee', 'Invited employee', 'Staff member']);
+    const found = await userList.list(db, userList.filters({ q: 'Field Jane' }));
+    assert.deepEqual(found.accounts.map(a => a.user_id), ['2']);
+    const account = await userList.find(db, '2');
+    assert.equal(account.full_name, 'Field Jane employee');
+    assert.equal(account.phone, '+677 98765');
+    const html = await (await request('/admin/users?q=Field+Jane')).text();
+    assert.ok(html.includes('Field Jane employee'));
+    assert.ok(html.includes('+677 98765'));
+  } finally { await db.query('ROLLBACK TO SAVEPOINT split_names'); }
+});
+
+test('Manage is admin-only and opening the form does not edit the record', async () => {
+  for (const role of ['viewer', 'editor', 'employee', 'partner']) {
+    assert.equal((await request('/admin/users/2/manage', role)).status, 403);
+    assert.equal((await saveAccount('2', {}, role)).status, 403);
+  }
+  const viewer = await (await request('/admin/users', 'viewer')).text();
+  assert.ok(!viewer.includes('/manage'));
+  const response = await request('/admin/users/2/manage?role=employee&sort=oldest');
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), '/admin/users?sort=oldest&role=employee&edit=2#account-2');
+  const html = await (await request('/admin/users?sort=oldest&role=employee&edit=2')).text();
+  assert.ok(html.includes('aria-label="Save Field employee"'));
+  assert.ok(html.includes('href="/admin/users?sort=oldest&amp;role=employee#account-2"'));
+  assert.equal((await userList.find(db, '2')).email, 'field@example.test');
+  assert.match(await (await request('/admin/users?edit=1')).text(), /data-edit-role data-locked[^>]*disabled/);
+  for (const id of ['0', 'abc', '99999', '9223372036854775808']) {
+    assert.equal((await request(`/admin/users/${id}/manage`)).status, 404);
+    assert.equal((await saveAccount(id, {})).status, 404);
+  }
+});
+
+test('Save record updates both fields, logs the change and clears old links and sessions', async () => {
+  await db.query('SAVEPOINT manage_success');
+  try {
+    await db.query(`INSERT INTO srca.auth_tokens(user_id, purpose, token_hash, expires_at)
+      VALUES(2, 'reset', 'sample-reset-hash', now() + interval '1 hour')`);
+    await db.query(`INSERT INTO srca.session(sid, sess, expire) VALUES
+      ('sample-employee-session', '{"userId":2}', now() + interval '1 hour'),
+      ('sample-admin-session', '{"userId":1}', now() + interval '1 hour')`);
+    const response = await saveAccount('2', {
+      email: '  Updated.Field@Example.Test  ', role_key: 'partner',
+      original_email: 'field@example.test', original_role: 'employee', sort: 'oldest', role: 'employee',
+    });
+    assert.equal(response.status, 302, await response.text());
+    assert.equal(response.headers.get('location'), '/admin/users?sort=oldest&role=employee');
+    const saved = await userList.find(db, '2');
+    assert.equal(saved.email, 'updated.field@example.test');
+    assert.equal(saved.role_key, 'partner');
+    assert.ok((await db.query("SELECT used_at FROM srca.auth_tokens WHERE token_hash = 'sample-reset-hash'")).rows[0].used_at);
+    assert.deepEqual((await db.query('SELECT sid FROM srca.session')).rows.map(r => r.sid), ['sample-admin-session']);
+    const log = (await db.query("SELECT detail FROM srca.audit_log WHERE action = 'account_updated' AND target_user_id = 2")).rows;
+    assert.equal(log.length, 1);
+    assert.deepEqual(log[0].detail.changes.role, { from: 'employee', to: 'partner' });
+  } finally { await db.query('ROLLBACK TO SAVEPOINT manage_success'); }
+});
+
+test('invalid, duplicate and stale saves leave the entire record unchanged', async () => {
+  const original = { original_email: 'field@example.test', original_role: 'employee' };
+  for (const [values, code] of [
+    [{ email: 'not-an-email', role_key: 'partner' }, 422],
+    [{ email: 'a'.repeat(250) + '@example.test', role_key: 'partner' }, 422],
+    [{ email: 'new@example.test', role_key: 'root' }, 422],
+    [{ email: 'STAFF@EXAMPLE.TEST', role_key: 'partner' }, 422],
+    [{ email: 'new@example.test', role_key: 'partner', original_email: 'outdated@example.test' }, 409],
+  ]) {
+    const response = await saveAccount('2', { ...original, ...values });
+    assert.equal(response.status, code, await response.text());
+    const saved = await userList.find(db, '2');
+    assert.equal(saved.email, 'field@example.test');
+    assert.equal(saved.role_key, 'employee');
+  }
+  const own = await saveAccount('1', { email: 'changed@example.test', role_key: 'viewer', original_email: 'staff@example.test', original_role: 'admin' });
+  assert.equal(own.status, 422);
+  assert.equal((await userList.find(db, '1')).email, 'staff@example.test');
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM srca.audit_log WHERE action='account_updated'")).rows[0].n, 0);
+});
+
+test('a stale edit can be reviewed and explicitly resubmitted against current values', async () => {
+  await db.query('SAVEPOINT manage_stale');
+  try {
+    await db.query("UPDATE srca.users SET email = 'changed-by-other-admin@example.test' WHERE user_id = 2");
+    const response = await saveAccount('2', { email: 'my-change@example.test', role_key: 'partner', original_email: 'field@example.test', original_role: 'employee' });
+    assert.equal(response.status, 409);
+    const html = await response.text();
+    assert.ok(html.includes('Current saved email: changed-by-other-admin@example.test'));
+    assert.ok(html.includes('name="original_email" value="changed-by-other-admin@example.test"'));
+    assert.ok(html.includes('value="my-change@example.test"'));
+    const saved = await saveAccount('2', { email: 'my-change@example.test', role_key: 'partner', original_email: 'changed-by-other-admin@example.test', original_role: 'employee' });
+    assert.equal(saved.status, 302);
+    assert.equal((await userList.find(db, '2')).email, 'my-change@example.test');
+  } finally { await db.query('ROLLBACK TO SAVEPOINT manage_stale'); }
+});
+
+test('inline save returns JSON without navigating away and preserves validation errors', async () => {
+  await db.query('SAVEPOINT inline_save');
+  try {
+    const submit = (values) => request('/admin/users/2', 'admin', {
+      method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ _csrf: 'test-session-token', original_email: 'field@example.test', original_role: 'employee', ...values }).toString(),
+    });
+    const invalid = await submit({ email: 'staff@example.test', role_key: 'partner' });
+    assert.equal(invalid.status, 422);
+    const problem = await invalid.json();
+    assert.ok(problem.error.includes('already exists'));
+    assert.equal(problem.current.email, 'field@example.test');
+    const saved = await submit({ email: 'inline@example.test', role_key: 'partner' });
+    assert.equal(saved.status, 200);
+    assert.equal(saved.headers.get('location'), null);
+    const result = await saved.json();
+    assert.equal(result.account.email, 'inline@example.test');
+    assert.equal(result.account.role_key, 'partner');
+    assert.equal(result.account.label, 'Partner');
+    assert.equal(result.message, 'Account record saved.');
+  } finally { await db.query('ROLLBACK TO SAVEPOINT inline_save'); }
+});
+
+test('Create account has its own page, validates there, and returns to the filtered user list', async () => {
+  await db.query('SAVEPOINT create_page');
+  try {
+    const page = await request('/admin/users/new?sort=oldest');
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.ok(html.includes('<h1>Create account</h1>'));
+    assert.ok(html.includes('name="first_name"'));
+    assert.ok(html.includes('name="middle_name"'));
+    assert.ok(html.includes('name="last_name"'));
+    assert.ok(html.includes('name="phone"'));
+    assert.ok(!html.includes('name="full_name"'));
+    assert.ok(html.includes('data-first="&lt;script&gt;Contact&lt;/script&gt;"'));
+    assert.ok(html.includes('data-last="Example"'));
+    assert.ok(html.includes('data-phone="+677 12345"'));
+    for (const role of ['editor', 'viewer', 'employee', 'partner']) assert.equal((await request('/admin/users/new', role)).status, 403);
+    const post = (values) => request('/admin/users', 'admin', {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ _csrf: 'test-session-token', role_key: 'employee', sort: 'oldest', role: 'employee', ...values }).toString(),
+    });
+    const invalid = await post({ first_name: 'Mary', middle_name: 'Jane', last_name: 'van der Berg', phone: '+677 12345', email: 'bad-email' });
+    assert.equal(invalid.status, 422);
+    const invalidHtml = await invalid.text();
+    assert.ok(invalidHtml.includes('<h1>Create account</h1>'));
+    assert.ok(invalidHtml.includes('value="Mary"'));
+    assert.ok(invalidHtml.includes('value="van der Berg"'));
+    const saved = await post({ first_name: 'Mary', middle_name: 'Jane', last_name: 'van der Berg', phone: '+677 12345', email: 'mary-jane@example.test', send_email: 'no' });
+    assert.equal(saved.status, 302);
+    assert.equal(saved.headers.get('location'), '/admin/users?sort=oldest&role=employee');
+    const account = (await db.query("SELECT first_name, middle_name, last_name, phone, password_hash FROM srca.users WHERE email='mary-jane@example.test'")).rows[0];
+    assert.equal([account.first_name, account.middle_name, account.last_name].join(' '), 'Mary Jane van der Berg');
+    assert.equal(account.phone, '+677 12345');
+    assert.ok(account.password_hash.startsWith('$2'));
+    assert.ok((await (await request('/admin/users')).text()).includes('Mary Jane van der Berg'));
+  } finally { await db.query('ROLLBACK TO SAVEPOINT create_page'); }
+});
+
+test('trash action disables the account while preserving its field entries and inquiries', async () => {
+  await db.query('SAVEPOINT soft_disable');
+  try {
+    const count = (await db.query('SELECT count(*)::int AS n FROM srca.field_entries WHERE recorded_by=2')).rows[0].n;
+    const result = await request('/admin/users/2/status', 'admin', {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: '_csrf=test-session-token&action=disable',
+    });
+    assert.equal(result.status, 302);
+    assert.equal((await userList.find(db, '2')).status, 'disabled');
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM srca.field_entries WHERE recorded_by=2')).rows[0].n, count);
+  } finally { await db.query('ROLLBACK TO SAVEPOINT soft_disable'); }
+});
+
+test('empty database renders useful overview and queue empty states', async () => {
+  await db.query('SAVEPOINT empty_state');
+  try {
+    await db.query('DELETE FROM srca.inquiries; DELETE FROM srca.field_entries; DELETE FROM srca.users WHERE user_id <> 1');
+    const html = await (await request('/admin')).text();
+    assert.ok(html.includes('No open inquiries.'));
+    assert.ok(html.includes('No field entries synced yet.'));
+    assert.ok(html.includes('No active or invited employee accounts yet.'));
+    assert.ok((await (await request('/admin/inquiries')).text()).includes('No inquiries match these filters.'));
+    const field = await (await request('/admin/field-entries')).text();
+    assert.ok(field.includes('No entries are pending review.'));
+    assert.ok(field.includes('No approved entries yet.'));
+  } finally { await db.query('ROLLBACK TO SAVEPOINT empty_state'); }
+});
+
+test('field entries separate pending from approved and sort by received time', async () => {
+  await db.query('SAVEPOINT field_sections');
+  try {
+    const ids = [];
+    for (const [status, days, workDays] of [['Pending review', 12, 12], ['Approved', 1, 40], ['Approved', 4, 1], ['Rejected', 0, 0]]) {
+      ids.push((await db.query(`INSERT INTO srca.field_entries
+        (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, received_at, status, people_served)
+        VALUES ($1, 1, 2, 'people_served', current_date - $2::int, now(), now() - make_interval(days => $3), $4, 0)
+        RETURNING entry_id`, [randomUUID(), workDays, days, status])).rows[0].entry_id);
+    }
+    const store = createFieldStore(db);
+    const grouped = fieldView.groups(await store.listEntries());
+    assert.deepEqual(grouped.pending.map(e => e.id), [ids[0], '1']);
+    assert.deepEqual(grouped.approved.map(e => e.id), [ids[1], ids[2], '2']);
+    assert.deepEqual(grouped.rejected.map(e => e.id), [ids[3]]);
+    const html = await (await request('/admin/field-entries')).text();
+    assert.ok(html.indexOf('id="pending-review"') < html.indexOf('id="approved-entries"'));
+    assert.ok(html.indexOf('id="approved-entries"') < html.indexOf('id="rejected-entries"'));
+    assert.ok(html.indexOf(`id="entry-${ids[1]}"`) < html.indexOf(`id="entry-${ids[2]}"`), 'Approved order uses received time, not field work date.');
+    assert.ok(!/<th[^>]*>Status<\/th>/.test(html));
+    assert.equal((html.match(/<thead>([\s\S]*?)<\/thead>/)[1].match(/<th\b/g) || []).length, 5);
+    assert.ok(html.includes('0 people served'));
+    assert.match(html, /class="field-entry-expand" hidden/);
+  } finally { await db.query('ROLLBACK TO SAVEPOINT field_sections'); }
+});
+
+test('More details show type-specific data, escaped notes, photos and consent', async () => {
+  await db.query('SAVEPOINT field_details');
+  try {
+    const id = (await db.query(`INSERT INTO srca.field_entries
+      (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, status,
+       employees, hours_worked, monthly_revenue_sbd, note, latitude, longitude, gps_accuracy_m)
+      VALUES ($1, 1, 2, 'business', current_date, now(), 'Approved', 0, 12.5, 1234.50,
+        '<script>private note</script>', -9.43, 159.95, 8) RETURNING entry_id`, [randomUUID()])).rows[0].entry_id;
+    for (const [name, withdrawn] of [['sample field.jpg', false], ['withdrawn.jpg', true]]) {
+      await db.query(`INSERT INTO srca.field_photos
+        (client_id, entry_id, photo_num, file_name, consent_by, consent_at, withdrawn_at)
+        VALUES ($1, $2, $3, $4, 'Sample consent giver', now(), CASE WHEN $5 THEN now() ELSE NULL END)`,
+      [randomUUID(), id, withdrawn ? 2 : 1, name, withdrawn]);
+    }
+    const store = createFieldStore(db);
+    const entry = await store.getAdminEntry(id);
+    assert.equal(entry.photos.length, 2);
+    assert.equal((await store.getAdminEntry('1')).photos.length, 0);
+    const response = await request(`/admin/field-entries/${id}`);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.ok(html.includes('Business figures'));
+    assert.match(html, /<dt>Employees<\/dt><dd>0<\/dd>/);
+    assert.ok(html.includes('12.5'));
+    assert.ok(html.includes('1,234.50'));
+    assert.ok(html.includes('&lt;script&gt;private note&lt;/script&gt;'));
+    assert.ok(!html.includes('<script>private note</script>'));
+    assert.ok(html.includes('/admin/photos/sample%20field.jpg'));
+    assert.ok(html.includes('Sample consent giver'));
+    assert.ok(html.includes('Photo 2: consent withdrawn'));
+    assert.ok(!html.includes('/admin/photos/withdrawn.jpg'));
+    assert.ok(html.includes('openstreetmap.org'));
+    assert.ok(html.includes('GPS accuracy ±8 m'));
+  } finally { await db.query('ROLLBACK TO SAVEPOINT field_details'); }
+});
+
+test('story details handle withdrawn consent and links reject invalid or missing entries', async () => {
+  await db.query('SAVEPOINT field_story');
+  try {
+    const id = (await db.query(`INSERT INTO srca.field_entries
+      (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, story,
+       story_consent_by, story_consent_at, story_withdrawn_at)
+      VALUES ($1, 1, 2, 'story', current_date, now(), 'Withdrawn private story text', 'Sample consent giver', now(), now())
+      RETURNING entry_id`, [randomUUID()])).rows[0].entry_id;
+    const html = await (await request(`/admin/field-entries/${id}`)).text();
+    assert.ok(html.includes('Story consent withdrawn'));
+    assert.ok(!html.includes('Withdrawn private story text'));
+    assert.ok(html.includes('No location recorded.'));
+    assert.ok(html.includes('No note provided.'));
+    assert.ok(html.includes('No photos attached.'));
+    const overviewHtml = await (await request('/admin')).text();
+    assert.ok(overviewHtml.includes(`href="/admin/field-entries/${id}"`));
+    for (const invalid of ['abc', '0', '-1', '99999999', '9223372036854775808']) {
+      assert.equal((await request(`/admin/field-entries/${invalid}`)).status, 404);
+    }
+  } finally { await db.query('ROLLBACK TO SAVEPOINT field_story'); }
+});

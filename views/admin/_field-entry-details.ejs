@@ -1,0 +1,43 @@
+<div class="field-details-grid">
+  <section><h3>Entry details</h3><dl class="admin-details">
+    <dt>Project / business</dt><dd><%= projectName(entry) %></dd>
+    <dt>Entry type</dt><dd><%= label[entry.entry_type] || entry.entry_type %></dd>
+    <dt>Pillar</dt><dd><%= entry.pillar_label || label[entry.pillar] || entry.pillar %></dd>
+    <dt>Recorded by</dt><dd><%= entry.recorded_by %></dd>
+    <dt>Field work date</dt><dd><%= dateLong(entry.entry_date) %></dd>
+    <dt>Received</dt><dd><%= fieldWhen(entry.received_at) %></dd>
+    <% if (entry.reviewed_at) { %><dt>Reviewed</dt><dd><%= fieldWhen(entry.reviewed_at) %><%= entry.reviewed_by ? ' · ' + entry.reviewed_by : '' %></dd><% } %>
+    <% if (entry.updated_by) { %><dt>Last edited</dt><dd><%= fieldWhen(entry.updated_at) %> · <%= entry.updated_by %></dd><% } %>
+  </dl></section>
+
+  <section><h3><%= entry.entry_type === 'business' ? 'Business figures' : entry.entry_type === 'story' ? 'Story & consent' : 'People served' %></h3>
+    <% if (entry.entry_type === 'business') { %><dl class="admin-details">
+      <dt>Employees</dt><dd><%= entry.employees ?? 'Not recorded' %></dd>
+      <dt>Hours this month</dt><dd><%= entry.hours_worked ?? 'Not recorded' %></dd>
+      <dt>Revenue this month (SBD)</dt><dd><%= entry.monthly_revenue_sbd == null ? 'Not recorded' : Number(entry.monthly_revenue_sbd).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %></dd>
+    </dl><% } else if (entry.entry_type === 'story') { %>
+      <% if (entry.story_withdrawn_at) { %><p class="field-consent-warning">Story consent withdrawn <%= fieldWhen(entry.story_withdrawn_at) %>. Story content is hidden.</p><% } else { %><p class="field-text"><%= entry.story || 'No story text recorded.' %></p><% } %>
+      <p class="hint">Consent from <%= entry.consent_by || 'Not recorded' %> · <%= fieldWhen(entry.consent_at) %></p>
+    <% } else { %><p class="field-key-number"><%= entry.people_served ?? 'Not recorded' %></p><% } %>
+  </section>
+
+  <section><h3>Location</h3>
+    <% if (entry.latitude != null && entry.longitude != null && Number.isFinite(Number(entry.latitude)) && Number.isFinite(Number(entry.longitude))) { %>
+      <p><a href="https://www.openstreetmap.org/?mlat=<%= Number(entry.latitude) %>&amp;mlon=<%= Number(entry.longitude) %>#map=14/<%= Number(entry.latitude) %>/<%= Number(entry.longitude) %>" target="_blank" rel="noopener noreferrer">View location on map ↗</a></p>
+      <p class="hint"><%= Number(entry.latitude).toFixed(5) %>, <%= Number(entry.longitude).toFixed(5) %><% if (entry.gps_accuracy_m != null) { %> · GPS accuracy ±<%= entry.gps_accuracy_m %> m<% } %></p>
+    <% } else { %><p class="hint">No location recorded.</p><% } %>
+  </section>
+
+  <section><h3>Note</h3><p class="field-text"><%= entry.note || 'No note provided.' %></p></section>
+
+  <section class="field-photos-section"><h3>Photos &amp; consent <span class="field-count"><%= entry.photos.length %></span></h3>
+    <% if (!entry.photos.length) { %><p class="hint">No photos attached.</p><% } else { %><div class="field-photo-grid">
+      <% entry.photos.forEach(function (photo, index) { %><figure>
+        <% if (photo.withdrawn_at) { %><p class="field-consent-warning">Photo <%= index + 1 %>: consent withdrawn <%= fieldWhen(photo.withdrawn_at) %>. Photo hidden.</p><% } else { %>
+          <a href="/admin/photos/<%= encodeURIComponent(photo.file_name) %>" target="_blank" rel="noopener"><img src="/admin/photos/<%= encodeURIComponent(photo.file_name) %>" loading="lazy" alt="Photo <%= index + 1 %> for <%= projectName(entry) %>"></a>
+        <% } %>
+        <figcaption><strong>Photo <%= index + 1 %></strong><br>Consent: <%= photo.consent_by || 'Not recorded' %><br><%= fieldWhen(photo.consent_at) %><% if (photo.shows_children) { %><br>Includes children · Guardian consent: <%= photo.guardian_consent ? 'Yes' : 'Not recorded' %><% } %></figcaption>
+      </figure><% }) %>
+    </div><% } %>
+  </section>
+</div>

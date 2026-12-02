@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
+    "test:admin": "node --test tests/admin.test.js",
     "start": "node index.js",
     "create-admin": "node scripts/create-admin.js"
   },
