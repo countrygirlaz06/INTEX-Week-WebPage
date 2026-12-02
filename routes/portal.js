@@ -2,6 +2,7 @@
 const { Router } = require('express');
 const { partnerGiving, employeeImpact } = require('../lib/impact');
 const { listProjects } = require('../lib/projects');
+const { projectPhotos } = require('../lib/projectPhotos');
 
 module.exports = function portalRoutes({ pool, auth }) {
   const router = Router();
@@ -15,6 +16,7 @@ module.exports = function portalRoutes({ pool, auth }) {
     const supported = [...giving.projectTotals.values()]
       .map((t) => ({ ...t, project: bySlug.get(t.slug) }))
       .filter((t) => t.project)
+      .map(t => ({ ...t, photo: projectPhotos(t.project)[0] }))
       .sort((a, b) => b.total - a.total);
     const since = giving.payments.length ? giving.payments[giving.payments.length - 1].donated_on : null;
     res.render('portal', { page: 'portal', title: 'Partner Portal | SR&C', giving, supported, since });

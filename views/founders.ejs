@@ -1,0 +1,34 @@
+<%- include('partials/head') %>
+<%- include('partials/pagehead', {
+  heading: 'Our Founders',
+  lead: 'Corey and Janis Lindley founded Solomon Rise & Care with support from local Solomon Islanders.',
+  parentLink: { href: '/about', label: 'About SR&C' },
+}) %>
+
+<section class="sec founders-intro" aria-labelledby="founding-heading">
+  <figure class="public-photo founders-photo">
+    <img src="/assets/images/corey-and-janis-lindley.webp" width="720" height="670" alt="Janis and Corey Lindley wearing flower garlands">
+    <figcaption>Janis and Corey Lindley, co-founders of SR&amp;C.</figcaption>
+  </figure>
+  <div>
+    <h2 id="founding-heading">How SR&amp;C began</h2>
+    <p>Corey and Janis lived in the Solomon Islands during an 18-month mission for The Church of Jesus Christ of Latter-day Saints. Living there helped them understand the challenges families faced and gave them the chance to work with local communities.</p>
+    <p>Working with Solomon Islanders, they founded SR&amp;C to support education, safer housing, clean water, and humanitarian aid. They continue to fund the association’s work. Their commitment grows out of faith and a belief that families should have opportunities to build lives of dignity and self-reliance.</p>
+  </div>
+</section>
+
+<section class="sec work-section" aria-labelledby="experience-heading">
+  <h2 id="experience-heading">The experience they bring</h2>
+  <div class="founder-biographies">
+    <article class="card">
+      <h3>Corey Lindley</h3>
+      <p>Corey’s career is in business and finance. He served as chief financial officer of Nu Skin Enterprises and as chief financial officer and chief executive officer of doTERRA International.</p>
+    </article>
+    <article class="card">
+      <h3>Janis Lindley</h3>
+      <p>Janis has founded and supported several charities, including Bridle Up Hope Mapleton. The nonprofit brings girls and women together with horses to help them develop confidence and practical life skills.</p>
+    </article>
+  </div>
+  <div class="founder-links"><a class="btn ghost" href="/our-work">Explore our work <%- icon('arrow', 16) %></a><a href="/about">Meet the team in Honiara</a></div>
+</section>
+<%- include('partials/footer') %>
