@@ -13,7 +13,7 @@
     <% } else { %>
       <div class="tblwrap" tabindex="0" role="region" aria-label="Payment history table"><table><tr><th>Date</th><th>Amount</th><th>Project</th></tr>
         <% giving.payments.forEach(function (p) { %>
-          <tr><td><%= dateLong(p.donated_on) %></td><td><b><%= money(p.amount_cents) %></b></td><td><a href="/businesses/<%= p.slug %>"><%= p.name %></a></td></tr>
+          <tr><td><%= dateLong(p.donated_on) %></td><td><b><%= money(p.amount_cents) %></b></td><td><a href="/our-work/projects/<%= p.slug %>"><%= p.name %></a></td></tr>
         <% }) %>
       </table></div>
     <% } %>
@@ -27,7 +27,7 @@
   <% } else { %>
     <div style="display:flex;flex-direction:column;gap:16px">
       <% supported.forEach(function (s) { %>
-        <a class="proj" href="/businesses/<%= s.slug %>">
+        <a class="proj" href="/our-work/projects/<%= s.slug %>">
           <img src="/assets/images/<%= s.project.image %>" alt="<%= s.project.name %>">
           <div class="mid"><h3><%= s.project.name %></h3><p><%= s.project.summary %></p></div>
           <div class="amt"><b><%= money(s.total) %></b><span>given · <%= s.count %> payment<%= s.count === 1 ? '' : 's' %></span></div>

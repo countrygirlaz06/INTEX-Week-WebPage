@@ -1,0 +1,12 @@
+<%- include('partials/head') %>
+<%- include('partials/pagehead', { heading: pillar.label, lead: pillar.text, parentLink: { href: '/our-work', label: 'Our work' } }) %>
+<section class="sec pillar-overview" aria-labelledby="results-heading">
+  <img src="/assets/images/<%= pillar.image %>" alt="<%= pillar.alt %>">
+  <div><h2 id="results-heading"><%= pillar.label %> in numbers</h2><%- include('partials/work-metrics', { pillar }) %></div>
+</section>
+<section class="sec work-section" aria-labelledby="projects-heading">
+  <div class="public-section-heading"><h2 id="projects-heading"><%= pillar.label %> projects</h2><a href="/impact-map">Find projects on the map <%- icon('arrow', 16) %></a></div>
+  <%- include('partials/project-explorer', { pillar }) %>
+</section>
+<script src="/assets/js/public-views.js" defer></script>
+<%- include('partials/footer') %>

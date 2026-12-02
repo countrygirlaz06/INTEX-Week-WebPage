@@ -1,0 +1,40 @@
+<%- include('partials/head') %>
+<%- include('partials/pagehead', { heading: 'Impact Map', lead: 'Explore the areas in the Solomon Islands where SR&C’s published projects take place.', parentLink: { href: '/our-work', label: 'Our work' } }) %>
+<div class="sec impact-map-wrap" data-view-group data-initial-view="<%= regions.some(area => area.key === selectedArea) ? selectedArea : 'all' %>">
+  <figure class="impact-map">
+    <div class="impact-map-image">
+      <img src="/assets/images/solomon-islands-map.png" width="1680" height="938" alt="Map of the Solomon Islands, with Guadalcanal in the center and Makira to the southeast.">
+      <div class="map-country-name">Solomon Islands <span aria-hidden="true">↑ N</span></div>
+      <% regions.forEach(area => { %>
+        <a class="map-marker" href="#location-<%= area.key %>" data-view-choice="<%= area.key %>" data-map-marker aria-controls="project-locations" style="left:<%= area.x %>%;top:<%= area.y %>%" aria-label="<%= area.name %>: <%= area.projects.length %> published <%= area.projects.length === 1 ? 'project' : 'projects' %>"><strong><%= area.projects.length %></strong><span><%= area.name %></span></a>
+      <% }) %>
+    </div>
+    <figcaption>Markers show approximate project areas. Map outlines from <a href="https://www.naturalearthdata.com/about/terms-of-use/">Natural Earth</a>.</figcaption>
+  </figure>
+
+  <section id="project-locations" aria-labelledby="locations-heading">
+    <h2 id="locations-heading">Projects by area</h2>
+    <div class="view-controls" data-view-controls role="group" aria-label="Filter projects by area" hidden>
+      <button type="button" data-view-choice="all" aria-controls="project-locations" aria-pressed="false">All areas</button>
+      <% regions.forEach(area => { %><button type="button" data-view-choice="<%= area.key %>" aria-controls="project-locations" aria-pressed="false"><%= area.name %></button><% }) %>
+    </div>
+    <% regions.forEach(area => { %>
+      <section id="location-<%= area.key %>" class="map-region" data-view-panel="<%= area.key %>" aria-labelledby="map-heading-<%= area.key %>">
+        <h3 id="map-heading-<%= area.key %>"><%= area.name %></h3>
+        <ul class="map-projects">
+          <% area.projects.forEach(project => { %>
+            <li><div><a href="/our-work/projects/<%= project.slug %>"><%= project.name %></a><span><%= project.location.label %></span></div><a class="map-source" href="<%= project.location.source %>"><%= project.location.source.startsWith('/') ? 'SR&C project profile' : 'Reference map' %><span class="sr-only"> for <%= project.name %></span></a></li>
+          <% }) %>
+        </ul>
+      </section>
+    <% }) %>
+    <% if (unplaced.length) { %>
+      <section class="map-region" data-view-panel="unplaced" aria-labelledby="unplaced-heading">
+        <h3 id="unplaced-heading">Location not published</h3>
+        <ul class="map-projects"><% unplaced.forEach(project => { %><li><a href="/our-work/projects/<%= project.slug %>"><%= project.name %></a></li><% }) %></ul>
+      </section>
+    <% } %>
+  </section>
+</div>
+<script src="/assets/js/public-views.js" defer></script>
+<%- include('partials/footer') %>
