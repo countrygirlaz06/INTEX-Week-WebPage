@@ -302,3 +302,7 @@
 .project-photos img { display: block; width: 100%; aspect-ratio: 5 / 3; object-fit: cover; border-radius: 12px; }
 .work-planning { margin-top: 20px; }
 .work-planning summary { cursor: pointer; font-weight: 600; }
+.project-view .project-view-summary { font-weight: 600; color: #16413a; }
+.project-view .project-location { margin: 14px 0 6px; }
+.project-view-photos { grid-column: 1 / -1; }
+.project-view .project-view-photos img { aspect-ratio: 4 / 3; }

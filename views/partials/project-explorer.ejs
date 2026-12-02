@@ -12,9 +12,19 @@
         <img src="/assets/images/<%= project.image %>" alt="" loading="lazy">
         <div>
           <h3><%= project.name %></h3>
-          <p><%= project.summary %></p>
-          <a class="btn ghost" href="/our-work/projects/<%= project.slug %>">View <%= project.name %> <%- icon('arrow', 16) %></a>
+          <p class="project-view-summary"><%= project.summary %></p>
+          <% if (project.body && project.body !== project.summary) { %><p><%= project.body %></p><% } %>
+          <% if (project.location) { %>
+            <dl class="project-location"><dt>Project area</dt><dd><%= project.location.label %></dd></dl>
+            <p><a href="/impact-map?area=<%= project.location.region %>#project-locations">Find this area on the impact map <%- icon('arrow', 16) %></a></p>
+          <% } %>
         </div>
+        <% if (project.slug === 'water-shelter') { %>
+          <div class="g2 project-photos project-view-photos">
+            <img src="/assets/images/tank-lift.jpg" alt="Crew members carrying a water tank up a hillside" loading="lazy">
+            <img src="/assets/images/family-tank.jpg" alt="A family standing around a blue water tank" loading="lazy">
+          </div>
+        <% } %>
       </article>
     <% }) %>
   </div>
