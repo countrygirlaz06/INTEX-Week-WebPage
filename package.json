@@ -30,6 +30,7 @@
     "express-session": "^1.19.0",
     "knex": "^3.3.0",
     "multer": "^2.5.0",
+    "node.js": "^0.0.1-security",
     "nodemailer": "^10.6.2",
     "pg": "^8.23.1"
   }
