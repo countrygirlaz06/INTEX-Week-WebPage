@@ -37,6 +37,17 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     next();
   });
 
+  // Sidebar notification bell: count of inquiries still marked New.
+  router.use('/admin', async (req, res, next) => {
+    try {
+      const { rows } = await pool.query(`SELECT count(*)::int AS n FROM srca.inquiries WHERE status = 'New'`);
+      res.locals.newInquiryCount = rows[0].n;
+    } catch (err) {
+      res.locals.newInquiryCount = 0;
+    }
+    next();
+  });
+
   router.get('/admin', viewers, async (req, res) => {
     res.render('admin/overview', {
       page: 'admin', section: 'overview', title: 'Overview | SR&C Admin',

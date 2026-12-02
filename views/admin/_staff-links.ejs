@@ -1,3 +1,5 @@
+<% const newCount = typeof newInquiryCount === 'number' ? newInquiryCount : 0; %>
+<a href="/admin/inquiries?status=New" class="notify-btn<%= newCount ? ' has-new' : '' %>" aria-label="<%= newCount ? `${newCount} new inquir${newCount === 1 ? 'y' : 'ies'}` : 'No new inquiries' %>"><%- icon('bell', 18) %> Notifications<% if (newCount) { %><span class="notify-count"><%= newCount %></span><% } %></a>
 <a href="/admin" class="<%= section === 'overview' ? 'on' : '' %>" <%- section === 'overview' ? 'aria-current="page"' : '' %>><%- icon('grid', 18) %> Overview</a>
 <a href="/admin/inquiries" class="<%= section === 'inquiries' ? 'on' : '' %>" <%- section === 'inquiries' ? 'aria-current="page"' : '' %>><%- icon('mail', 18) %> Inquiry CRM</a>
 <a href="/admin/donations" class="<%= section === 'donations' ? 'on' : '' %>" <%- section === 'donations' ? 'aria-current="page"' : '' %>><%- icon('heart', 18) %> Quick Donations</a>
