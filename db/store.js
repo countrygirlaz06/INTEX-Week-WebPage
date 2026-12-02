@@ -30,7 +30,7 @@ async function saveInquiry(pool, inquiry, assignedContact, submissionKey, callAt
     // A retry of the same form leaves the already committed inquiry intact.
     if (!result.rowCount) {
       await client.query('COMMIT');
-      return;
+      return null;
     }
 
     // the form sends keys ('education', 'funding'); the link tables hold the lookup ids
@@ -53,6 +53,7 @@ async function saveInquiry(pool, inquiry, assignedContact, submissionKey, callAt
     }
 
     await client.query('COMMIT');
+    return id;
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
     throw error;
@@ -117,11 +118,15 @@ async function setPledgePaymentReference(pool, submissionKey, reference) {
 }
 
 // Called by the Stripe webhook and the thank-you page; safe to run twice (only Pending rows change).
+// Returns the donor details when this call made the change, otherwise null, so whichever caller
+// gets there first sends the thank-you email and the other one doesn't.
 async function setPledgeStatusByReference(pool, reference, status) {
-  const { rowCount } = await pool.query(
-    `UPDATE srca.donation_pledges SET status = $2, updated_at = now()
-      WHERE payment_reference = $1 AND status = 'Pending'`, [reference, status]);
-  return rowCount;
+  const { rows } = await pool.query(
+    `UPDATE srca.donation_pledges d SET status = $2, updated_at = now()
+      WHERE payment_reference = $1 AND status = 'Pending'
+      RETURNING d.first_name, d.email, d.amount_cents, d.frequency,
+        (SELECT label FROM srca.pillars p WHERE p.pillar_id = d.pillar_id) AS pillar_label`, [reference, status]);
+  return rows[0] || null;
 }
 
 module.exports = { saveInquiry, savePledge, getPublishedResults, setPledgePaymentReference, setPledgeStatusByReference };

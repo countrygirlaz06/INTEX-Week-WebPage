@@ -1,0 +1,21 @@
+<%- include('partials/head', { page: 'login' }) %>
+<%# Second sign-in step (email MFA): the code emailed after a correct password. See routes/account.js. %>
+<div class="sec" style="padding-top:48px">
+  <div class="card" style="max-width:520px;margin:0 auto;padding:36px">
+    <form method="post" action="/login/code">
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+      <h1 style="font-size:30px;margin-bottom:8px">Check Your Email</h1>
+      <p style="margin:0 0 6px;color:#33443f">We sent a 6-digit sign-in code to <b><%= maskedEmail %></b>. It expires in <%= minutes %> minutes.</p>
+      <% if (notice) { %><p class="note" role="status"><%= notice %></p><% } %>
+      <% if (error) { %><p class="err-text" role="alert"><%= error %></p><% } %>
+      <label for="mfa-code">Sign-in code</label>
+      <input id="mfa-code" name="code" type="text" inputmode="numeric" pattern="[0-9 ]*" autocomplete="one-time-code" maxlength="7" required autofocus style="font-size:22px;letter-spacing:6px;max-width:220px">
+      <p style="margin:22px 0 14px"><button class="btn" type="submit">Verify and Log In <%- icon('arrow', 16) %></button></p>
+    </form>
+    <form method="post" action="/login/code/resend" style="margin:0">
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+      <p class="note" style="margin:0">No email? Check your spam folder, or <button type="submit" class="linkbtn">send a new code</button>. · <a href="/login">Start over</a></p>
+    </form>
+  </div>
+</div>
+<%- include('partials/footer') %>

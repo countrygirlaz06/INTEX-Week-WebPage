@@ -1,5 +1,6 @@
-// Log in, log out, first-time password, forgotten password.
+// Log in (with an optional emailed sign-in code), log out, first-time password, forgotten password.
 const { Router } = require('express');
+const crypto = require('node:crypto');
 const { rateLimit } = require('express-rate-limit');
 const passwords = require('../lib/passwords');
 const mailer = require('../lib/mailer');
@@ -7,9 +8,24 @@ const { audit } = require('../lib/audit');
 const { safeNext } = require('../lib/auth');
 const { ROLE_INFO } = require('../lib/roles');
 const { withTransaction } = require('../lib/db');
+const schedule = require('../lib/schedule');
 
 const MAX_FAILURES = 5;
 const LOCK_MINUTES = 15;
+
+// Email sign-in codes (MFA). MFA_EMAIL decides who needs one after their password:
+//   off (default)  nobody
+//   staff          admin, editor, viewer and employee accounts
+//   all            every account
+// Off by default so a server without working email can't lock everyone out. Turn it on once a
+// test email arrives. Codes: 6 digits, 10 minutes, single use, stored only as a hash, and
+// 5 wrong tries means starting again from the password.
+const MFA_MINUTES = 10;
+const MFA_MAX_TRIES = 5;
+const STAFF_ROLES = ['admin', 'editor', 'viewer', 'employee'];
+const mfaMode = () => String(process.env.MFA_EMAIL || 'off').trim().toLowerCase();
+const needsMfa = (roleKey) => mfaMode() === 'all' || (mfaMode() === 'staff' && STAFF_ROLES.includes(roleKey));
+const mfaHash = (userId, code) => passwords.hashToken(`mfa:${userId}:${code}`);
 
 module.exports = function accountRoutes({ pool, auth, csrf }) {
   const router = Router();
@@ -48,7 +64,8 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
     const generic = 'That email and password do not match an active account.';
 
     const { rows } = await pool.query(
-      `SELECT u.user_id, u.password_hash, u.status, u.must_change_password, u.failed_attempts, u.locked_until, r.role_key
+      `SELECT u.user_id, u.email, u.first_name, u.password_hash, u.status, u.must_change_password, u.failed_attempts,
+              u.locked_until, r.role_key
          FROM srca.users u JOIN srca.roles r USING (role_id) WHERE lower(u.email) = $1`,
       [email],
     );
@@ -77,16 +94,114 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
       return fail(generic);
     }
 
+    // Password is right. Staff (per MFA_EMAIL) still need the code we email them.
+    if (needsMfa(account.role_key)) {
+      await pool.query('UPDATE srca.users SET failed_attempts = 0, locked_until = NULL WHERE user_id = $1', [account.user_id]);
+      if (!(await sendMfaCode(req, account))) {
+        return fail('We could not email your sign-in code just now. Try again in a few minutes, or ask an SR&C admin for help.');
+      }
+      await new Promise((resolve, reject) => req.session.regenerate((err) => (err ? reject(err) : resolve())));
+      req.session.mfa = { userId: account.user_id, next, tries: 0, startedAt: Date.now() };
+      return req.session.save(() => res.redirect(303, '/login/code'));
+    }
+    return finishLogin(req, res, account, next, {});
+  });
+
+  // Everything after a successful sign-in (with or without a code).
+  async function finishLogin(req, res, account, next, detail) {
     await pool.query(
       'UPDATE srca.users SET failed_attempts = 0, locked_until = NULL, last_login_at = now() WHERE user_id = $1',
       [account.user_id],
     );
     await startSession(req, account.user_id);
     req.user = { user_id: account.user_id };
-    await audit(pool, req, 'login', account.user_id);
-
+    await audit(pool, req, 'login', account.user_id, detail);
     if (account.must_change_password) return res.redirect('/account/change-password');
     return res.redirect(next || ROLE_INFO[account.role_key]?.home || '/');
+  }
+
+  // Makes a new code (any older unused one stops working) and emails it. False if it could not be sent.
+  async function sendMfaCode(req, account) {
+    const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+    await withTransaction(pool, async (client) => {
+      await client.query(`UPDATE srca.auth_tokens SET used_at = now() WHERE user_id = $1 AND purpose = 'mfa' AND used_at IS NULL`, [account.user_id]);
+      await client.query(
+        `INSERT INTO srca.auth_tokens (user_id, purpose, token_hash, expires_at) VALUES ($1, 'mfa', $2, now() + make_interval(mins => $3))`,
+        [account.user_id, mfaHash(account.user_id, code), MFA_MINUTES],
+      );
+    });
+    try {
+      const { delivered } = await mailer.send(account.email, mailer.buildMfaCode({ firstName: account.first_name, code, minutes: MFA_MINUTES }));
+      // Without email (development only) the code is printed in the server console instead.
+      if (!delivered && process.env.NODE_ENV === 'production') return false;
+    } catch (error) {
+      console.error('Could not send sign-in code', error.code || error.name);
+      return false;
+    }
+    await audit(pool, req, 'mfa_code_sent', account.user_id);
+    return true;
+  }
+
+  // The pending sign-in, if it is still fresh (new codes can be requested for up to 30 minutes).
+  function pendingMfa(req) {
+    const p = req.session?.mfa;
+    if (!p || Date.now() - p.startedAt > MFA_MINUTES * 60_000 * 3) return null;
+    return p;
+  }
+
+  async function mfaAccount(userId) {
+    const { rows } = await pool.query(
+      `SELECT u.user_id, u.email, u.first_name, u.must_change_password, r.role_key FROM srca.users u JOIN srca.roles r USING (role_id)
+        WHERE u.user_id = $1 AND u.status <> 'disabled'`, [userId],
+    );
+    return rows[0] || null;
+  }
+
+  const renderCode = (res, account, { status = 200, error = '', notice = '' } = {}) => res.status(status).render('login-code', {
+    page: 'login', title: 'Enter your sign-in code | SR&C', maskedEmail: mailer.maskEmail(account.email), minutes: MFA_MINUTES, error, notice,
+  });
+
+  router.get('/login/code', async (req, res) => {
+    const p = pendingMfa(req);
+    const account = p && await mfaAccount(p.userId);
+    if (!account) return res.redirect('/login');
+    return renderCode(res, account, { notice: req.query.sent === '1' ? 'We sent a new code. Only the newest code works.' : '' });
+  });
+
+  router.post('/login/code', limiter(30), csrf.verify, async (req, res) => {
+    const p = pendingMfa(req);
+    const account = p && await mfaAccount(p.userId);
+    if (!account) return res.redirect('/login');
+    const code = String(req.body.code || '').replace(/\s/g, '');
+    const { rows } = /^\d{6}$/.test(code) ? await pool.query(
+      `UPDATE srca.auth_tokens SET used_at = now()
+        WHERE user_id = $1 AND purpose = 'mfa' AND token_hash = $2 AND used_at IS NULL AND expires_at > now()
+        RETURNING token_id`, [account.user_id, mfaHash(account.user_id, code)],
+    ) : { rows: [] };
+    if (!rows.length) {
+      p.tries += 1;
+      await audit(pool, req, 'mfa_failed', account.user_id, { tries: p.tries });
+      if (p.tries >= MFA_MAX_TRIES) {
+        await pool.query(`UPDATE srca.auth_tokens SET used_at = now() WHERE user_id = $1 AND purpose = 'mfa' AND used_at IS NULL`, [account.user_id]);
+        delete req.session.mfa;
+        return res.status(401).render('login', {
+          page: 'login', title: 'Log in | SR&C', email: account.email, next: p.next,
+          error: 'Too many wrong codes. Enter your password again to get a new code.',
+        });
+      }
+      return renderCode(res, account, { status: 401, error: 'That code is not right or has expired. Check the newest email, or send a new code.' });
+    }
+    return finishLogin(req, res, account, p.next, { mfa: 'email' });
+  });
+
+  router.post('/login/code/resend', limiter(6), csrf.verify, async (req, res) => {
+    const p = pendingMfa(req);
+    const account = p && await mfaAccount(p.userId);
+    if (!account) return res.redirect('/login');
+    if (!(await sendMfaCode(req, account))) {
+      return renderCode(res, account, { status: 503, error: 'We could not send a new code just now. Try again in a few minutes.' });
+    }
+    return res.redirect(303, '/login/code?sent=1');
   });
 
   router.post('/logout', csrf.verify, async (req, res) => {
@@ -122,6 +237,9 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
     );
     await pool.query(`UPDATE srca.auth_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL`, [req.user.user_id]);
     await audit(pool, req, 'password_changed', req.user.user_id);
+    if (!req.user.must_change_password) { // a first password after an invite is not news to anyone
+      await mailer.notify(req.user.email, mailer.buildPasswordChanged({ firstName: req.user.first_name, when: schedule.whenLabel(new Date()) }));
+    }
     req.session.flash = { type: 'ok', text: 'Your password has been updated.' };
     return res.redirect(ROLE_INFO[req.user.role_key]?.home || '/');
   });
@@ -171,6 +289,9 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
         );
       });
       await audit(pool, req, purpose === 'invite' ? 'invite_completed' : 'password_reset', found.user_id);
+      if (purpose === 'reset') {
+        await mailer.notify(found.email, mailer.buildPasswordChanged({ firstName: found.first_name, when: schedule.whenLabel(new Date()) }));
+      }
       req.session.flash = { type: 'ok', text: 'Your password is set. Please log in.' };
       return res.redirect('/login');
     });

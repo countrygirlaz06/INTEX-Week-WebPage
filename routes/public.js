@@ -10,6 +10,40 @@ const { listProjects, getProject } = require('../lib/projects');
 const { LOCATIONS, publishedImpact, buildPillars, mapRegions } = require('../lib/publicWork');
 const { organizationJsonLd } = require('../lib/seo');
 const schedule = require('../lib/schedule');
+const mailer = require('../lib/mailer');
+const { money } = require('../lib/format');
+
+// Emails after an inquiry: a confirmation to the person, and an alert to the inquiry's owner (or to
+// STAFF_ALERT_EMAIL when nobody owns it yet). Errors are logged and never shown to the visitor.
+async function inquiryEmails(pool, inquiryId, values, callAt) {
+  const typeLabel = content.inquiryTypes[values.type] || 'Inquiry';
+  const bookedCall = callAt ? schedule.whenLabel(callAt) : '';
+  const contactName = [values.firstName, values.middleName, values.lastName].filter(Boolean).join(' ');
+  await mailer.notify(values.email, mailer.buildInquiryReceived({
+    firstName: values.firstName, typeLabel, bookedCall, contactEmail: content.contact.email, responseTime: content.contact.responseTime,
+  }), { replyTo: content.contact.email });
+  let staff = (process.env.STAFF_ALERT_EMAIL || '').trim();
+  try {
+    const { rows } = await pool.query(
+      `SELECT u.email FROM srca.inquiries i JOIN srca.users u ON u.user_id = i.owner_id
+        WHERE i.inquiry_id = $1 AND u.status = 'active'`, [inquiryId]);
+    if (rows[0]) staff = rows[0].email;
+  } catch (error) {
+    console.error('Could not look up inquiry owner', error.code || error.name);
+  }
+  await mailer.notify(staff, mailer.buildStaffInquiryAlert({
+    contactName, typeLabel, organization: values.organization, bookedCall, inquiryId,
+  }));
+}
+
+// Thank-you after Stripe confirms a gift (`gift` comes from setPledgeStatusByReference).
+async function giftThanks(gift) {
+  if (!gift) return;
+  await mailer.notify(gift.email, mailer.buildGiftThanks({
+    firstName: gift.first_name, amount: money(gift.amount_cents), monthly: gift.frequency === 'monthly',
+    designationLabel: gift.pillar_label, contactEmail: content.contact.email,
+  }), { replyTo: content.contact.email });
+}
 
 module.exports = function publicRoutes({ pool, demoMode, app }) {
   const router = Router();
@@ -138,7 +172,8 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
     try {
       if (!pool) throw new Error('Database is not configured.');
       const { saveInquiry } = require('../db/store');
-      await saveInquiry(pool, values, content.contact.name, submissionKey, callAt);
+      const inquiryId = await saveInquiry(pool, values, content.contact.name, submissionKey, callAt);
+      if (inquiryId) await inquiryEmails(pool, inquiryId, values, callAt); // null = a retried form, already emailed
       const cookie = {
         httpOnly: true, sameSite: 'lax', secure: req.secure || app.get('env') === 'production', maxAge: 120_000, path: '/inquiry/received',
       };
@@ -242,7 +277,7 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
         const session = await payments.stripe().checkout.sessions.retrieve(sessionId);
         if (!payments.isPaid(session)) return res.redirect('/donate?cancelled=1#give');
         const { setPledgeStatusByReference } = require('../db/store');
-        await setPledgeStatusByReference(pool, session.id, 'Received');
+        await giftThanks(await setPledgeStatusByReference(pool, session.id, 'Received'));
         return renderQuickDonate(res, { values: readPledge({}), receipt: {
           amountCents: session.amount_total, frequency: session.mode === 'subscription' ? 'monthly' : 'one-time', paid: true,
         } });
@@ -274,7 +309,7 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
       const { setPledgeStatusByReference } = require('../db/store');
       const session = event.data.object;
       if ((event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') && payments.isPaid(session)) {
-        await setPledgeStatusByReference(pool, session.id, 'Received');
+        await giftThanks(await setPledgeStatusByReference(pool, session.id, 'Received'));
       } else if (event.type === 'checkout.session.expired' || event.type === 'checkout.session.async_payment_failed') {
         await setPledgeStatusByReference(pool, session.id, 'Cancelled');
       }
