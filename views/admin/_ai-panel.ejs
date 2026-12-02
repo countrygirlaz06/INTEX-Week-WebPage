@@ -1,0 +1,14 @@
+<section id="admin-ai-panel" class="card ai-panel" data-ai-panel data-page="<%= aiPage %>" aria-labelledby="ai-heading" hidden>
+  <div class="admin-heading"><div><p class="admin-eyebrow">AI assistant</p><h2 id="ai-heading">Summary &amp; search</h2></div><button class="icon-button" data-ai-close type="button" aria-label="Close AI summary"><%- icon('close', 18) %></button></div>
+  <p class="hint">Get a short summary or describe the records you want to find. Open a result to see its full details.</p>
+  <form data-ai-search>
+    <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+    <label for="ai-query">Find <%= aiPage === 'inquiries' ? 'inquiries' : aiPage === 'field-entries' ? 'field entries' : 'field entries or inquiries' %></label>
+    <div class="ai-search-row"><input id="ai-query" name="query" type="search" maxlength="500" placeholder="<%= aiPage === 'inquiries' ? 'New inquiries without an owner' : 'Pending field entries received last week' %>" required><button class="btn" type="submit">Find records</button><button class="btn ghost" data-ai-generate type="button">Summarize page</button></div>
+  </form>
+  <p class="hint">Summaries may use names, notes and inquiry messages through our AI provider. Check important details in the source records.<%= aiPage === 'inquiries' ? ' Current page filters also apply.' : '' %></p>
+  <p class="ai-status" data-ai-status role="status" aria-live="polite">Choose Summarize page, or search above.</p>
+  <p class="err-text" data-ai-error role="alert" hidden></p>
+  <div data-ai-output hidden><p class="hint" data-ai-selection></p><ul class="ai-bullets" data-ai-bullets></ul><p class="hint" data-ai-coverage></p><details data-ai-matches><summary data-ai-result-heading>Matching records</summary><ul class="ai-results" data-ai-results aria-label="Matching records"></ul></details></div>
+</section>
+<script src="/assets/js/admin-ai.js" defer></script>
