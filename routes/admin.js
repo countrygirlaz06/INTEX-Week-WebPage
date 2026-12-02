@@ -11,6 +11,7 @@ const dashboard = require('../lib/adminOverview');
 const users = require('../lib/adminUsers');
 const schedule = require('../lib/schedule');
 const { inquiryTypes, contact } = require('../site-content');
+const { readInquiry, validateInquiry, regions } = require('../inquiries');
 
 const INVITE_HOURS = 72;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -157,6 +158,8 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     res.render('admin/inquiries', {
       page: 'admin', section: 'inquiries', title: 'Inquiry CRM | SR&C Admin',
       filters, statuses: dashboard.INQUIRY_STATUSES, inquiryTypes, ...(await dashboard.inquiryList(pool, filters)),
+      canEdit: req.user.role_key === 'admin',
+      owners: req.user.role_key === 'admin' ? await dashboard.inquiryOwners(pool) : [],
     });
   });
 
@@ -175,31 +178,72 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     });
   });
 
-  // Admins assign an owner and move the inquiry through its status.
+  // Admins correct what was submitted on the inquiry form (same fields and checks as the public form).
+  const validInquiryId = (id) => /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
+  const renderInquiryEdit = (res, { status = 200, inquiryId, values, errors = {} }) => res.status(status).render('admin/inquiry-edit', {
+    page: 'admin', section: 'inquiries', title: 'Edit Inquiry | SR&C Admin', inquiryId, values, errors, regions,
+  });
+  const missingInquiry = (res) => res.status(404).render('error', {
+    page: 'admin', title: 'Inquiry not found', message: 'This inquiry could not be found.',
+  });
+
+  router.get('/admin/inquiries/:id/edit', adminOnly, async (req, res) => {
+    const id = req.params.id;
+    const loaded = validInquiryId(id) ? await dashboard.inquiryFormValues(pool, id) : null;
+    if (!loaded) return missingInquiry(res);
+    return renderInquiryEdit(res, { inquiryId: id, values: loaded.values });
+  });
+
+  router.post('/admin/inquiries/:id/edit', adminOnly, csrf.verify, async (req, res) => {
+    const id = req.params.id;
+    if (!validInquiryId(id)) return missingInquiry(res);
+    const values = readInquiry({ ...req.body, consent: 'yes' }); // consent was given on the original form
+    const errors = validateInquiry(values);
+    if (Object.keys(errors).length) return renderInquiryEdit(res, { status: 422, inquiryId: id, values, errors });
+    const changed = await withTransaction(pool, async (client) => {
+      await client.query('SELECT 1 FROM srca.inquiries WHERE inquiry_id = $1 FOR UPDATE', [id]);
+      const before = await dashboard.inquiryFormValues(client, id);
+      if (!before) return null;
+      return dashboard.updateInquiryDetails(client, id, before, values);
+    });
+    if (!changed) return missingInquiry(res);
+    if (changed.length) await audit(pool, req, 'inquiry_edited', null, { inquiry_id: id, fields: changed });
+    req.session.flash = { type: 'ok', text: changed.length ? 'Inquiry details saved.' : 'No changes to save.' };
+    return res.redirect(`/admin/inquiries/${id}`);
+  });
+
+  // Admins assign an owner and move the inquiry through its status. The Inquiry CRM list
+  // sends only an owner (status unchanged) plus its filters, and goes back to the list.
   router.post('/admin/inquiries/:id', adminOnly, csrf.verify, async (req, res) => {
     const id = req.params.id;
     const validId = /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
-    const status = String(req.body.status || '');
+    const fromList = req.body.from === 'list';
+    const status = fromList ? null : String(req.body.status || ''); // null = keep the current status
     const ownerRaw = String(req.body.owner_id || '');
-    const back = validId ? `/admin/inquiries/${id}` : '/admin/inquiries';
+    const listFilters = dashboard.inquiryFilters(req.body);
+    const listQuery = new URLSearchParams(Object.entries({
+      status: listFilters.status, owner: listFilters.owner, open: listFilters.open ? 'yes' : '',
+    }).filter(([, v]) => v)).toString();
+    const back = fromList ? `/admin/inquiries${listQuery ? `?${listQuery}` : ''}#inquiry-${validId ? id : ''}`
+      : validId ? `/admin/inquiries/${id}` : '/admin/inquiries';
     const ownerIds = (await dashboard.inquiryOwners(pool)).map((o) => String(o.user_id));
-    if (!validId || !dashboard.INQUIRY_STATUSES.includes(status) || (ownerRaw && !ownerIds.includes(ownerRaw))) {
+    if (!validId || (!fromList && !dashboard.INQUIRY_STATUSES.includes(status)) || (ownerRaw && !ownerIds.includes(ownerRaw))) {
       req.session.flash = { type: 'err', text: 'Choose a valid owner and status.' };
       return res.redirect(back);
     }
     const ownerId = ownerRaw || null;
     const { rows } = await pool.query(
-      `UPDATE srca.inquiries i SET status = $2, owner_id = $3
+      `UPDATE srca.inquiries i SET status = COALESCE($2, old.status), owner_id = $3
          FROM (SELECT status, owner_id FROM srca.inquiries WHERE inquiry_id = $1 FOR UPDATE) old
         WHERE i.inquiry_id = $1
-        RETURNING old.status AS old_status, old.owner_id AS old_owner`,
+        RETURNING old.status AS old_status, old.owner_id AS old_owner, i.status AS new_status`,
       [id, status, ownerId],
     );
     if (!rows.length) return res.redirect('/admin/inquiries');
-    const changed = rows[0].old_status !== status || String(rows[0].old_owner ?? '') !== ownerRaw;
+    const changed = rows[0].old_status !== rows[0].new_status || String(rows[0].old_owner ?? '') !== ownerRaw;
     if (changed) {
       await audit(pool, req, 'inquiry_updated', ownerId, {
-        inquiry_id: id, status: { from: rows[0].old_status, to: status },
+        inquiry_id: id, status: { from: rows[0].old_status, to: rows[0].new_status },
         owner_id: { from: rows[0].old_owner, to: ownerId },
       });
     }
@@ -215,7 +259,8 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
         }));
       }
     }
-    req.session.flash = { type: 'ok', text: changed ? 'Inquiry saved.' : 'No changes to save.' };
+    const savedText = fromList ? 'Owner saved.' : 'Inquiry saved.';
+    req.session.flash = { type: 'ok', text: changed ? savedText : 'No changes to save.' };
     return res.redirect(back);
   });
 
