@@ -1,8 +1,8 @@
 <%- include('../partials/head', { page: 'admin' }) %>
 <div class="admin-shell"><%- include('_side') %><div class="admin-content">
   <p class="admin-eyebrow">SR&amp;C / Accounts</p>
-  <h1>Users &amp; Roles</h1>
-  <p class="lead">Browse all accounts. <%= canEdit ? 'Choose Manage to update a person’s email or account type.' : 'You have read-only access.' %></p>
+  <div class="admin-heading"><div><h1>Users &amp; Roles</h1><p class="lead">Browse accounts and choose Manage to edit a row.</p></div><% if (canEdit) { %><a class="btn" href="/admin/users/new<%= listQuery %>"><%- icon('plus', 17) %> Create account</a><% } %></div>
+  <% if (!canEdit) { %><p class="hint">You have read-only access.</p><% } %>
 
   <form class="card admin-filters user-filters" method="get" action="/admin/users" role="search" aria-label="Filter accounts">
     <div class="user-search"><label for="account-search">Search accounts</label><input id="account-search" name="q" type="text" maxlength="160" placeholder="Name, email or organization" value="<%= filters.q %>"></div>
@@ -12,40 +12,44 @@
     <button class="btn" type="submit">Apply filters</button><a href="/admin/users">Reset</a>
   </form>
 
+  <p class="flash ok user-save-message" role="status" aria-live="polite" data-account-message hidden></p>
   <section class="card admin-panel" aria-labelledby="accounts-heading">
-    <div class="admin-heading"><h2 id="accounts-heading">Accounts</h2><span class="hint">Showing <%= accounts.length %> of <%= totalAccounts %> accounts</span></div>
-    <p class="hint">Recent sorts by the date an account was created, newest first. Times shown in Solomon Islands time.</p>
-    <% if (!accounts.length) { %><p class="admin-empty">No accounts match these filters. <a href="/admin/users">Clear filters</a>.</p><% } else { %>
-    <div class="tblwrap" tabindex="0" role="region" aria-label="Accounts table"><table class="users-table">
-      <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Account type</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col">Last login</th><% if (canEdit) { %><th scope="col">Actions</th><% } %></tr></thead>
-      <tbody><% accounts.forEach(function (a) { %><tr>
-        <th scope="row"><%= a.full_name %><% if (String(a.user_id) === String(user.user_id)) { %><small class="admin-subtext">You</small><% } %><% if (a.organization) { %><small class="admin-subtext"><%= a.organization %></small><% } %></th>
-        <td><%= a.email %></td><td><%= a.label %></td>
-        <td><span class="tag <%= a.status === 'active' ? '' : 'pend' %>"><%= a.status.charAt(0).toUpperCase() + a.status.slice(1) %></span></td>
-        <td><%= adminWhen(a.created_at) %></td><td><%= a.last_login_at ? adminWhen(a.last_login_at) : 'Never' %></td>
-        <% if (canEdit) { %><td><a class="btn ghost user-manage" href="/admin/users/<%= a.user_id %>/manage<%= listQuery %>" aria-label="Manage <%= a.full_name %>">Manage</a></td><% } %>
-      </tr><% }) %></tbody>
-    </table></div><% } %>
+    <div class="admin-heading"><h2 id="accounts-heading">Accounts</h2><span class="hint">Showing <span data-account-count><%= accounts.length %></span> of <%= totalAccounts %> accounts</span></div>
+    <p class="hint">Recent shows newest accounts first. Times are shown in Solomon Islands time.</p>
+    <p class="admin-empty" data-account-empty <%= accounts.length ? 'hidden' : '' %>>No accounts match these filters. <a href="/admin/users">Clear filters</a>.</p>
+    <div class="tblwrap" tabindex="0" role="region" aria-label="Accounts table" data-account-table <%= accounts.length ? '' : 'hidden' %>><table class="users-table <%= canEdit ? '' : 'read-only' %>">
+      <thead><tr><% if (canEdit) { %><th scope="col"><span class="sr-only">Disable or enable</span></th><% } %><th scope="col">Full name</th><th scope="col">Email</th><th scope="col">Account type</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col">Last login</th><% if (canEdit) { %><th scope="col">Actions</th><% } %></tr></thead>
+      <tbody><% accounts.forEach(function (a) {
+        const isSelf = String(a.user_id) === String(user.user_id);
+        const editing = canEdit && String(a.user_id) === editingId;
+        const values = editing && editForm ? editForm : { email: a.email, role_key: a.role_key };
+        const formId = 'save-account-' + a.user_id;
+      %><tr id="account-<%= a.user_id %>" class="account-row <%= editing ? 'is-editing' : '' %>" data-account-id="<%= a.user_id %>" data-saved-email="<%= a.email %>" data-saved-role="<%= a.role_key %>" data-full-name="<%= a.full_name %>" data-organization="<%= a.organization || '' %>">
+        <% if (canEdit) { %><td class="user-status-action"><form method="post" action="/admin/users/<%= a.user_id %>/status" data-account-status data-account-name="<%= a.full_name %>">
+          <input type="hidden" name="_csrf" value="<%= csrfToken() %>"><%- include('_user-filter-fields') %>
+          <input type="hidden" name="action" value="<%= a.status === 'disabled' ? 'enable' : 'disable' %>">
+          <button class="icon-button <%= a.status === 'disabled' ? '' : 'danger' %>" type="submit" <%= isSelf ? 'disabled' : '' %> aria-label="<%= a.status === 'disabled' ? 'Enable ' : 'Disable ' %><%= a.full_name %>" title="<%= isSelf ? 'You cannot disable your own account' : a.status === 'disabled' ? 'Enable account' : 'Disable account' %>"><%- icon(a.status === 'disabled' ? 'restore' : 'trash', 18) %></button>
+        </form></td><% } %>
+        <th scope="row"><%= a.full_name %><% if (isSelf) { %><small class="admin-subtext">You</small><% } %><% if (a.organization) { %><small class="admin-subtext"><%= a.organization %></small><% } %></th>
+        <td data-label="Email"><span data-display-email <%= editing ? 'hidden' : '' %>><%= a.email %></span><% if (canEdit) { %><input class="account-edit-field" data-edit-email form="<%= formId %>" name="email" type="email" maxlength="254" required value="<%= values.email %>" aria-label="Email for <%= a.full_name %>" <%= editing ? '' : 'hidden disabled' %>><% } %></td>
+        <td data-label="Account type"><span data-display-role <%= editing ? 'hidden' : '' %>><%= a.label %></span><% if (canEdit) { %><select class="account-edit-field" data-edit-role <%= isSelf ? 'data-locked' : '' %> form="<%= formId %>" name="role_key" aria-label="Account type for <%= a.full_name %>" <%= editing ? '' : 'hidden' %> <%= !editing || isSelf ? 'disabled' : '' %> title="<%= isSelf ? 'Ask another admin to change your account type' : 'Account type' %>"><% roleKeys.forEach(function (k) { %><option value="<%= k %>" <%= (isSelf ? a.role_key : values.role_key) === k ? 'selected' : '' %>><%= ROLE_INFO[k].label %></option><% }) %></select><% } %></td>
+        <td data-label="Status"><span class="tag <%= a.status === 'active' ? '' : 'pend' %>"><%= a.status.charAt(0).toUpperCase() + a.status.slice(1) %></span></td>
+        <td data-label="Created"><%= adminWhen(a.created_at) %></td><td data-label="Last login"><%= a.last_login_at ? adminWhen(a.last_login_at) : 'Never' %></td>
+        <% if (canEdit) { %><td class="user-row-actions">
+          <a class="btn ghost user-manage" data-account-manage href="<%= editUrl(filters, a.user_id) %>" aria-label="Manage <%= a.full_name %>" <%= editing ? 'hidden' : '' %>>Manage</a>
+          <form id="<%= formId %>" class="account-save-form" method="post" action="/admin/users/<%= a.user_id %>" data-account-save <%= editing ? '' : 'hidden' %>>
+            <input type="hidden" name="_csrf" value="<%= csrfToken() %>"><%- include('_user-filter-fields') %>
+            <input type="hidden" name="original_email" value="<%= a.email %>"><input type="hidden" name="original_role" value="<%= a.role_key %>">
+            <% if (isSelf) { %><input type="hidden" name="role_key" value="<%= a.role_key %>"><% } %>
+            <button class="icon-button save" type="submit" aria-label="Save <%= a.full_name %>" title="Save changes"><%- icon('save', 18) %></button>
+            <a class="user-cancel" href="/admin/users<%= listQuery %>#account-<%= a.user_id %>" data-account-cancel aria-label="Cancel changes for <%= a.full_name %>">Cancel</a>
+          </form>
+        </td><% } %>
+      </tr>
+      <% if (canEdit) { %><tr class="account-row-error" id="account-error-<%= a.user_id %>" <%= editing && editError ? '' : 'hidden' %>><td colspan="8"><p role="alert"><%= editing ? editError : '' %></p><p class="hint" data-current-record <%= editing && editError ? '' : 'hidden' %>>Current saved email: <%= a.email %> · Account type: <%= a.label %></p></td></tr><% } %>
+      <% }) %></tbody>
+    </table></div>
   </section>
-
-  <% if (canEdit) { %>
-  <details class="card user-create" <%= formError ? 'open' : '' %>>
-    <summary>Create account</summary>
-    <form method="post" action="/admin/users" class="user-edit-form">
-      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
-      <%- include('_user-filter-fields') %>
-      <p class="hint">Create an account and choose what this person can access. People cannot sign themselves up.</p>
-      <% if (formError) { %><p class="err-text" role="alert"><%= formError %></p><% } %>
-      <% if (contacts.length) { %><label for="prefill">Start from a recent inquiry (optional)</label><select id="prefill" data-prefill><option value="">Choose a contact…</option><% contacts.forEach(function (c) { %><option value="<%= c.email %>" data-name="<%= c.name %>"><%= c.name %> · <%= c.email %></option><% }) %></select><% } %>
-      <label for="an">Full name</label><input id="an" name="full_name" type="text" required value="<%= form.full_name %>">
-      <label for="am">Email (from the inquiry or hire form)</label><input id="am" name="email" type="email" required value="<%= form.email %>">
-      <label for="ao">Organization (optional)</label><input id="ao" name="organization" type="text" value="<%= form.organization %>">
-      <label for="ar">Account type</label><select id="ar" name="role_key"><% roleKeys.forEach(function (k) { %><option value="<%= k %>" <%= form.role_key === k ? 'selected' : '' %>><%= ROLE_INFO[k].label %></option><% }) %></select>
-      <label for="ap">Temporary password (leave blank to generate one)</label><input id="ap" name="temp_password" type="text" autocomplete="off" placeholder="e.g. Coral-Reef-4821">
-      <label class="user-check"><input type="checkbox" name="send_email" value="yes" checked> Email the invitation with a link to set a stronger password</label>
-      <button class="btn" type="submit">Create account <%- icon('arrow', 16) %></button>
-    </form>
-  </details><% } %>
 </div></div>
 <script src="/assets/js/admin.js" defer></script>
 <%- include('../partials/footer') %>

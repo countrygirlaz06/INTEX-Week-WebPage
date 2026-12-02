@@ -43,6 +43,7 @@ before(async () => {
     INSERT INTO srca.projects (project_id, pillar_id, slug, name, kind, summary, body, image)
     SELECT 1, pillar_id, 'test-project', 'Education project', 'project', '', '', '' FROM srca.pillars WHERE pillar_key = 'education'`);
   await db.query(`UPDATE srca.users SET created_at = now() - make_interval(days => (5 - user_id)::int)`);
+  await db.query("SELECT setval('srca.users_user_id_seq', 4)");
   for (const [status, owner, days] of [['New', null, 4], ['New', 1, 1], ['Contacted', null, 6], ['Closed', null, 8]]) {
     const { rows } = await db.query(`INSERT INTO srca.inquiries
       (submission_key, inquiry_type, contact_name, email, country, message, consent_to_contact, source_page, status, owner_id, received_at)
@@ -186,10 +187,13 @@ test('account list defaults to all accounts sorted recent and filters safely', a
   const html = await (await request('/admin/users')).text();
   assert.match(html, /value="recent" selected/);
   const body = html.match(/<tbody>([\s\S]*?)<\/tbody>/)[1];
-  assert.ok(!/<(?:input|select|form)\b/.test(body), 'Account rows are plain text with Manage links.');
+  assert.match(body, /data-edit-email[^>]*hidden disabled/);
+  assert.match(body, /data-edit-role[^>]*hidden[^>]*disabled/);
   assert.equal((body.match(/>Manage<\/a>/g) || []).length, 4);
   assert.ok(!/onchange=/.test(html));
-  assert.match(html, /<details class="card user-create"\s*>/);
+  assert.ok(html.includes('href="/admin/users/new"'));
+  assert.ok(!html.includes('id="an"'));
+  assert.ok(html.includes('Full name'));
   const empty = await (await request('/admin/users?q=nonexistent-person')).text();
   assert.ok(empty.includes('No accounts match these filters.'));
 });
@@ -202,12 +206,13 @@ test('Manage is admin-only and opening the form does not edit the record', async
   const viewer = await (await request('/admin/users', 'viewer')).text();
   assert.ok(!viewer.includes('/manage'));
   const response = await request('/admin/users/2/manage?role=employee&sort=oldest');
-  assert.equal(response.status, 200);
-  const html = await response.text();
-  assert.ok(html.includes('Save record'));
-  assert.ok(html.includes('href="/admin/users?sort=oldest&amp;role=employee"'));
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), '/admin/users?sort=oldest&role=employee&edit=2#account-2');
+  const html = await (await request('/admin/users?sort=oldest&role=employee&edit=2')).text();
+  assert.ok(html.includes('aria-label="Save Field employee"'));
+  assert.ok(html.includes('href="/admin/users?sort=oldest&amp;role=employee#account-2"'));
   assert.equal((await userList.find(db, '2')).email, 'field@example.test');
-  assert.match(await (await request('/admin/users/1/manage')).text(), /id="edit-role" disabled/);
+  assert.match(await (await request('/admin/users?edit=1')).text(), /data-edit-role data-locked[^>]*disabled/);
   for (const id of ['0', 'abc', '99999', '9223372036854775808']) {
     assert.equal((await request(`/admin/users/${id}/manage`)).status, 404);
     assert.equal((await saveAccount(id, {})).status, 404);
@@ -274,6 +279,71 @@ test('a stale edit can be reviewed and explicitly resubmitted against current va
     assert.equal(saved.status, 302);
     assert.equal((await userList.find(db, '2')).email, 'my-change@example.test');
   } finally { await db.query('ROLLBACK TO SAVEPOINT manage_stale'); }
+});
+
+test('inline save returns JSON without navigating away and preserves validation errors', async () => {
+  await db.query('SAVEPOINT inline_save');
+  try {
+    const submit = (values) => request('/admin/users/2', 'admin', {
+      method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ _csrf: 'test-session-token', original_email: 'field@example.test', original_role: 'employee', ...values }).toString(),
+    });
+    const invalid = await submit({ email: 'staff@example.test', role_key: 'partner' });
+    assert.equal(invalid.status, 422);
+    const problem = await invalid.json();
+    assert.ok(problem.error.includes('already exists'));
+    assert.equal(problem.current.email, 'field@example.test');
+    const saved = await submit({ email: 'inline@example.test', role_key: 'partner' });
+    assert.equal(saved.status, 200);
+    assert.equal(saved.headers.get('location'), null);
+    const result = await saved.json();
+    assert.equal(result.account.email, 'inline@example.test');
+    assert.equal(result.account.role_key, 'partner');
+    assert.equal(result.account.label, 'Partner');
+    assert.equal(result.message, 'Account record saved.');
+  } finally { await db.query('ROLLBACK TO SAVEPOINT inline_save'); }
+});
+
+test('Create account has its own page, validates there, and returns to the filtered user list', async () => {
+  await db.query('SAVEPOINT create_page');
+  try {
+    const page = await request('/admin/users/new?sort=oldest');
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.ok(html.includes('<h1>Create account</h1>'));
+    assert.ok(html.includes('name="full_name"'));
+    for (const role of ['editor', 'viewer', 'employee', 'partner']) assert.equal((await request('/admin/users/new', role)).status, 403);
+    const post = (values) => request('/admin/users', 'admin', {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ _csrf: 'test-session-token', role_key: 'employee', sort: 'oldest', role: 'employee', ...values }).toString(),
+    });
+    const invalid = await post({ full_name: 'Mary Jane van der Berg', email: 'bad-email' });
+    assert.equal(invalid.status, 422);
+    const invalidHtml = await invalid.text();
+    assert.ok(invalidHtml.includes('<h1>Create account</h1>'));
+    assert.ok(invalidHtml.includes('Mary Jane van der Berg'));
+    const saved = await post({ full_name: 'Mary Jane van der Berg', email: 'mary-jane@example.test', send_email: 'no' });
+    assert.equal(saved.status, 302);
+    assert.equal(saved.headers.get('location'), '/admin/users?sort=oldest&role=employee');
+    const account = (await db.query("SELECT full_name, password_hash FROM srca.users WHERE email='mary-jane@example.test'")).rows[0];
+    assert.equal(account.full_name, 'Mary Jane van der Berg');
+    assert.ok(account.password_hash.startsWith('$2'));
+    assert.ok((await (await request('/admin/users')).text()).includes('Mary Jane van der Berg'));
+  } finally { await db.query('ROLLBACK TO SAVEPOINT create_page'); }
+});
+
+test('trash action disables the account while preserving its field entries and inquiries', async () => {
+  await db.query('SAVEPOINT soft_disable');
+  try {
+    const count = (await db.query('SELECT count(*)::int AS n FROM srca.field_entries WHERE recorded_by=2')).rows[0].n;
+    const result = await request('/admin/users/2/status', 'admin', {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: '_csrf=test-session-token&action=disable',
+    });
+    assert.equal(result.status, 302);
+    assert.equal((await userList.find(db, '2')).status, 'disabled');
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM srca.field_entries WHERE recorded_by=2')).rows[0].n, count);
+  } finally { await db.query('ROLLBACK TO SAVEPOINT soft_disable'); }
 });
 
 test('empty database renders useful overview and queue empty states', async () => {

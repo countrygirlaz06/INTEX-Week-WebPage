@@ -22,7 +22,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
   const backToUsers = (req, res) => res.redirect(`/admin/users${users.queryString(users.filters(req.body))}`);
 
   async function loadPage(filters) {
-    return { ...(await users.list(pool, filters)), contacts: await recentInquiryContacts(pool) };
+    return users.list(pool, filters);
   }
 
   const renderAdmin = async (req, res, extra = {}) => res.render('admin/users', await pageData(req, extra));
@@ -48,20 +48,25 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     page: 'admin', title: 'Account not found', message: 'This account could not be found.',
   });
 
-  function manageData(req, account, filters, extra = {}) {
+  async function createData(req, extra = {}) {
+    const filters = users.filters(req.method === 'POST' ? req.body : req.query);
     return {
-      page: 'admin', section: 'users', title: 'Manage Account | SR&C Admin',
-      account, roleKeys, ROLE_INFO, filters, listQuery: users.queryString(filters),
-      isSelf: String(account.user_id) === String(req.user.user_id),
-      editForm: { email: account.email, role_key: account.role_key }, editError: '',
-      ...extra,
+      page: 'admin', section: 'users', title: 'Create Account | SR&C Admin',
+      filters, listQuery: users.queryString(filters), roleKeys, ROLE_INFO,
+      contacts: await recentInquiryContacts(pool),
+      form: { full_name: '', email: '', organization: '', role_key: 'partner' }, formError: '', ...extra,
     };
   }
 
+  router.get('/admin/users/new', adminOnly, async (req, res) => {
+    res.render('admin/create-user', await createData(req));
+  });
+
+  // Keep older Manage links working by opening that row on the Users page.
   router.get('/admin/users/:id/manage', adminOnly, async (req, res) => {
     const account = await users.find(pool, req.params.id);
     if (!account) return missingAccount(res);
-    res.render('admin/manage-user', manageData(req, account, users.filters(req.query)));
+    return res.redirect(users.editUrl(users.filters(req.query), account.user_id));
   });
 
   // Save email and account type together, only after an explicit Save record submission.
@@ -74,8 +79,13 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
       email: typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '',
       role_key: typeof req.body.role_key === 'string' ? req.body.role_key : '',
     };
-    const invalid = (status, message, current = account) => res.status(status).render('admin/manage-user',
-      manageData(req, current, filters, { editForm, editError: message }));
+    const wantsJson = req.accepts(['html', 'json']) === 'json';
+    const invalid = async (status, message, current = account) => {
+      if (wantsJson) return res.status(status).json({ error: message, current });
+      return res.status(status).render('admin/users', await pageData(req, {
+        editingId: id, editAccount: current, editForm, editError: message,
+      }));
+    };
     if (editForm.email.length > 254 || !EMAIL_RE.test(editForm.email) || /[\x00-\x1f\x7f]/.test(editForm.email)) {
       return invalid(422, 'Enter a valid email address of 254 characters or fewer.');
     }
@@ -116,7 +126,9 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     if (result.kind === 'missing') return missingAccount(res);
     if (result.kind === 'stale') return invalid(409, 'This account changed after you opened it. Review your entries against the current saved values below, then save again.', result.current);
     if (result.kind === 'self') return invalid(422, 'You cannot change your own account type. Ask another admin.');
-    req.session.flash = { type: 'ok', text: result.kind === 'saved' ? 'Account record saved.' : 'No changes to save.' };
+    const message = result.kind === 'saved' ? 'Account record saved.' : 'No changes to save.';
+    if (wantsJson) return res.json({ message, account: await users.find(pool, id) });
+    req.session.flash = { type: 'ok', text: message };
     return res.redirect(`/admin/users${users.queryString(filters)}`);
   });
 
@@ -163,12 +175,12 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     const sendEmail = req.body.send_email === 'yes';
     let temp = String(req.body.temp_password || '').trim();
 
-    if (!form.full_name) return res.status(422).render('admin/users', await pageData(req, { form, formError: 'Enter the person’s full name.' }));
-    if (!EMAIL_RE.test(form.email)) return res.status(422).render('admin/users', await pageData(req, { form, formError: 'Enter a valid email address.' }));
-    if (!roleKeys.includes(form.role_key)) return res.status(422).render('admin/users', await pageData(req, { form, formError: 'Choose an account type.' }));
+    if (!form.full_name) return res.status(422).render('admin/create-user', await createData(req, { form, formError: 'Enter the person’s full name.' }));
+    if (!EMAIL_RE.test(form.email)) return res.status(422).render('admin/create-user', await createData(req, { form, formError: 'Enter a valid email address.' }));
+    if (!roleKeys.includes(form.role_key)) return res.status(422).render('admin/create-user', await createData(req, { form, formError: 'Choose an account type.' }));
     if (!temp) temp = passwords.generateTemporaryPassword();
     if (temp.length < 8 || Buffer.byteLength(temp) > 72) {
-      return res.status(422).render('admin/users', await pageData(req, { form, formError: 'The temporary password must be 8 to 72 characters.' }));
+      return res.status(422).render('admin/create-user', await createData(req, { form, formError: 'The temporary password must be 8 to 72 characters.' }));
     }
 
     const { token, tokenHash } = passwords.newToken();
@@ -190,7 +202,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
       });
     } catch (error) {
       if (error.code === '23505') {
-        return res.status(422).render('admin/users', await pageData(req, { form, formError: 'An account with that email already exists.' }));
+        return res.status(422).render('admin/create-user', await createData(req, { form, formError: 'An account with that email already exists.' }));
       }
       throw error;
     }
@@ -200,14 +212,18 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     return backToUsers(req, res);
   });
 
-  async function pageData(req, extra) {
+  async function pageData(req, extra = {}) {
     const filters = users.filters(req.method === 'POST' ? req.body : req.query);
+    const data = await loadPage(filters);
+    if (extra.editAccount && !data.accounts.some(a => String(a.user_id) === String(extra.editAccount.user_id))) {
+      data.accounts.unshift(extra.editAccount);
+    }
+    const canEdit = req.user.role_key === 'admin';
     return {
       page: 'admin', section: 'users', title: 'Users & Roles | SR&C Admin',
-      ...(await loadPage(filters)), filters, listQuery: users.queryString(filters),
-      sorts: users.SORTS, statuses: users.STATUSES,
-      roleKeys, ROLE_INFO, canEdit: req.user.role_key === 'admin',
-      form: { full_name: '', email: '', organization: '', role_key: 'partner' }, formError: '', ...extra,
+      ...data, filters, listQuery: users.queryString(filters), editUrl: users.editUrl,
+      sorts: users.SORTS, statuses: users.STATUSES, roleKeys, ROLE_INFO, canEdit,
+      editingId: canEdit ? String(req.query.edit || '') : '', editForm: null, editError: '', ...extra,
     };
   }
 

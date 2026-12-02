@@ -1,9 +1,4 @@
 <aside class="side">
   <img src="/assets/images/palm-light.svg" alt="" width="200" style="opacity:.14;position:absolute;right:-50px;bottom:-10px">
-  <a href="/admin" class="<%= section === 'overview' ? 'on' : '' %>" <%- section === 'overview' ? 'aria-current="page"' : '' %>><%- icon('grid', 18) %> Overview</a>
-  <a href="/admin/inquiries" class="<%= section === 'inquiries' ? 'on' : '' %>" <%- section === 'inquiries' ? 'aria-current="page"' : '' %>><%- icon('mail', 18) %> Inquiries</a>
-  <a href="/admin/field-entries" class="<%= section === 'field-entries' ? 'on' : '' %>" <%- section === 'field-entries' ? 'aria-current="page"' : '' %>><%- icon('book', 18) %> Field Entries</a>
-  <a href="/admin/users" class="<%= section === 'users' ? 'on' : '' %>"><%- icon('users', 18) %> Users &amp; Roles</a>
-  <a href="/admin/activity" class="<%= section === 'activity' ? 'on' : '' %>"><%- icon('file', 18) %> Activity Log</a>
-  <a href="/inquiry"><%- icon('mail', 18) %> Public Inquiry Form</a>
+  <%- include('_staff-links') %>
 </aside>

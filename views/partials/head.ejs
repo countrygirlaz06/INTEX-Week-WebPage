@@ -14,22 +14,11 @@
 <a class="skip" href="#main">Skip to main content</a>
 <div class="page">
 <nav class="nav" aria-label="Main">
-  <a class="brand" href="/" aria-label="Solomon Rise and Care home"><%- logo(40, '#ffffff', '#f2c879') %><span><b>SR&amp;C</b><small>Solomon Rise &amp; Care</small></span></a>
-  <a href="/" class="<%= page === 'home' ? 'on' : '' %>">Home</a>
-  <a href="/about" class="<%= page === 'about' ? 'on' : '' %>">About</a>
-  <a href="/businesses" class="<%= page === 'businesses' ? 'on' : '' %>">Our Businesses</a>
-  <a href="/accountability" class="<%= page === 'accountability' ? 'on' : '' %>">Accountability</a>
-  <a href="/inquiry" class="<%= page === 'inquiry' ? 'on' : '' %>">Inquiry</a>
-  <% roleTabs.forEach(function (t) { %>
-    <a href="<%= t.href %>" class="role <%= page === t.key ? 'on' : '' %>"><%= t.label %></a>
-  <% }) %>
-  <a class="donate" href="/donate">Donate</a>
-  <% if (user) { %>
-    <span class="who"><%= user.role_label %>: <%= user.full_name %></span>
-    <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken() %>"><button class="out" type="submit">Log out</button></form>
-  <% } else { %>
-    <a class="login" href="/login">Log in</a>
-  <% } %>
+  <a class="brand" href="/" data-open-drawer="site-menu" aria-label="Solomon Rise and Care home"><%- logo(40, '#ffffff', '#f2c879') %><span><b>SR&amp;C</b><small>Solomon Rise &amp; Care</small></span></a>
+  <div class="nav-links"><%- include('public-links') %></div>
+  <% if (page === 'admin' || (user && ['admin', 'editor', 'viewer'].includes(user.role_key))) { %><button class="mobile-staff-toggle" type="button" data-open-drawer="staff-menu" aria-label="Open staff navigation" aria-controls="staff-menu" aria-expanded="false" hidden><%- icon('menu', 26) %></button><% } %>
 </nav>
+<dialog id="site-menu" class="mobile-drawer" aria-labelledby="site-menu-title"><div class="drawer-heading"><h2 id="site-menu-title">SR&amp;C website</h2><button type="button" data-close-drawer aria-label="Close website navigation"><%- icon('close', 22) %></button></div><nav class="drawer-links" aria-label="Website pages"><%- include('public-links') %></nav></dialog>
+<% if (page === 'admin' || (user && ['admin', 'editor', 'viewer'].includes(user.role_key))) { %><dialog id="staff-menu" class="mobile-drawer" aria-labelledby="staff-menu-title"><div class="drawer-heading"><h2 id="staff-menu-title">Staff navigation</h2><button type="button" data-close-drawer aria-label="Close staff navigation"><%- icon('close', 22) %></button></div><nav class="drawer-links" aria-label="Staff pages"><%- include('../admin/_staff-links', { section: typeof section === 'undefined' ? '' : section }) %></nav></dialog><% } %>
 <% if (flash) { %><div class="flash <%= flash.type === 'ok' ? 'ok' : '' %>" role="status"><%= flash.text %></div><% } %>
 <main id="main">

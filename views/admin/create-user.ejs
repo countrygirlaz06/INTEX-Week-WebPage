@@ -1,0 +1,18 @@
+<%- include('../partials/head', { page: 'admin' }) %>
+<div class="admin-shell"><%- include('_side') %><div class="admin-content">
+  <a href="/admin/users<%= listQuery %>">← Back to users</a>
+  <p class="admin-eyebrow user-manage-eyebrow">SR&amp;C / Accounts</p>
+  <h1>Create account</h1><p class="lead">Add a person and choose their account type.</p>
+  <section class="card user-record"><form method="post" action="/admin/users" class="user-edit-form create-account-form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken() %>"><%- include('_user-filter-fields') %>
+    <% if (formError) { %><p class="err-text user-edit-error" role="alert"><%= formError %></p><% } %>
+    <% if (contacts.length) { %><label for="prefill">Start from a recent inquiry (optional)</label><select id="prefill" data-prefill><option value="">Choose a contact…</option><% contacts.forEach(function (c) { %><option value="<%= c.email %>" data-name="<%= c.name %>"><%= c.name %> · <%= c.email %></option><% }) %></select><% } %>
+    <label for="an">Full name</label><input id="an" name="full_name" type="text" maxlength="120" autocomplete="name" required value="<%= form.full_name %>"><p class="hint">Enter the person’s complete name as it should appear in the account list.</p>
+    <label for="am">Email</label><input id="am" name="email" type="email" maxlength="254" required value="<%= form.email %>">
+    <label for="ao">Organization (optional)</label><input id="ao" name="organization" type="text" maxlength="160" value="<%= form.organization %>">
+    <label for="ar">Account type</label><select id="ar" name="role_key"><% roleKeys.forEach(function (k) { %><option value="<%= k %>" <%= form.role_key === k ? 'selected' : '' %>><%= ROLE_INFO[k].label %></option><% }) %></select>
+    <label for="ap">Temporary password (leave blank to generate one)</label><input id="ap" name="temp_password" type="text" autocomplete="off" placeholder="e.g. Coral-Reef-4821">
+    <label class="user-check"><input type="checkbox" name="send_email" value="yes" checked> Email an invitation to set a password</label>
+    <div class="user-form-actions"><button class="btn" type="submit">Create account <%- icon('plus', 16) %></button><a class="btn ghost" href="/admin/users<%= listQuery %>">Cancel</a></div>
+  </form></section>
+</div></div><script src="/assets/js/admin.js" defer></script><%- include('../partials/footer') %>
