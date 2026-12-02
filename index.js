@@ -105,7 +105,12 @@ app.use((req, res) => res.status(404).render('error', { title: 'Page not found',
 // eslint-disable-next-line no-unused-vars
 app.use((error, req, res, next) => {
   console.error('Request failed', req.method, req.path, error.code || error.name, error.message);
-  res.status(500).render('error', { title: 'Something went wrong', message: 'Please try again in a moment.' });
+  if (res.headersSent) return next(error);
+  res.status(500).render('error', {
+    title: 'Something went wrong', message: 'Please try again in a moment.',
+    user: res.locals.user ?? null, roleTabs: res.locals.roleTabs ?? [], flash: null,
+    csrfToken: res.locals.csrfToken ?? (() => ''),
+  });
 });
 
 if (require.main === module) {
