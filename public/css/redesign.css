@@ -124,3 +124,6 @@ html{scroll-behavior:smooth}
 .pillar-card h3{font-size:22px;margin:0}
 .pillar-card p{color:var(--muted,#4d5d57);font-size:15px;flex:1;margin:0}
 .pillar-card .textlink{align-self:flex-start;margin-top:6px}
+
+/* Field App: "Your Field Impact" boxes share one green with a darker green outline */
+.field-impact .stat{background:#dcebdd;border:1.5px solid #2f6a5f;border-radius:var(--r-card)}
