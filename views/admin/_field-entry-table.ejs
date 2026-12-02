@@ -1,0 +1,19 @@
+<div class="tblwrap field-table-wrap" tabindex="0" role="region" aria-label="<%= groupName %> entries">
+<table class="field-entry-table">
+  <thead><tr><th scope="col">Project / business</th><th scope="col">Recorded by</th><th scope="col">Received</th><th scope="col">Summary</th><th scope="col">Details</th></tr></thead>
+  <tbody><% rows.forEach(function (entry) { %>
+    <tr id="entry-<%= entry.id %>" class="field-entry-row">
+      <th scope="row"><%= projectName(entry) %><small class="admin-subtext"><%= label[entry.entry_type] || entry.entry_type %> · #<%= entry.id %></small></th>
+      <td data-label="Recorded by"><%= entry.recorded_by %></td>
+      <td data-label="Received"><%= fieldWhen(entry.received_at) %></td>
+      <td data-label="Summary"><%= summary(entry) %></td>
+      <td class="field-entry-action"><a class="btn ghost field-more" data-field-more href="/admin/field-entries/<%= entry.id %>" aria-label="More about entry <%= entry.id %>" aria-expanded="false" aria-controls="entry-details-<%= entry.id %>">More</a></td>
+    </tr>
+    <tr id="entry-details-<%= entry.id %>" class="field-entry-expand" hidden><td colspan="5">
+      <div class="field-inline-details" role="region" aria-label="Details for entry <%= entry.id %>">
+        <%- include('_field-entry-details', { entry }) %>
+        <a class="field-full-link" href="/admin/field-entries/<%= entry.id %>">Open full entry →</a>
+      </div>
+    </td></tr>
+  <% }) %></tbody>
+</table></div>

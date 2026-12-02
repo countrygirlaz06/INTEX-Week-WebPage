@@ -43,6 +43,29 @@ Set and export `DATABASE_URL` for these commands. The database user needs access
 | `SRCA_CONTACT_EMAIL` | Approved public email address |
 | `SRCA_RESPONSE_TIME` | Approved follow-up wording |
 
+## Staff overview
+
+With a database configured, admin, editor and viewer accounts open `/admin` after signing in. The overview links to both inquiry follow-up and employee field work:
+
+- `/admin` shows new inquiries, unassigned inquiries excluding closed ones, pending field entries, active employee accounts, five open inquiries, five recent field submissions and up to ten active/invited employees.
+- `/admin/inquiries` filters the newest 100 matching inquiries by status, unassigned ownership and closed exclusion. Open a contact to see their message, interests, assigned owner and contact details. This first version is read-only; email links open the staff member's email app. Reply logging, owner assignment and status changes are not implemented here.
+- `/admin/field-entries` shows a **Pending review** section first (oldest received first), followed by an **Approved** table (newest received first). Status is represented by the section, rather than a repeated column. Rejected entries remain in a collapsed section below. Each row contains the project/type, recorder, received time and one key figure. **More** expands photos and consent, notes, location and type-specific details in place; it also works as a link to `/admin/field-entries/:id` without JavaScript. Overview summaries link to the same full-entry pages. This change displays the stored review state; it does not introduce approval/rejection actions.
+- `/admin/users` lists all accounts with **Recent** (newest created first) selected by default. Search by name, email or organization, filter by account type/status, or choose a different sort. **Manage** edits email and account type in the same row. The save icon saves both fields without navigating; **Cancel** discards edits. The trash icon on the left disables the account after confirmation, preserving its history; disabled accounts show an enable icon. Editors and viewers have a read-only list. With JavaScript disabled, Manage opens `/admin/users?edit=:id` on the same page and saves through a normal form. Older `/admin/users/:id/manage` links redirect there.
+- **Create account** is a button above the list leading to `/admin/users/new`; validation stays on that form, and a successful save returns to the filtered Users page. Names are stored as `first_name`, optional `middle_name`, and `last_name`; creation asks for these separately, and the list displays their combined name with the optional phone below the email. Selecting a recent inquiry fills the matching name, phone, and email fields.
+- On mobile, the hamburger opens the staff navigation drawer. The SR&C logo opens the website navigation drawer from the left. Both support keyboard focus, Escape, backdrop clicks and close buttons. Desktop navigation is retained; without JavaScript the normal links remain available.
+- Account saves update both fields atomically, reject duplicate emails, and record changes in the audit log. A stale form asks the admin to review the latest saved values before resubmitting. Email changes invalidate outstanding account links; identity or role changes sign out other sessions. Admins cannot change their own account type. No email is sent by saving a record.
+- `/admin/activity` retains the audit log. Employee accounts continue to use `/field-app` rather than gaining access to other people's inquiries.
+
+The dashboard uses the current split-name columns in `db/schema.sql`, including for searching, sorting, and displaying inquiry contacts. It does not require legacy `users.full_name` or `inquiries.contact_name` columns. `CREATE TABLE IF NOT EXISTS` does not upgrade an older database: an existing database with those legacy columns needs a separate, reviewed name-data migration before running this version. Dashboard timestamps use Solomon Islands time. Counts reflect the stored status; no overdue or reply-time metric is inferred.
+
+Run the admin integration checks against an **empty, disposable PostgreSQL database**, separate from the application database:
+
+```sh
+ADMIN_TEST_DATABASE_URL=postgres://localhost/srca_admin_tests npm run test:admin
+```
+
+The suite refuses databases with an existing `srca` schema. It creates the schema and synthetic records inside a transaction and rolls everything back. It checks SQL totals and filters, role restrictions, CSRF protection, escaped inquiry content, missing records and empty states.
+
 ## Prototype behavior
 
 - Home explains the three pillars and offers direct inquiry paths for donors, funders, and partners.
@@ -77,7 +100,7 @@ Without `DATABASE_URL`, development keeps synced entries in memory (wiped on res
 - `public/field/gate.js` — sends browser-tab visits back to the download page (a file, not inline, because the site's CSP blocks inline scripts)
 - `views/field-install.ejs` — the download page; `views/field.ejs` — the app; `views/partials/field-head.ejs` — install tags
 - `public/field/` — `app.js` (screen), `sync.js` (offline queue + sync), `sw.js` (service worker), `field.css`, `options.json` (projects; the server validates against it), `manifest.json`, `icons/`
-- `/admin/field-entries` — temporary page showing what synced; needs an admin/editor/viewer login (open on a laptop with no database). `GET /api/field-entries` (which returns staff notes and stories) still has **no login** and must get one before deploying.
+- `/admin/field-entries` — Pending review and Approved sections with expandable details; needs an admin/editor/viewer login (open on a laptop with no database). `GET /api/field-entries` (which returns staff notes and stories) still has **no login** and must get one before deploying.
 - The site's `Permissions-Policy` turns geolocation off everywhere; `field.js` turns it back on for `/field` pages so GPS capture works.
 
 How sync avoids losing or duplicating entries: each entry and photo gets an id on the phone (`crypto.randomUUID()`) and is saved to IndexedDB before any network call. The server ignores ids it already has, so resending is always safe. Photos are shrunk on the phone and uploaded one per request.

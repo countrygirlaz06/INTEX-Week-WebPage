@@ -255,8 +255,21 @@ function createFieldStore(pool) {
     return entries.map((e) => ({ ...e, photos: photos.filter((p) => p.entry_client_id === e.client_id) }));
   }
 
+  // One full record for direct links and browsers without the inline More control.
+  async function getAdminEntry(id) {
+    if (pool) {
+      const entry = (await pool.query(`${ENTRY_SELECT} WHERE e.entry_id = $1`, [id])).rows[0];
+      if (!entry) return null;
+      const photos = (await pool.query(`SELECT f.*, f.photo_id AS id FROM srca.field_photos f
+        WHERE f.entry_id = $1 ORDER BY f.photo_num`, [id])).rows;
+      return { ...entry, photos };
+    }
+    const entry = mem.entries.find(e => String(e.id) === String(id));
+    return entry ? { ...entry, photos: mem.photos.filter(p => p.entry_client_id === entry.client_id) } : null;
+  }
+
   return {
-    getEntry, addEntry, updateEntry, listChanged, entryExists, photoExists, addPhoto, listEntries, mode,
+    getEntry, addEntry, updateEntry, listChanged, entryExists, photoExists, addPhoto, listEntries, getAdminEntry, mode,
   };
 }
 

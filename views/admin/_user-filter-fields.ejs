@@ -1,0 +1,3 @@
+<% ['sort', 'role', 'status', 'q'].forEach(function (key) { %>
+<input type="hidden" name="<%= key %>" value="<%= filters[key] %>">
+<% }) %>
