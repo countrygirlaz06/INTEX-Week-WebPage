@@ -11,7 +11,7 @@
     <% if (!giving.payments.length) { %>
       <p class="note" style="margin:0">No payments have been recorded for your account yet.</p>
     <% } else { %>
-      <div class="tblwrap"><table><tr><th>Date</th><th>Amount</th><th>Project</th></tr>
+      <div class="tblwrap" tabindex="0" role="region" aria-label="Payment history table"><table><tr><th>Date</th><th>Amount</th><th>Project</th></tr>
         <% giving.payments.forEach(function (p) { %>
           <tr><td><%= dateLong(p.donated_on) %></td><td><b><%= money(p.amount_cents) %></b></td><td><a href="/businesses/<%= p.slug %>"><%= p.name %></a></td></tr>
         <% }) %>

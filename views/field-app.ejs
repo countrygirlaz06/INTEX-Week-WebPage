@@ -13,7 +13,7 @@
   <div class="card">
     <h3 style="font-size:20px;margin-bottom:10px">Your Recent Approved Entries</h3>
     <% if (!impact.recent.length) { %><p class="note" style="margin:0">No approved entries yet.</p><% } else { %>
-      <div class="tblwrap"><table><tr><th>Project</th><th>Date</th><th>People</th></tr>
+      <div class="tblwrap" tabindex="0" role="region" aria-label="Recent entries table"><table><tr><th>Project</th><th>Date</th><th>People</th></tr>
         <% impact.recent.forEach(function (e) { %><tr><td><%= e.project || 'General' %></td><td><%= dateLong(e.entry_date) %></td><td><%= e.people_served ?? '—' %></td></tr><% }) %>
       </table></div>
     <% } %>

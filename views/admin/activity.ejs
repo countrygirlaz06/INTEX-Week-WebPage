@@ -4,7 +4,7 @@
 <div style="flex:999 1 620px;min-width:0;padding:32px;box-sizing:border-box">
   <h1 style="font-size:32px">Activity Log</h1>
   <p class="lead" style="margin-bottom:20px">The 200 most recent account and log in events.</p>
-  <div class="card"><div class="tblwrap"><table>
+  <div class="card"><div class="tblwrap" tabindex="0" role="region" aria-label="Activity table"><table>
     <tr><th>When</th><th>Event</th><th>By</th><th>Account</th><th>Network address</th></tr>
     <% rows.forEach(function (r) { %>
       <tr><td><%= new Date(r.occurred_at).toLocaleString('en-US') %></td><td><%= r.action.replace(/_/g, ' ') %><% if (r.action === 'pledge_status_changed' && r.detail) { %> (quick donation #<%= r.detail.pledge_id %> → <%= r.detail.status %>)<% } %></td><td><%= r.actor || '—' %></td><td><%= r.target || '—' %></td><td><%= r.ip || '—' %></td></tr>

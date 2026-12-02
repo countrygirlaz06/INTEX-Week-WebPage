@@ -5,7 +5,7 @@
   <p class="admin-eyebrow">SR&amp;C / Staff workspace</p>
   <div class="admin-heading"><div><h1>Team overview</h1><p class="lead">Keep conversations moving and stay connected to work in the field.</p></div><div class="admin-heading-actions"><%- include('_ai-button') %><a class="btn ghost" href="/admin">Refresh overview</a></div></div>
   <%- include('_ai-panel', { aiPage: 'overview' }) %>
-  <div class="admin-stats" aria-label="Current totals">
+  <div class="admin-stats" role="group" aria-label="Current totals">
     <a class="card admin-stat" href="/admin/inquiries?status=New"><span><%- icon('mail', 20) %> New inquiries</span><strong><%= totals.new_inquiries %></strong><small>View new conversations <span aria-hidden="true">→</span></small></a>
     <a class="card admin-stat" href="/admin/inquiries?owner=unassigned&amp;open=yes"><span><%- icon('users', 20) %> Unassigned inquiries</span><strong><%= totals.unassigned_inquiries %></strong><small>Open inquiries without an owner <span aria-hidden="true">→</span></small></a>
     <a class="card admin-stat" href="/admin/field-entries"><span><%- icon('book', 20) %> Pending field entries</span><strong><%= totals.pending_entries %></strong><small>Browse field submissions <span aria-hidden="true">→</span></small></a>
@@ -35,7 +35,7 @@
     <div class="admin-heading"><h2 id="employee-heading">Employee activity</h2><a href="/admin/users">Users &amp; Roles →</a></div>
     <p class="hint">Up to 10 active or invited employees, most recent submission first. Entry counts reflect submissions, including entries awaiting review.</p>
     <% if (!employees.length) { %><p class="admin-empty">No active or invited employee accounts yet.</p><% } else { %>
-    <div class="tblwrap"><table><thead><tr><th scope="col">Employee</th><th scope="col">Account</th><th scope="col">Last submission</th><th scope="col">Synced in 7 days</th><th scope="col">Pending review</th></tr></thead><tbody>
+    <div class="tblwrap" tabindex="0" role="region" aria-label="Employee activity table"><table><thead><tr><th scope="col">Employee</th><th scope="col">Account</th><th scope="col">Last submission</th><th scope="col">Synced in 7 days</th><th scope="col">Pending review</th></tr></thead><tbody>
     <% employees.forEach(function (e) { %><tr><th scope="row"><%= e.full_name %></th><td><%= e.status %></td><td><%= adminWhen(e.last_sync) %></td><td><%= e.recent_entries %></td><td><%= e.pending_entries %></td></tr><% }) %>
     </tbody></table></div><% } %>
   </section>

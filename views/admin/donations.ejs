@@ -15,7 +15,7 @@
     follow up with each person, then mark the gift <strong>Received</strong> once the money arrives.
     <%= rows.length %> total<% if (pending.length) { %>, <strong><%= pending.length %> pending (<%= money(pendingCents) %>)</strong><% } %>.
   </p>
-  <div class="card"><div class="tblwrap"><table>
+  <div class="card"><div class="tblwrap" tabindex="0" role="region" aria-label="Donations table"><table>
     <tr><th>Received</th><th>Name</th><th>Amount</th><th>For</th><th>Country</th><th>Status</th></tr>
     <% if (!rows.length) { %>
       <tr><td colspan="6">No quick donations yet.</td></tr>
