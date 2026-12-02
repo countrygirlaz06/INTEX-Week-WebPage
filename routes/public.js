@@ -2,7 +2,7 @@
 const { Router } = require('express');
 const { randomUUID } = require('node:crypto');
 const content = require('../site-content');
-const { readInquiry, validateInquiry } = require('../inquiries');
+const { readInquiry, validateInquiry, regions } = require('../inquiries');
 const { readPledge, validatePledge, presetAmounts, frequencies, designations } = require('../pledges');
 const { listProjects, getProject, PILLAR_LABEL } = require('../lib/projects');
 const { homeStats } = require('../lib/results');
@@ -65,7 +65,7 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
     return res.status(status).render('inquiry', {
       page: 'inquiry', title: 'Make an inquiry | SR&C',
       description: 'Contact Solomon Rise & Care about donating, funding, partnering, university projects or volunteering. A member of our team will reply.',
-      values, errors, receipt, submissionKey,
+      values, errors, receipt, submissionKey, regions,
     });
   }
 

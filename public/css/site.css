@@ -105,3 +105,14 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .inline{display:inline;margin:0}
 .linkbtn{background:none;border:0;color:#1d4a42;text-decoration:underline;font:14px Inter,sans-serif;cursor:pointer;padding:0}
 @media (max-width:760px){.hero .in{margin:0;padding:32px 24px}.hero h1{font-size:32px}.proj{flex-direction:column;height:auto}.proj img{width:100%;height:170px}.proj .amt{width:auto;align-items:flex-start;text-align:left;border-left:0;border-top:1px solid #eee6d2}.side{width:100%}}
+/* ---- inquiry form: required marks and error highlighting ---- */
+.req{color:#b3261e;font-weight:700;margin-left:2px}
+.field{margin-bottom:2px}
+.field.invalid label,.field.invalid legend{color:#b3261e}
+.field.invalid input[type=text],.field.invalid input[type=email],.field.invalid select,.field.invalid textarea{border-color:#b3261e;background:#fff6f5;box-shadow:0 0 0 2px rgba(179,38,30,.15)}
+.field.invalid .radios,.field.invalid .checks{outline:2px solid #b3261e;outline-offset:4px;border-radius:10px;background:#fff6f5}
+.err-text{color:#b3261e;font-weight:600;font-size:14px;margin:6px 0 0}
+#form-error{background:#fff6f5;border:1px solid #e6b8b4;border-radius:10px;padding:10px 14px;margin:0 0 14px}
+#form-error[hidden],.err-text[hidden],.field[hidden]{display:none}
+::placeholder{color:#7a8a84;opacity:1}
+.row3{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 18px}
