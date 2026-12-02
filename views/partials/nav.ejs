@@ -1,0 +1,62 @@
+<%# SR&C main header. Styles in public/css/redesign.css, behaviour in public/js/site-nav.js (both loaded in head.ejs). %>
+<% const chev = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+   const isStaff = page === 'admin' || (user && ['admin', 'editor', 'viewer'].includes(user.role_key)); %>
+<header class="sn" id="sn">
+  <div class="sn-in">
+    <% if (isStaff) { %><button class="mobile-staff-toggle" type="button" data-open-drawer="staff-menu" aria-label="Open staff navigation" aria-controls="staff-menu" aria-expanded="false" hidden><%- icon('menu', 22) %></button><% } %>
+    <a class="sn-brand" href="/">
+      <%- logo(32, '#ffffff', '#f2c879') %>
+      <span><b>SR&amp;C</b><small>Solomon Rise &amp; Care</small></span>
+    </a>
+    <nav class="sn-menu" aria-label="Main">
+      <ul class="sn-links">
+        <li><a class="sn-lnk" href="/" data-match="/">Home</a></li>
+
+        <li class="sn-dd">
+          <button class="sn-lnk sn-dd-btn" type="button" aria-expanded="false" aria-controls="sn-work" data-match="/our-work /impact-map">Our Work <%- chev %></button>
+          <div class="sn-panel" id="sn-work"><ul class="sn-card">
+            <% pillars.forEach(function (p) { %><li><a href="/our-work/<%= p.key %>"><%= p.label %></a></li>
+            <% }) %><li><a href="/our-work">All programs &amp; projects</a></li>
+            <li><a href="/impact-map">Impact map</a></li>
+          </ul></div>
+        </li>
+
+        <li class="sn-dd">
+          <button class="sn-lnk sn-dd-btn" type="button" aria-expanded="false" aria-controls="sn-involved" data-match="/inquiry">Get Involved <%- chev %></button>
+          <div class="sn-panel" id="sn-involved"><ul class="sn-card">
+            <li><a href="/donate#give">For donors</a></li>
+            <li><a href="/inquiry?type=funder">For foundations &amp; funders</a></li>
+            <li><a href="/inquiry?type=university">For universities</a></li>
+            <li><a href="/inquiry?type=business">For businesses</a></li>
+            <li><a href="/inquiry?type=partner">Propose a partnership</a></li>
+            <li><a href="/inquiry">Contact SR&amp;C</a></li>
+          </ul></div>
+        </li>
+
+        <li class="sn-dd right">
+          <button class="sn-lnk sn-dd-btn" type="button" aria-expanded="false" aria-controls="sn-about" data-match="/about /accountability /privacy">About <%- chev %></button>
+          <div class="sn-panel" id="sn-about"><ul class="sn-card">
+            <li><a href="/about">About SR&amp;C</a></li>
+            <li><a href="/accountability">Accountability</a></li>
+            <li><a href="/privacy">Privacy policy</a></li>
+          </ul></div>
+        </li>
+
+        <% if (user) { %>
+        <li class="sn-dd right">
+          <button class="sn-lnk sn-dd-btn" type="button" aria-expanded="false" aria-controls="sn-account"<% if (roleTabs.length) { %> data-match="<%= roleTabs.map(t => t.href).join(' ') %>"<% } %>>My account <%- chev %></button>
+          <div class="sn-panel" id="sn-account"><ul class="sn-card">
+            <li class="sn-who"><%= user.role_label %>: <%= user.full_name %></li>
+            <% roleTabs.forEach(function (t) { %><li><a href="<%= t.href %>"<% if (page === t.key) { %> class="on" aria-current="page"<% } %>><%= t.label %></a></li>
+            <% }) %><li><form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken() %>"><button type="submit">Log out</button></form></li>
+          </ul></div>
+        </li>
+        <% } %>
+      </ul>
+      <div class="sn-cta">
+        <a class="btn accent" href="/donate">Donate</a>
+        <% if (!user) { %><a class="btn line" href="/login">Log in</a><% } %>
+      </div>
+    </nav>
+  </div>
+</header>
