@@ -16,6 +16,7 @@
 --   inquiries / CRM    inquiries, inquiry_pillars, inquiry_support_types
 -- =====================================================================
 
+
 BEGIN;
 
 CREATE SCHEMA IF NOT EXISTS srca;
