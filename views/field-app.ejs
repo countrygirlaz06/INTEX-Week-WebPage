@@ -23,12 +23,12 @@
 <div class="sec" style="padding-top:8px">
   <h2>Your Field Impact</h2>
   <p class="lead">Calculated only from your approved field entries.</p>
-  <div class="g5">
-    <div class="stat" style="background:#e3eee4"><div class="ico"><%- icon('check', 20) %></div><div class="num"><%= impact.entries %></div><div class="lab">approved field entries</div></div>
-    <div class="stat" style="background:#e1ecf5"><div class="ico"><%- icon('users', 20) %></div><div class="num"><%= impact.people.toLocaleString('en-US') %></div><div class="lab">people reached in your entries</div></div>
-    <div class="stat" style="background:#fbe9d9"><div class="ico"><%- icon('heart', 20) %></div><div class="num"><%= impact.stories.toLocaleString('en-US') %></div><div class="lab">stories shared</div></div>
-    <div class="stat" style="background:#e3eee4"><div class="ico"><%- icon('briefcase', 20) %></div><div class="num"><%= impact.business_reports.toLocaleString('en-US') %></div><div class="lab">business reports</div></div>
-    <div class="stat" style="background:#e1ecf5"><div class="ico"><%- icon('cal', 20) %></div><div class="num"><%= impact.hours.toLocaleString('en-US') %></div><div class="lab">hours worked in the field</div></div>
+  <div class="g5 field-impact">
+    <div class="stat"><div class="ico"><%- icon('check', 20) %></div><div class="num"><%= impact.entries %></div><div class="lab">approved field entries</div></div>
+    <div class="stat"><div class="ico"><%- icon('users', 20) %></div><div class="num"><%= impact.people.toLocaleString('en-US') %></div><div class="lab">people reached in your entries</div></div>
+    <div class="stat"><div class="ico"><%- icon('heart', 20) %></div><div class="num"><%= impact.stories.toLocaleString('en-US') %></div><div class="lab">stories shared</div></div>
+    <div class="stat"><div class="ico"><%- icon('briefcase', 20) %></div><div class="num"><%= impact.business_reports.toLocaleString('en-US') %></div><div class="lab">business reports</div></div>
+    <div class="stat"><div class="ico"><%- icon('cal', 20) %></div><div class="num"><%= impact.hours.toLocaleString('en-US') %></div><div class="lab">hours worked in the field</div></div>
   </div>
 </div>
 <%- include('partials/footer') %>
