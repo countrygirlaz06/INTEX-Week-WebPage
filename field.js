@@ -10,7 +10,8 @@
 //   PUT  /api/field-entries/:id         phone sends an edit (version-checked)
 //   GET  /api/field-entries?since=      phone pulls what changed (last 30 days)
 //   POST /api/field-entries/:id/photos  phone sends one photo
-//   GET  /admin/field-entries           TEMPORARY list of what synced (staff login)
+//   GET  /admin/field-entries           pending review, then approved entries (staff login)
+//   GET  /admin/field-entries/:id       full entry details (staff login)
 //
 // The phone saves everything locally first and syncs when it has signal.
 // Every entry and photo carries an id the PHONE made (client_id). If we
@@ -24,6 +25,7 @@ const express = require('express');
 const multer = require('multer');
 const { createFieldStore } = require('./db/field-store');
 const fieldOptions = require('./public/field/options.json');
+const fieldView = require('./lib/adminFieldEntries');
 
 const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 
@@ -369,24 +371,36 @@ self.addEventListener('activate', (e) => e.waitUntil(
   });
 
   // ---------------------------------------------------------------------
-  // TEMPORARY: see what synced
+  // Staff field-entry list and expandable details.
   // ---------------------------------------------------------------------
-  // stand-in for the admin review screen so we can run the acceptance
-  // test (10 entries offline -> reconnect -> all show up, no duplicates).
-  // admin / editor / viewer login required (open on a laptop with no db).
+  // Admin / editor / viewer login required (open on a laptop with no db).
+  router.use(['/admin/field-entries', '/admin/photos'], (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
   router.use('/admin/photos', staffOnly, express.static(photoDir));
 
   router.get('/admin/field-entries', staffOnly, async (req, res) => {
     try {
       const entries = await store.listEntries();
-      // id -> readable name for projects, pillars and entry types
-      const label = {};
-      [...fieldOptions.projects, ...fieldOptions.pillars, ...fieldOptions.types].forEach((o) => { label[o.id] = o.name; });
-      res.render('admin-field-entries', { entries, label, mode: store.mode });
+      res.render('admin-field-entries', {
+        page: 'admin', section: 'field-entries', title: 'Field Entries | SR&C Admin',
+        ...fieldView, ...fieldView.groups(entries),
+      });
     } catch (error) {
       console.error('[field] list failed', error.code || error.name);
       res.status(503).send('Could not load field entries.');
     }
+  });
+
+  router.get('/admin/field-entries/:id', staffOnly, async (req, res) => {
+    const entry = fieldView.validId(req.params.id) ? await store.getAdminEntry(req.params.id) : null;
+    if (!entry) return res.status(404).render('error', {
+      page: 'admin', title: 'Field entry not found', message: 'This field entry could not be found.',
+    });
+    res.render('admin/field-entry', {
+      page: 'admin', section: 'field-entries', title: 'Field Entry | SR&C Admin', entry, ...fieldView,
+    });
   });
 
   return router;

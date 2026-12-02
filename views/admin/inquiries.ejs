@@ -1,49 +1,174 @@
 <%- include('../partials/head', { page: 'admin' }) %>
+
 <%
-  // New = waiting for someone; Closed = done; everything else is in progress
-  const statusClass = (s) => (s === 'New' ? 'tag pend' : s === 'Closed' ? 'tag' : 'tag sync');
-  const newCount = rows.filter((r) => r.status === 'New').length;
+  const statusClass = (status) =>
+    status === 'New'
+      ? 'tag pend'
+      : status === 'Closed'
+        ? 'tag'
+        : 'tag sync';
+
+  const displayLabels = (value) =>
+    Array.isArray(value) ? value.join(', ') : value || '—';
 %>
-<div style="display:flex;flex-wrap:wrap">
-<%- include('_side') %>
-<div style="flex:999 1 620px;min-width:0;padding:32px;box-sizing:border-box">
-  <h1 style="font-size:32px">Inquiries</h1>
-  <p class="lead" style="margin-bottom:20px">
-    Everyone who has sent the inquiry form, newest first.
-    <%= rows.length %> total<% if (newCount) { %>, <strong><%= newCount %> new</strong><% } %>.
-    Open a name to see the full message and contact details.
-  </p>
-  <div class="card"><div class="tblwrap"><table>
-    <tr><th>Received</th><th>Name</th><th>Type</th><th>Organization</th><th>Country</th><th>Pillars</th><th>Status</th><th>Owner</th></tr>
-    <% if (!rows.length) { %>
-      <tr><td colspan="8">No inquiries yet.</td></tr>
-    <% } %>
-    <% rows.forEach(function (r) { %>
-      <tr style="vertical-align:top">
-        <td style="white-space:nowrap"><%= new Date(r.received_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) %></td>
-        <td>
-          <details>
-            <summary style="cursor:pointer;font-weight:600"><%= r.name %></summary>
-            <div style="margin-top:8px;font-size:14px;line-height:1.5;max-width:46ch">
-              <a href="mailto:<%= r.email %>"><%= r.email %></a><% if (r.phone) { %><br><%= r.phone %><% } %>
-              <% if (r.role) { %><br><%= r.role %><% } %>
-              <% if (r.state_province) { %><br><%= r.state_province %>, <%= r.country %><% } %>
-              <% if (r.giving_range) { %><br>Giving range: <%= r.giving_range %><% } %>
-              <% if (r.university_program) { %><br>Program: <%= r.university_program %><% } %>
-              <% if (r.support) { %><br>Can offer: <%= r.support %><% } %>
-              <br>Newsletter: <%= r.newsletter_opt_in ? 'yes' : 'no' %> · Sent from: <%= r.source_page %> page
-              <p style="margin:8px 0 0;white-space:pre-wrap"><%= r.message %></p>
-            </div>
-          </details>
-        </td>
-        <td><%= inquiryTypes[r.inquiry_type] || r.inquiry_type %></td>
-        <td><%= r.organization || '—' %></td>
-        <td><%= r.country %></td>
-        <td><%= r.pillars || '—' %></td>
-        <td><span class="<%= statusClass(r.status) %>"><%= r.status %></span></td>
-        <td><%= r.owner || 'Unassigned' %></td>
-      </tr>
-    <% }) %>
-  </table></div></div>
-</div></div>
+
+<div class="admin-shell">
+  <%- include('_side') %>
+
+  <div class="admin-content">
+    <p class="admin-eyebrow">SR&amp;C / Conversations</p>
+    <h1>Inquiries</h1>
+    <p class="lead">
+      See who has reached out, their status, and who owns the conversation.
+      Open a name for contact details and the full message.
+    </p>
+
+    <form
+      class="card admin-filters"
+      method="get"
+      action="/admin/inquiries"
+    >
+      <div>
+        <label for="inquiry-status">Status</label>
+        <select id="inquiry-status" name="status">
+          <option value="">All statuses</option>
+          <% statuses.forEach(function (status) { %>
+            <option
+              value="<%= status %>"
+              <%= filters.status === status ? 'selected' : '' %>
+            ><%= status %></option>
+          <% }) %>
+        </select>
+      </div>
+
+      <div>
+        <label for="inquiry-owner">Owner</label>
+        <select id="inquiry-owner" name="owner">
+          <option value="">All owners</option>
+          <option
+            value="unassigned"
+            <%= filters.owner === 'unassigned' ? 'selected' : '' %>
+          >Unassigned</option>
+        </select>
+      </div>
+
+      <label class="admin-checkbox">
+        <input
+          type="checkbox"
+          name="open"
+          value="yes"
+          <%= filters.open ? 'checked' : '' %>
+        >
+        Exclude closed inquiries
+      </label>
+
+      <button class="btn" type="submit">Apply filters</button>
+      <a href="/admin/inquiries">Reset</a>
+    </form>
+
+    <section class="card admin-panel" aria-label="Inquiry results">
+      <p class="hint">
+        Showing <%= inquiries.length %> of <%= total %> matching inquiries,
+        newest first (up to 100). Times shown in Solomon Islands time.
+      </p>
+
+      <% if (!inquiries.length) { %>
+        <p class="admin-empty">
+          No inquiries match these filters.
+          <a href="/admin/inquiries">View all inquiries</a>.
+        </p>
+      <% } else { %>
+        <div class="tblwrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Contact</th>
+                <th scope="col">Type</th>
+                <th scope="col">Received</th>
+                <th scope="col">Status</th>
+                <th scope="col">Owner</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              <% inquiries.forEach(function (inquiry) { %>
+                <tr style="vertical-align:top">
+                  <th scope="row">
+                    <details>
+                      <summary style="cursor:pointer;font-weight:600">
+                        <%= inquiry.contact_name %>
+                      </summary>
+
+                      <div style="margin-top:10px;max-width:46ch;font-weight:400">
+                        <p>
+                          <a href="mailto:<%= encodeURIComponent(inquiry.email) %>">
+                            <%= inquiry.email %>
+                          </a>
+
+                          <% if (inquiry.phone) { %>
+                            <br><%= inquiry.phone %>
+                          <% } %>
+
+                          <% if (inquiry.role) { %>
+                            <br><%= inquiry.role %>
+                          <% } %>
+                        </p>
+
+                        <p>
+                          <%= [inquiry.state_province, inquiry.country]
+                            .filter(Boolean).join(', ') %>
+                        </p>
+
+                        <p>
+                          <strong>Pillars:</strong>
+                          <%= displayLabels(inquiry.pillars) %>
+                          <br>
+                          <strong>Can offer:</strong>
+                          <%= displayLabels(inquiry.support) %>
+                        </p>
+
+                        <% if (inquiry.giving_range) { %>
+                          <p>Giving range: <%= inquiry.giving_range %></p>
+                        <% } %>
+
+                        <% if (inquiry.university_program) { %>
+                          <p>Program: <%= inquiry.university_program %></p>
+                        <% } %>
+
+                        <p class="hint">
+                          Newsletter: <%= inquiry.newsletter_opt_in ? 'Yes' : 'No' %>
+                          · Sent from: <%= inquiry.source_page %>
+                        </p>
+
+                        <p class="admin-message"><%= inquiry.message %></p>
+                      </div>
+                    </details>
+
+                    <% if (inquiry.organization) { %>
+                      <small class="admin-subtext">
+                        <%= inquiry.organization %>
+                      </small>
+                    <% } %>
+                  </th>
+
+                  <td>
+                    <%= inquiryTypes[inquiry.inquiry_type] || inquiry.inquiry_type %>
+                  </td>
+                  <td><%= adminWhen(inquiry.received_at) %></td>
+                  <td>
+                    <span class="<%= statusClass(inquiry.status) %>">
+                      <%= inquiry.status %>
+                    </span>
+                  </td>
+                  <td><%= inquiry.owner || 'Unassigned' %></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      <% } %>
+    </section>
+  </div>
+</div>
+
 <%- include('../partials/footer') %>
