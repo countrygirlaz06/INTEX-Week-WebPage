@@ -50,7 +50,7 @@ a{color:#1d4a42}
 .note{font-size:12.5px;color:#4d5d57}
 .foot{background:#153a34;color:#dbe8df;padding:36px 32px;margin-top:20px;position:relative;z-index:1}
 .foot .fw{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:28px;font-size:13.5px}
-.foot h4{color:#fff;font-size:15px;margin-bottom:8px}
+.foot h2{color:#fff;font-size:15px;margin-bottom:8px}
 .foot p{margin:0 0 4px}
 .tag{display:inline-block;background:#e3eee4;color:#16413a;border-radius:999px;padding:3px 11px;font-size:12px;font-weight:600}
 .tag.pend{background:#fbe9d9;color:#6b3a14}
@@ -78,6 +78,8 @@ input[type=text],input[type=email],input[type=password],select,textarea{width:10
 .side a.on{background:#2f6a5f;color:#fff;font-weight:600}
 .email{background:#e9e6dc;border-radius:14px;padding:18px;border:1px solid #d6d0bd}
 
+/* visually hidden but read by screen readers (e.g. what a "Learn More" button is about) */
+.vh{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .skip{position:absolute;left:-999px;top:0;background:#fff;color:#1d4a42;padding:10px 16px;z-index:10}
 .skip:focus{left:8px;top:8px}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #e9a93a;outline-offset:2px}

@@ -7,7 +7,7 @@
     <div class="note"><%= giving.payments.length %> payment<%= giving.payments.length === 1 ? '' : 's' %><%= since ? ' since ' + dateLong(since) : '' %></div>
   </div>
   <div class="card">
-    <h3 style="font-size:20px;margin-bottom:8px">Payment History</h3>
+    <h2 style="font-size:20px;margin-bottom:8px">Payment History</h2>
     <% if (!giving.payments.length) { %>
       <p class="note" style="margin:0">No payments have been recorded for your account yet.</p>
     <% } else { %>
