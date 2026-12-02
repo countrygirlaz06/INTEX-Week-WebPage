@@ -1,5 +1,5 @@
 -- =====================================================================
--- SR&C database: the 16 tables in the IS 402 ERD (db/erd.png), including
+-- SR&C database: the 17 tables in the IS 402 ERD (db/erd.png), including
 -- online gifts and call scheduling, plus the login session table
 -- express-session needs.
 -- =====================================================================
@@ -14,7 +14,7 @@
 --   accounts/security  users, auth_tokens, audit_log
 --   projects/donations projects, donations
 --   field data         field_entries, field_photos
---   inquiries / CRM    inquiries, inquiry_pillars, inquiry_support_types
+--   inquiries / CRM    inquiries, inquiry_pillars, inquiry_support_types, inquiry_views
 --   online giving      donation_pledges
 --   scheduling         schedule_hours, appointments
 -- =====================================================================
@@ -251,6 +251,16 @@ CREATE TABLE IF NOT EXISTS inquiry_support_types (
   inquiry_id       BIGINT NOT NULL REFERENCES inquiries (inquiry_id) ON DELETE CASCADE,
   support_type_id  SMALLINT NOT NULL REFERENCES support_types (support_type_id),
   PRIMARY KEY (inquiry_id, support_type_id)
+);
+
+-- inquiry_views: which staff member has opened which inquiry. Drives the sidebar
+-- notifications: a New inquiry stays on your bell until YOU open it (like unread
+-- email), independent of everyone else. One row per person per inquiry.
+CREATE TABLE IF NOT EXISTS inquiry_views (
+  user_id     BIGINT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+  inquiry_id  BIGINT NOT NULL REFERENCES inquiries (inquiry_id) ON DELETE CASCADE,
+  viewed_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, inquiry_id)
 );
 
 -- ---------------------------------------------------------------------

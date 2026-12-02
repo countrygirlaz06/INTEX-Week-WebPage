@@ -39,14 +39,20 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     next();
   });
 
-  // Sidebar notifications: how many inquiries are still New, and the newest few to list.
+  // Sidebar notifications: New inquiries this person hasn't opened yet, and the newest few to list.
+  // Opening an inquiry is recorded first, so it is already off the bell on the page that shows it.
   router.use('/admin', async (req, res, next) => {
     try {
+      if (!req.user) return next();
+      const opened = req.method === 'GET' && /^\/inquiries\/([1-9]\d{0,18})$/.exec(req.path);
+      if (opened && BigInt(opened[1]) <= 9223372036854775807n) {
+        await dashboard.markInquirySeen(pool, req.user.user_id, opened[1]);
+      }
       const [count, recent] = await Promise.all([
-        pool.query(`SELECT count(*)::int AS n FROM srca.inquiries WHERE status = 'New'`),
-        dashboard.newInquiries(pool, 5),
+        dashboard.unseenInquiryCount(pool, req.user.user_id),
+        dashboard.newInquiries(pool, req.user.user_id, 5),
       ]);
-      res.locals.newInquiryCount = count.rows[0].n;
+      res.locals.newInquiryCount = count;
       res.locals.newInquiries = recent;
     } catch (err) {
       res.locals.newInquiryCount = 0;
@@ -282,15 +288,40 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     return res.redirect(back);
   });
 
+  // Activity log, newest first, with filters: event type, person (who did it OR who it was done to),
+  // and a date range in Solomon Islands time. All filters go into the query as parameters.
+  const ACTIVITY_LIMIT = 200;
   router.get('/admin/activity', viewers, async (req, res) => {
-    const rows = (await pool.query(
-      `SELECT a.occurred_at, a.action, a.detail, a.ip, actor.email AS actor, target.email AS target
+    const [{ rows: actionRows }, { rows: people }] = await Promise.all([
+      pool.query('SELECT DISTINCT action FROM srca.audit_log ORDER BY action'),
+      pool.query(`SELECT u.user_id, concat_ws(' ', u.first_name, u.last_name) AS name, u.email FROM srca.users u
+        WHERE EXISTS (SELECT 1 FROM srca.audit_log a WHERE a.actor_user_id = u.user_id OR a.target_user_id = u.user_id)
+        ORDER BY name, u.email`),
+    ]);
+    const actions = actionRows.map((r) => r.action);
+    const filters = {
+      action: actions.includes(req.query.action) ? req.query.action : '',
+      person: people.some((p) => String(p.user_id) === req.query.person) ? req.query.person : '',
+      from: validDate(req.query.from) ? req.query.from : '',
+      to: validDate(req.query.to) ? req.query.to : '',
+    };
+    const { rows } = await pool.query(
+      `SELECT a.occurred_at, a.action, a.detail, a.ip, actor.email AS actor, target.email AS target, count(*) OVER () AS total
          FROM srca.audit_log a
          LEFT JOIN srca.users actor ON actor.user_id = a.actor_user_id
          LEFT JOIN srca.users target ON target.user_id = a.target_user_id
-        ORDER BY a.occurred_at DESC LIMIT 200`,
-    )).rows;
-    res.render('admin/activity', { page: 'admin', section: 'activity', title: 'Activity | SR&C Admin', rows });
+        WHERE ($1 = '' OR a.action = $1)
+          AND ($2 = '' OR a.actor_user_id = NULLIF($2, '')::bigint OR a.target_user_id = NULLIF($2, '')::bigint)
+          AND ($3 = '' OR a.occurred_at >= (NULLIF($3, '')::date)::timestamp AT TIME ZONE 'Pacific/Guadalcanal')
+          AND ($4 = '' OR a.occurred_at < (NULLIF($4, '')::date + 1)::timestamp AT TIME ZONE 'Pacific/Guadalcanal')
+        ORDER BY a.occurred_at DESC LIMIT ${ACTIVITY_LIMIT}`,
+      [filters.action, filters.person, filters.from, filters.to],
+    );
+    res.render('admin/activity', {
+      page: 'admin', section: 'activity', title: 'Activity | SR&C Admin', rows, actions, people, filters,
+      total: rows.length ? Number(rows[0].total) : 0, limit: ACTIVITY_LIMIT,
+      filtered: Object.values(filters).some(Boolean),
+    });
   });
 
   // Donations: every gift started on /donate (Stripe updates its status), newest first. Anyone in the admin area can look;

@@ -1,14 +1,45 @@
 <%- include('../partials/head', { page: 'admin' }) %>
-<div style="display:flex;flex-wrap:wrap">
-<%- include('_side') %>
-<div style="flex:999 1 620px;min-width:0;padding:32px;box-sizing:border-box">
+<div class="admin-shell"><%- include('_side') %><div class="admin-content">
   <h1 style="font-size:32px">Activity Log</h1>
-  <p class="lead" style="margin-bottom:20px">The 200 most recent account and log in events.</p>
+  <p class="lead">Sign-ins, account changes and staff actions, newest first. Times are Solomon Islands time.</p>
+
+  <form class="card admin-filters" method="get" action="/admin/activity">
+    <div>
+      <label for="activity-action">Event</label>
+      <select id="activity-action" name="action">
+        <option value="">All events</option>
+        <% actions.forEach(function (a) { %><option value="<%= a %>" <%= filters.action === a ? 'selected' : '' %>><%= a.replace(/_/g, ' ') %></option><% }) %>
+      </select>
+    </div>
+    <div>
+      <label for="activity-person">Person</label>
+      <select id="activity-person" name="person">
+        <option value="">Everyone</option>
+        <% people.forEach(function (p) { %><option value="<%= p.user_id %>" <%= filters.person === String(p.user_id) ? 'selected' : '' %>><%= p.name || p.email %> (<%= p.email %>)</option><% }) %>
+      </select>
+    </div>
+    <div>
+      <label for="activity-from">From</label>
+      <input id="activity-from" name="from" type="date" value="<%= filters.from %>">
+    </div>
+    <div>
+      <label for="activity-to">To</label>
+      <input id="activity-to" name="to" type="date" value="<%= filters.to %>">
+    </div>
+    <button class="btn" type="submit">Apply filters</button>
+    <a href="/admin/activity">Reset</a>
+  </form>
+
+  <p class="note" role="status" style="margin:0 0 10px">
+    <% if (!total) { %>No events<%= filtered ? ' match these filters' : ' yet' %>.<% } else if (total > limit) { %>Showing the newest <%= limit %> of <%= total.toLocaleString('en-US') %> events<%= filtered ? ' that match' : '' %>. Narrow the filters to see older ones.<% } else { %><%= total %> event<%= total === 1 ? '' : 's' %><%= filtered ? ' match' : '' %>.<% } %>
+  </p>
+  <% if (total) { %>
   <div class="card"><div class="tblwrap" tabindex="0" role="region" aria-label="Activity table"><table>
-    <tr><th>When</th><th>Event</th><th>By</th><th>Account</th><th>Network address</th></tr>
+    <tr><th scope="col">When</th><th scope="col">Event</th><th scope="col">By</th><th scope="col">Account</th><th scope="col">Network address</th></tr>
     <% rows.forEach(function (r) { %>
-      <tr><td><%= new Date(r.occurred_at).toLocaleString('en-US') %></td><td><%= r.action.replace(/_/g, ' ') %><% if (r.action === 'pledge_status_changed' && r.detail) { %> (quick donation #<%= r.detail.pledge_id %> → <%= r.detail.status %>)<% } %></td><td><%= r.actor || '—' %></td><td><%= r.target || '—' %></td><td><%= r.ip || '—' %></td></tr>
+      <tr><td><%= adminWhen(r.occurred_at) %></td><td><%= r.action.replace(/_/g, ' ') %><% if (r.action === 'pledge_status_changed' && r.detail) { %> (donation #<%= r.detail.pledge_id %> → <%= r.detail.status %>)<% } %></td><td><%= r.actor || '—' %></td><td><%= r.target || '—' %></td><td><%= r.ip || '—' %></td></tr>
     <% }) %>
   </table></div></div>
+  <% } %>
 </div></div>
 <%- include('../partials/footer') %>
