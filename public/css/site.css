@@ -96,6 +96,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .checks input{margin-top:4px}
 .hp{position:absolute;left:-9999px;height:0;overflow:hidden}
 .row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 18px}
+.row3{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 18px}
 .pwbox{background:#f3f7f1;border:1px solid #d9e6dc;border-radius:12px;padding:14px 18px;margin:14px 0;font-size:14px}
 .pwbox code{font-family:ui-monospace,Menlo,monospace;font-size:16px;font-weight:700}
 .hint{font-size:12.5px;color:#4d5d57;margin:4px 0 0}

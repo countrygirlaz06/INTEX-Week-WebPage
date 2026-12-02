@@ -81,10 +81,10 @@
     </div>
   </div>
 
-  <div class="field<%= bad('location') %>" data-field="location" data-required="country:Other" data-error="Enter the name of your country." <%= values.country === 'Other' ? '' : 'hidden' %>>
-    <label for="location">Your country <%- star(values.country !== 'Other') %></label>
-    <input id="location" name="location" type="text" maxlength="120" placeholder="Type the name of your country" value="<%= values.location %>">
-    <%- msg('location') %>
+  <div class="field<%= bad('otherCountry') %>" data-field="otherCountry" data-required="country:Other" data-error="Enter the name of your country." <%= values.country === 'Other' ? '' : 'hidden' %>>
+    <label for="otherCountry">Your country <%- star(values.country !== 'Other') %></label>
+    <input id="otherCountry" name="otherCountry" type="text" maxlength="120" placeholder="Type the name of your country" value="<%= values.otherCountry %>">
+    <%- msg('otherCountry') %>
   </div>
 
   <% const orgShown = organizationTypes.includes(values.type); const orgReq = organizationRequiredTypes.includes(values.type); %>

@@ -12,6 +12,8 @@
 // the same shape whichever mode is running.
 // =====================================================================
 
+const { nameMatchesSql } = require('../lib/names');
+
 // the columns a phone is allowed to change when editing an entry. type,
 // GPS, photos, consent and who/when it was recorded stay as recorded.
 // (pillar is accepted for older phones but ignored by the database:
@@ -33,7 +35,8 @@ const FIELD_ROLES = ['employee', 'admin', 'editor', 'viewer'];
 const ENTRY_SELECT = `
   SELECT e.*, e.entry_id AS id, to_char(e.entry_date, 'YYYY-MM-DD') AS entry_date,
          p.slug AS project, pl.pillar_key AS pillar,
-         rb.full_name AS recorded_by, ub.full_name AS updated_by, rv.full_name AS reviewed_by,
+         concat_ws(' ', rb.first_name, rb.middle_name, rb.last_name) AS recorded_by, concat_ws(' ', ub.first_name, ub.middle_name, ub.last_name) AS updated_by,
+         concat_ws(' ', rv.first_name, rv.middle_name, rv.last_name) AS reviewed_by,
          e.story_consent_by AS consent_by, e.story_consent_at AS consent_at,
          (SELECT count(*)::int FROM srca.field_photos f WHERE f.entry_id = e.entry_id) AS photo_count
     FROM srca.field_entries e
@@ -54,13 +57,14 @@ function createFieldStore(pool) {
   const mode = pool ? 'database' : 'memory';
   const memPhotoCount = (e) => mem.photos.filter((p) => p.entry_client_id === e.client_id).length;
 
-  // "Your name" on the phone -> the staff account with that full name.
+  // "Your name" on the phone -> the staff account with that name, typed as
+  // "first last" or "first middle last" (see lib/names.js).
   // (Until the app is tied to a login, the typed name is how we know who
   // recorded an entry, so it has to match exactly one staff account.)
   async function staffId(name) {
     const { rows } = await pool.query(
       `SELECT u.user_id FROM srca.users u JOIN srca.roles r USING (role_id)
-        WHERE lower(u.full_name) = lower($1) AND u.status <> 'disabled' AND r.role_key = ANY($2::text[])
+        WHERE ${nameMatchesSql('u', '$1')} AND u.status <> 'disabled' AND r.role_key = ANY($2::text[])
         LIMIT 2`,
       [name, FIELD_ROLES],
     );

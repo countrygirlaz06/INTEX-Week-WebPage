@@ -26,7 +26,7 @@
     form.querySelectorAll('[data-show-types]').forEach(function (el) {
       el.hidden = el.dataset.showTypes.split(' ').indexOf(type) === -1;
     });
-    var loc = form.querySelector('[data-field="location"]');
+    var loc = form.querySelector('[data-field="otherCountry"]');
     loc.hidden = form.elements.country.value !== 'Other';
     var label = form.querySelector('[data-org-label]');
     if (label) label.textContent = type === 'university' ? 'University' : 'Organization';

@@ -130,7 +130,7 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
   async function findToken(purpose, token) {
     if (!token) return null;
     const { rows } = await pool.query(
-      `SELECT t.token_id, t.user_id, u.email, u.full_name, u.status
+      `SELECT t.token_id, t.user_id, u.email, u.first_name, u.status
          FROM srca.auth_tokens t JOIN srca.users u USING (user_id)
         WHERE t.token_hash = $1 AND t.purpose = $2 AND t.used_at IS NULL AND t.expires_at > now() AND u.status <> 'disabled'`,
       [passwords.hashToken(token), purpose],
@@ -184,7 +184,7 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
   router.post('/account/forgot', limiter(8), csrf.verify, async (req, res) => {
     const email = String(req.body.email || '').trim().toLowerCase().slice(0, 254);
     const { rows } = await pool.query(
-      `SELECT user_id, full_name, email FROM srca.users WHERE lower(email) = $1 AND status <> 'disabled'`, [email],
+      `SELECT user_id, first_name, email FROM srca.users WHERE lower(email) = $1 AND status <> 'disabled'`, [email],
     );
     if (rows[0]) {
       const { token, tokenHash } = passwords.newToken();
@@ -193,7 +193,7 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
         [rows[0].user_id, tokenHash],
       );
       try {
-        await mailer.send(rows[0].email, mailer.buildReset({ fullName: rows[0].full_name, link: mailer.resetLink(token) }));
+        await mailer.send(rows[0].email, mailer.buildReset({ firstName: rows[0].first_name, link: mailer.resetLink(token) }));
       } catch (error) {
         console.error('Could not send reset email', error.code || error.name);
       }

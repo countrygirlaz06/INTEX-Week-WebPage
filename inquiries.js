@@ -33,15 +33,13 @@ function readInquiry(data) {
     firstName,
     middleName,
     lastName,
-    // db/store.js still receives one `name`, so saving needs no change.
-    name: [firstName, middleName, lastName].filter(Boolean).join(' '),
     email: readText(data.email),
     phone: readText(data.phone),
     organization: isOrganization ? readText(data.organization) : '',
     role: isOrganization ? readText(data.role) : '',
     country: countries.includes(country) ? country : '',
-    state: regions[country]?.includes(state) ? state : '',
-    location: readText(data.location),
+    otherCountry: readText(data.otherCountry), // only used when country is "Other"
+    state: regions[country]?.includes(state) ? state : '', // state / province / region (required dropdown)
     program: type === 'university' ? readText(data.program) : '',
     giving: isFunding && givingRanges.includes(data.giving) ? data.giving : '',
     pillars: readChoices(data.pillars, [...pillars.map(({ key }) => key), 'not-sure']),
@@ -60,7 +58,7 @@ function validateInquiry(inquiry) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inquiry.email)) errors.email = 'Enter a valid email address.';
   if (!inquiry.country) errors.country = 'Choose your country.';
   if (inquiry.country && !inquiry.state) errors.state = 'Choose your state, province or region.';
-  if (inquiry.country === 'Other' && !inquiry.location) errors.location = 'Enter your country.';
+  if (inquiry.country === 'Other' && !inquiry.otherCountry) errors.otherCountry = 'Enter your country.';
   if (organizationRequiredTypes.includes(inquiry.type) ||
       (inquiry.type === 'funder' && (inquiry.organization || inquiry.role))) {
     if (!inquiry.organization) errors.organization = inquiry.type === 'university' ? 'Enter your university.' : 'Enter your organization.';
@@ -73,7 +71,7 @@ function validateInquiry(inquiry) {
   if (!inquiry.consent) errors.consent = 'Confirm that SR&C may contact you about this inquiry.';
 
   for (const [field, limit] of Object.entries({
-    firstName: 60, middleName: 60, lastName: 60, email: 254, phone: 40, location: 120, organization: 160, role: 120, program: 160, message: 3000,
+    firstName: 60, middleName: 60, lastName: 60, email: 254, phone: 40, otherCountry: 120, organization: 160, role: 120, program: 160, message: 3000,
   })) {
     if (inquiry[field].length > limit) errors[field] = `Use ${limit.toLocaleString('en')} characters or fewer.`;
     if (inquiry[field].includes('\0')) errors[field] = 'Remove unsupported characters from this field.';
