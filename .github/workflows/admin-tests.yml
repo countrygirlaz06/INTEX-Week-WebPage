@@ -26,6 +26,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
+      - run: npm run test:ai
       - run: npm run test:admin
         env:
           ADMIN_TEST_DATABASE_URL: postgres://postgres:local-admin-tests@localhost:5432/intex_admin_tests
