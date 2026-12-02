@@ -9,6 +9,7 @@ const { recentInquiryContacts } = require('../lib/inquirySource');
 const { withTransaction } = require('../lib/db');
 const dashboard = require('../lib/adminOverview');
 const users = require('../lib/adminUsers');
+const schedule = require('../lib/schedule');
 const { inquiryTypes } = require('../site-content');
 
 const INVITE_HOURS = 72;
@@ -31,6 +32,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
 
   router.use('/admin', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
+    res.locals.callWhen = (value) => (value ? schedule.whenLabel(new Date(value)) : '');
     res.locals.adminWhen = (value) => value ? new Date(value).toLocaleString('en-GB', {
       timeZone: 'Pacific/Guadalcanal', dateStyle: 'medium', timeStyle: 'short',
     }) : 'No entries yet';
@@ -202,6 +204,61 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
       });
     }
     req.session.flash = { type: 'ok', text: changed ? 'Inquiry saved.' : 'No changes to save.' };
+    return res.redirect(back);
+  });
+
+  // Calendar: calls visitors booked from the inquiry form, two weeks at a time, plus the
+  // weekly hours that decide which times the form offers. Admins edit hours and cancel calls.
+  const CAL_DAYS = 14;
+  const validDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
+    && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+  router.get('/admin/calendar', viewers, async (req, res) => {
+    const today = schedule.localDate(new Date());
+    const start = validDate(req.query.start) ? req.query.start : today;
+    const [days, hours] = await Promise.all([schedule.agenda(pool, start, CAL_DAYS), schedule.getHours(pool)]);
+    res.render('admin/calendar', {
+      page: 'admin', section: 'calendar', title: 'Calendar | SR&C Admin',
+      days, hours, start, today, weekdays: schedule.WEEKDAYS,
+      prev: schedule.addDays(start, -CAL_DAYS), next: schedule.addDays(start, CAL_DAYS),
+      canEdit: req.user.role_key === 'admin',
+    });
+  });
+
+  router.post('/admin/calendar/hours', adminOnly, csrf.verify, async (req, res) => {
+    const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+    const rows = schedule.WEEKDAYS.map((name, i) => {
+      const n = i + 1;
+      return { weekday: n, name, open: req.body[`open_${n}`] === 'yes', start: String(req.body[`start_${n}`] || ''), end: String(req.body[`end_${n}`] || '') };
+    });
+    const bad = rows.find((r) => !TIME.test(r.start) || !TIME.test(r.end) || r.end <= r.start);
+    if (bad) {
+      req.session.flash = { type: 'err', text: `Check ${bad.name}: the end time must be after the start time.` };
+      return res.redirect('/admin/calendar#hours');
+    }
+    await withTransaction(pool, async (client) => {
+      for (const r of rows) {
+        await client.query(`INSERT INTO srca.schedule_hours (weekday, is_open, start_time, end_time) VALUES ($1, $2, $3, $4)
+          ON CONFLICT (weekday) DO UPDATE SET is_open = EXCLUDED.is_open, start_time = EXCLUDED.start_time, end_time = EXCLUDED.end_time`,
+        [r.weekday, r.open, r.start, r.end]);
+      }
+    });
+    await audit(pool, req, 'schedule_hours_updated', null, {
+      hours: rows.map((r) => (r.open ? `${r.name} ${r.start}-${r.end}` : `${r.name} closed`)),
+    });
+    req.session.flash = { type: 'ok', text: 'Call hours saved. Already-booked calls are not changed.' };
+    return res.redirect('/admin/calendar#hours');
+  });
+
+  router.post('/admin/calendar/:id/cancel', adminOnly, csrf.verify, async (req, res) => {
+    const id = req.params.id;
+    const back = validDate(req.body.start) ? `/admin/calendar?start=${req.body.start}` : '/admin/calendar';
+    if (!/^[1-9]\d{0,18}$/.test(id)) return res.redirect(back);
+    const { rows } = await pool.query(`UPDATE srca.appointments SET status = 'Cancelled', cancelled_by = $2, cancelled_at = now()
+      WHERE appointment_id = $1 AND status = 'Booked' RETURNING inquiry_id, starts_at`, [id, req.user.user_id]);
+    if (rows.length) {
+      await audit(pool, req, 'appointment_cancelled', null, { appointment_id: id, inquiry_id: rows[0].inquiry_id, starts_at: rows[0].starts_at });
+    }
+    req.session.flash = { type: 'ok', text: rows.length ? 'Call cancelled. That time is open again on the form. Let the person know by email.' : 'No change.' };
     return res.redirect(back);
   });
 

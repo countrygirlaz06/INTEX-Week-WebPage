@@ -11,6 +11,7 @@
     <section class="card admin-panel"><h2>Contact &amp; follow-up</h2>
       <dl class="admin-details">
         <dt>Owner</dt><dd><%= inquiry.owner || 'Unassigned' %></dd>
+        <dt>Call</dt><dd><% if (inquiry.call_at) { %><%= callWhen(inquiry.call_at) %> (Solomon Islands time)<%= inquiry.call_status === 'Cancelled' ? ' · Cancelled' : '' %> · <a href="/admin/calendar?start=<%= new Date(new Date(inquiry.call_at).getTime() + 11 * 3600e3).toISOString().slice(0, 10) %>">View calendar</a><% } else { %>No call booked<% } %></dd>
         <dt>Email</dt><dd><a href="mailto:<%= encodeURIComponent(inquiry.email) %>"><%= inquiry.email %></a></dd>
         <dt>Phone</dt><dd><%= inquiry.phone || 'Not provided' %></dd>
         <dt>Location</dt><dd><%= [inquiry.state_province, inquiry.country].filter(Boolean).join(', ') %></dd>

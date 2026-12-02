@@ -32,17 +32,14 @@
 <link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/css/site.css">
 <link rel="stylesheet" href="/assets/css/public-work.css">
+<%# Bump ?v= whenever redesign.css or site-nav.js changes, so browsers skip their 1-hour cached copy. %>
+<link rel="stylesheet" href="/assets/css/redesign.css?v=3">
+<script src="/assets/js/site-nav.js?v=3" defer></script>
 </head>
 <body class="<%= page === 'home' ? 'public-home' : '' %>">
 <a class="skip" href="#main">Skip to main content</a>
 <div class="page">
-<nav class="nav" aria-label="Main">
-  <a class="brand" href="/"<% if (page === 'admin') { %> data-open-drawer="site-menu"<% } %>><%- logo(40, '#ffffff', '#f2c879') %><span><b>SR&amp;C</b><small>Solomon Rise &amp; Care</small></span></a>
-  <% if (page !== 'admin') { %><button class="mobile-site-toggle" data-open-drawer="site-menu" aria-haspopup="dialog" aria-controls="site-menu" aria-expanded="false" type="button" hidden><%- icon('menu', 20) %> Menu</button><% } %>
-  <div class="nav-links"><%- include('public-links') %></div>
-  <% if (page === 'admin' || (user && ['admin', 'editor', 'viewer'].includes(user.role_key))) { %><button class="mobile-staff-toggle" type="button" data-open-drawer="staff-menu" aria-label="Open staff navigation" aria-controls="staff-menu" aria-expanded="false" hidden><%- icon('menu', 26) %></button><% } %>
-</nav>
-<dialog id="site-menu" class="mobile-drawer" aria-labelledby="site-menu-title"><div class="drawer-heading"><h2 id="site-menu-title">SR&amp;C website</h2><button type="button" data-close-drawer aria-label="Close website navigation"><%- icon('close', 22) %></button></div><nav class="drawer-links" aria-label="Website pages"><%- include('public-links') %></nav></dialog>
+<%- include('nav') %>
 <% if (page === 'admin' || (user && ['admin', 'editor', 'viewer'].includes(user.role_key))) { %><dialog id="staff-menu" class="mobile-drawer" aria-labelledby="staff-menu-title"><div class="drawer-heading"><h2 id="staff-menu-title">Staff navigation</h2><button type="button" data-close-drawer aria-label="Close staff navigation"><%- icon('close', 22) %></button></div><nav class="drawer-links" aria-label="Staff pages"><%- include('../admin/_staff-links', { section: typeof section === 'undefined' ? '' : section }) %></nav></dialog><% } %>
 <% if (flash) { %><div class="flash <%= flash.type === 'ok' ? 'ok' : '' %>" role="status"><%= flash.text %></div><% } %>
 <main id="main" tabindex="-1">

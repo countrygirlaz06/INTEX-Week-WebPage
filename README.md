@@ -67,6 +67,14 @@ ADMIN_TEST_DATABASE_URL=postgres://localhost/srca_admin_tests npm run test:admin
 
 The suite refuses databases with an existing `srca` schema. It creates the schema and synthetic records inside a transaction and rolls everything back. It checks SQL totals and filters, role restrictions, CSRF protection, escaped inquiry content, missing records and empty states.
 
+## Call scheduling
+
+The public inquiry form has an optional **Schedule a call** button. It lists open 30-minute times in Solomon Islands time (each also shown in the visitor's own time zone), from one day ahead up to two weeks out. The chosen time is saved with the inquiry in one transaction; a unique index on booked times means two people cannot book the same slot, and the second person is asked to pick again. The thank-you screen confirms the booked time.
+
+`/admin/calendar` lists booked calls two weeks at a time with links to each inquiry. Admins set the weekly call hours there (seeded Monday–Friday, 9:00 am–5:00 pm) and can cancel a call, which frees the time on the form; both are recorded in the activity log. Editors and viewers see the calendar read-only. Booked calls also appear on the inquiry page and in the sidebar notifications. No email is sent automatically: confirm the call details with the person by email.
+
+This uses two tables in `db/schema.sql`, `schedule_hours` and `appointments`. Re-run `db/schema.sql` on an existing database before deploying this version; it only adds what is missing and keeps edited hours.
+
 ## Staff AI summary and search
 
 Overview, Field Entries and Inquiry CRM have a **Summary** control beside Refresh. It opens a compact popover directly beneath the button, over the page content and filters. The first opening generates short summary bullets with source links; reopening reuses that summary until **Refresh summary** is selected or the page reloads. Search is secondary, inside **Find specific records**. It accepts natural language such as “pending entries received last week” or “new inquiries without an owner” and shows matching records below the summary without replacing it. Click outside, use Escape, or select Close to dismiss. Inquiry CRM respects the current status/owner/open filters, including during AI searches. Overview can search across both record types; the other pages stay within their record type.

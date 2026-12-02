@@ -1,6 +1,6 @@
 const { nameMatchesSql } = require('../lib/names');
 
-async function saveInquiry(pool, inquiry, assignedContact, submissionKey) {
+async function saveInquiry(pool, inquiry, assignedContact, submissionKey, callAt = null) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -45,6 +45,12 @@ async function saveInquiry(pool, inquiry, assignedContact, submissionKey) {
        SELECT $1, support_type_id FROM srca.support_types WHERE support_key = ANY($2::text[])`,
       [id, inquiry.support],
     );
+
+    // A call time picked on the form. If someone else booked it a moment ago, the unique
+    // index refuses it and the whole inquiry rolls back so the visitor can choose again.
+    if (callAt) {
+      await client.query('INSERT INTO srca.appointments (inquiry_id, starts_at) VALUES ($1, $2)', [id, callAt]);
+    }
 
     await client.query('COMMIT');
   } catch (error) {

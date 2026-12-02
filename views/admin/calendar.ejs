@@ -1,0 +1,60 @@
+<%- include('../partials/head', { page: 'admin' }) %>
+<div class="admin-shell"><%- include('_side') %><div class="admin-content">
+  <p class="admin-eyebrow">SR&amp;C / Conversations</p>
+  <div class="admin-heading"><h1>Calendar</h1></div>
+  <p class="lead">Calls that people booked from the public inquiry form, in Solomon Islands time. Open a name to see their inquiry.</p>
+
+  <section class="card admin-panel">
+    <div class="cal-nav">
+      <a class="btn ghost" href="/admin/calendar?start=<%= prev %>">← Previous 2 weeks</a>
+      <% if (start !== today) { %><a class="btn ghost" href="/admin/calendar">Today</a><% } %>
+      <a class="btn ghost" href="/admin/calendar?start=<%= next %>">Next 2 weeks →</a>
+    </div>
+    <% days.forEach(function (day) { %>
+    <div class="cal-day<%= day.hours === 'Closed' && !day.calls.length ? ' closed' : '' %>">
+      <h3><span><%= day.label %><%= day.date === today ? ' · Today' : '' %></span><small>Call hours: <%= day.hours %></small></h3>
+      <% if (!day.calls.length) { %><p class="hint">No calls booked.</p><% } else { %>
+      <ul class="cal-calls">
+        <% day.calls.forEach(function (call) { %>
+        <li class="<%= call.status === 'Cancelled' ? 'cancelled' : '' %>">
+          <span class="cal-time"><%= call.time %></span>
+          <a href="/admin/inquiries/<%= call.inquiry_id %>"><%= call.contact_name %></a>
+          <span class="hint" style="margin:0"><%= call.inquiry_type %><%= call.organization ? ' · ' + call.organization : '' %><%= call.status === 'Cancelled' ? ' · Cancelled' : '' %></span>
+          <% if (canEdit && call.status === 'Booked') { %>
+          <form method="post" action="/admin/calendar/<%= call.appointment_id %>/cancel" data-confirm="Cancel the call with <%= call.contact_name %> at <%= call.time %>? The time opens up again on the inquiry form.">
+            <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+            <input type="hidden" name="start" value="<%= start %>">
+            <button class="linkbtn" type="submit">Cancel call</button>
+          </form>
+          <% } %>
+        </li>
+        <% }) %>
+      </ul>
+      <% } %>
+    </div>
+    <% }) %>
+  </section>
+
+  <section class="card admin-panel" id="hours" style="margin-top:20px">
+    <h2>Weekly call hours</h2>
+    <p class="hint" style="margin-bottom:12px">The inquiry form offers 30-minute times inside these hours, from one day ahead up to two weeks out. Changing hours does not move calls that are already booked.</p>
+    <% if (canEdit) { %>
+    <form method="post" action="/admin/calendar/hours" class="cal-hours">
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+      <% hours.forEach(function (h, i) { %>
+      <div class="cal-hours-row">
+        <label><input type="checkbox" name="open_<%= h.weekday %>" value="yes" <%= h.is_open ? 'checked' : '' %>> <%= weekdays[i] %></label>
+        <label><span class="sr-only"><%= weekdays[i] %> start</span><input type="time" name="start_<%= h.weekday %>" value="<%= h.start_time %>" step="1800" required></label>
+        <label><span class="sr-only"><%= weekdays[i] %> end</span><input type="time" name="end_<%= h.weekday %>" value="<%= h.end_time %>" step="1800" required></label>
+      </div>
+      <% }) %>
+      <p style="margin:8px 0 0"><button class="btn" type="submit">Save hours</button></p>
+    </form>
+    <% } else { %>
+    <dl class="admin-details">
+      <% hours.forEach(function (h, i) { %><dt><%= weekdays[i] %></dt><dd><%= h.is_open ? h.start_time + ' – ' + h.end_time : 'Closed' %></dd><% }) %>
+    </dl>
+    <p class="hint">Only admins can change call hours or cancel calls.</p>
+    <% } %>
+  </section>
+</div></div><script src="/assets/js/calendar.js" defer></script><%- include('../partials/footer') %>

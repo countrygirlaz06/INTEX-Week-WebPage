@@ -47,6 +47,8 @@ function readInquiry(data) {
     message: readText(data.message),
     newsletter: data.newsletter === 'yes',
     consent: data.consent === 'yes',
+    // optional call time (ISO string of an open slot); checked against open slots in the route
+    callAt: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\.000Z$/.test(readText(data.callAt)) ? readText(data.callAt) : '',
   };
 }
 
