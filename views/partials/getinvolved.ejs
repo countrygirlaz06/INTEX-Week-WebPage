@@ -1,10 +1,10 @@
 <div class="g3">
 <% audiences.forEach(function (a) { %>
-  <div class="card gi" style="background:<%= a.tint %>">
+  <div class="card gi">
     <div class="ico" style="background:#fffdf7"><%- icon(a.icon, 22) %></div>
     <h3><%= a.label %></h3>
     <p><%= a.text %></p>
-    <div><a class="btn" href="<%= a.href %>"><%= a.action %> <%- icon('arrow', 16) %><span class="vh">: <%= a.label %></span></a></div>
+    <div><a class="btn" href="<%= a.href %>"><%= a.action %> <%- icon('arrow', 16) %></a></div>
   </div>
 <% }) %>
 </div>

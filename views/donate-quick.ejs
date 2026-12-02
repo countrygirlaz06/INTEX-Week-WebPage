@@ -1,5 +1,5 @@
 <%- include('partials/head', { page: 'donate' }) %>
-<%- include('partials/pagehead', { heading: 'Give Now', lead: 'A quick gift in a few steps. Choose an amount and where it goes, and tell us how to reach you.' }) %>
+<%- include('partials/pagehead', { heading: 'Request a payment link', lead: 'Choose an amount and where it goes. We’ll email you a secure link to complete your gift.' }) %>
 <div class="sec" style="padding-top:28px">
 <% if (receipt) { %>
   <div class="card" style="max-width:720px;background:#e3eee4" role="status">
@@ -81,7 +81,7 @@
   <% if (errors.consent) { %><p class="err-text"><%= errors.consent %></p><% } %>
   <p class="note" style="margin:6px 0 0">How we use and protect your details: <a href="/privacy">Privacy Policy</a>.</p>
 
-  <p style="margin:22px 0 10px"><button class="btn" type="submit">Give Now <%- icon('arrow', 16) %></button></p>
+  <p style="margin:22px 0 10px"><button class="btn" type="submit">Request payment link <%- icon('arrow', 16) %></button></p>
   <p class="note" style="display:flex;gap:8px;align-items:flex-start;margin:0"><%- icon('lock', 16) %><span>You won’t be charged on this page. The SR&amp;C team will send you a secure way to pay, and SR&amp;C never sees or stores your card details.</span></p>
   <p class="note" style="margin:10px 0 0">Have questions, or planning a larger gift? <a href="/inquiry?type=donor&amp;source=inquiry">Send us an inquiry</a> instead.</p>
 </form>

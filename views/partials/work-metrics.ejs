@@ -1,0 +1,9 @@
+<dl class="work-metrics" aria-label="<%= pillar.label %> figures">
+  <% pillar.metrics.forEach(metric => { %>
+    <div>
+      <dt><%= metric.label %></dt>
+      <dd class="metric-number"><%= metric.display %></dd>
+      <dd class="metric-source"><%= metric.source %><% if (metric.asOf) { %> · <%= dateLong(metric.asOf) %><% } else if (metric.period) { %> · <%= metric.period %><% } %></dd>
+    </div>
+  <% }) %>
+</dl>

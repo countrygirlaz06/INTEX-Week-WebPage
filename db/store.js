@@ -67,7 +67,7 @@ async function getPublishedResults(pool) {
          FROM srca.field_entries e
          JOIN srca.projects p USING (project_id)
          JOIN srca.pillars pl USING (pillar_id)
-        WHERE e.status = 'Approved' AND e.story_withdrawn_at IS NULL
+        WHERE p.published AND e.status = 'Approved' AND e.story_withdrawn_at IS NULL
      ),
      latest_staff AS (
        SELECT DISTINCT ON (project_id) employees, entry_date

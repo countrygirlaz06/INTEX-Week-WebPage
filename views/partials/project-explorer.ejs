@@ -1,0 +1,21 @@
+<% if (pillar.projects.length) { %>
+  <div class="project-explorer" data-view-group data-initial-view="<%= pillar.projects[0].slug %>">
+    <% if (pillar.projects.length > 1) { %>
+      <div class="view-controls" data-view-controls role="group" aria-label="Choose a <%= pillar.label.toLowerCase() %> project" hidden>
+      <% pillar.projects.forEach(project => { %>
+        <button type="button" data-view-choice="<%= project.slug %>" aria-pressed="false" aria-controls="project-view-<%= project.slug %>"><%= project.name %></button>
+      <% }) %>
+      </div>
+    <% } %>
+    <% pillar.projects.forEach(project => { %>
+      <article class="project-view" id="project-view-<%= project.slug %>" data-view-panel="<%= project.slug %>">
+        <img src="/assets/images/<%= project.image %>" alt="" loading="lazy">
+        <div>
+          <h3><%= project.name %></h3>
+          <p><%= project.summary %></p>
+          <a class="btn ghost" href="/our-work/projects/<%= project.slug %>">View <%= project.name %> <%- icon('arrow', 16) %></a>
+        </div>
+      </article>
+    <% }) %>
+  </div>
+<% } else { %><p class="note">Project details will appear here when they are published.</p><% } %>
