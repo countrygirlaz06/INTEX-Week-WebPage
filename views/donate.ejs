@@ -1,32 +1,126 @@
 <%- include('partials/head', { page: 'donate' }) %>
 <%- include('partials/pagehead', { heading: 'Donate', lead: 'Give once or monthly, and choose where your gift goes. Every gift supports Solomon Islands families through education, basic human needs, and job creation.' }) %>
+<%#
+  The giving form lives right here on /donate. On submit the gift is saved as a pledge, then (when
+  STRIPE_SECRET_KEY is set) the donor pays on Stripe's hosted Checkout page and returns to /donate/received.
+  Without a Stripe key the same form still works: the pledge is saved and staff email a payment link.
+%>
 <div class="sec" id="give" style="padding-top:28px">
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px;align-items:start">
-    <div class="card">
-      <h2 style="font-size:24px">Make a Gift</h2>
-      <% if (donateUrl) { %>
-        <p style="color:#33443f">You will choose your amount, frequency and project on our secure payment page. Tell us where to direct your gift in the note field, or choose “where it is needed most”.</p>
-        <p style="margin:22px 0 10px"><a class="btn" href="<%= donateUrl %>" rel="noopener">Continue to Secure Payment <%- icon('arrow', 16) %></a></p>
-      <% } else { %>
-        <p style="color:#33443f">Choose an amount and where it goes, and leave your details. The team will email you a secure way to complete your gift. Questions first? <a href="/inquiry?type=donor&amp;source=inquiry">Send us an inquiry</a>.</p>
-        <p style="margin:22px 0 10px"><a class="btn" href="/donate/quick">Request a payment link <%- icon('arrow', 16) %></a></p>
-      <% } %>
-      <p class="note" style="display:flex;gap:8px;align-items:flex-start;margin:0"><%- icon('lock', 16) %><span>Payments are handled by a secure payment provider. SR&amp;C never sees or stores your card details.</span></p>
+<% if (receipt) { %>
+  <div class="card" style="max-width:720px;background:#e3eee4" role="status">
+    <h2 style="font-size:26px;margin-bottom:8px">Thank you for your <%= receipt.frequency === 'monthly' ? 'monthly' : '' %> gift of <%= money(receipt.amountCents) %>.</h2>
+    <% if (receipt.paid) { %>
+      <p style="margin:0 0 14px;color:#33443f">Your payment went through. Stripe has emailed you a receipt<%= receipt.frequency === 'monthly' ? ', and you can cancel your monthly gift at any time by contacting us' : '' %>.</p>
+    <% } else if (receipt.demo) { %>
+      <p style="margin:0 0 14px;color:#33443f">Demo mode: nothing was saved.</p>
+    <% } else { %>
+      <p style="margin:0 0 14px;color:#33443f">We have your details. The SR&amp;C team will email you<%= contact.responseTime ? ' ' + contact.responseTime : ' soon' %> with a secure way to complete your gift. You have not been charged.</p>
+    <% } %>
+    <a class="btn" href="/">Back to Home</a>
+  </div>
+<% } else { %>
+  <div class="give-grid">
+    <div>
+<% if (cancelled) { %>
+  <div class="card" style="margin-bottom:18px" role="status"><p style="margin:0">Your payment wasn’t completed and you have not been charged. You can try again below.</p></div>
+<% } %>
+<form class="card" method="post" action="/donate" novalidate>
+  <input type="hidden" name="submissionKey" value="<%= submissionKey %>">
+  <% if (errors.form) { %><p class="err-text" role="alert"><%= errors.form %></p><% } %>
+
+  <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600">Amount (USD)</legend>
+    <div class="radios">
+      <% presetAmounts.forEach(function (a) { %>
+        <label><input type="radio" name="amount" value="<%= a %>" <%= values.amountChoice === String(a) ? 'checked' : '' %>><span>$<%= a %></span></label>
+      <% }) %>
+      <label><input type="radio" name="amount" value="other" <%= values.amountChoice === 'other' ? 'checked' : '' %>><span>Other amount</span></label>
+    </div>
+    <div data-show-amount="other" style="max-width:240px">
+      <label for="customAmount">Your amount</label>
+      <input id="customAmount" name="customAmount" type="text" inputmode="decimal" placeholder="$" maxlength="20" value="<%= values.customAmount %>">
+    </div>
+    <% if (errors.amount) { %><p class="err-text"><%= errors.amount %></p><% } %>
+    <% if (errors.customAmount) { %><p class="err-text"><%= errors.customAmount %></p><% } %>
+  </fieldset>
+
+  <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-top:16px">How often</legend>
+    <div class="radios">
+      <% Object.entries(frequencies).forEach(function ([key, label]) { %>
+        <label><input type="radio" name="frequency" value="<%= key %>" <%= values.frequency === key ? 'checked' : '' %>><span><%= label %></span></label>
+      <% }) %>
+    </div>
+  </fieldset>
+
+  <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-top:16px">Where should it go?</legend>
+    <div class="checks">
+      <% designations.forEach(function (d) { %>
+        <label><input type="radio" name="designation" value="<%= d.key %>" <%= values.designation === d.key ? 'checked' : '' %>> <%= d.label %></label>
+      <% }) %>
+    </div>
+  </fieldset>
+
+  <h2 style="font-size:20px;margin:22px 0 4px">Your details</h2>
+  <div class="row3">
+    <div><label for="firstName">First name</label><input id="firstName" name="firstName" type="text" autocomplete="given-name" maxlength="60" value="<%= values.firstName %>"><% if (errors.firstName) { %><p class="err-text"><%= errors.firstName %></p><% } %></div>
+    <div><label for="middleName">Middle name (optional)</label><input id="middleName" name="middleName" type="text" autocomplete="additional-name" maxlength="60" value="<%= values.middleName %>"><% if (errors.middleName) { %><p class="err-text"><%= errors.middleName %></p><% } %></div>
+    <div><label for="lastName">Last name</label><input id="lastName" name="lastName" type="text" autocomplete="family-name" maxlength="60" value="<%= values.lastName %>"><% if (errors.lastName) { %><p class="err-text"><%= errors.lastName %></p><% } %></div>
+  </div>
+  <div class="row2">
+    <div><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" maxlength="254" value="<%= values.email %>"><% if (errors.email) { %><p class="err-text"><%= errors.email %></p><% } %></div>
+    <div><label for="phone">Phone (optional)</label><input id="phone" name="phone" type="tel" autocomplete="tel" maxlength="40" value="<%= values.phone %>"><% if (errors.phone) { %><p class="err-text"><%= errors.phone %></p><% } %></div>
+  </div>
+  <div class="row2">
+    <div><label for="country">Country (optional)</label>
+      <select id="country" name="country"><option value="">Choose…</option>
+        <% countries.forEach(function (c) { %><option <%= values.country === c ? 'selected' : '' %>><%= c %></option><% }) %>
+      </select></div>
+    <div><label for="state">State / province (optional)</label><input id="state" name="state" type="text" autocomplete="address-level1" maxlength="120" value="<%= values.state %>"><% if (errors.state) { %><p class="err-text"><%= errors.state %></p><% } %></div>
+  </div>
+  <div class="row2" data-show-country="Other">
+    <div><label for="otherCountry">Your country</label><input id="otherCountry" name="otherCountry" type="text" autocomplete="country-name" maxlength="120" value="<%= values.otherCountry %>"><% if (errors.otherCountry) { %><p class="err-text"><%= errors.otherCountry %></p><% } %></div>
+  </div>
+
+  <label for="note">Note (optional)</label>
+  <textarea id="note" name="note" rows="3" maxlength="500" placeholder="In honor of someone, a specific project, anything we should know"><%= values.note %></textarea>
+  <% if (errors.note) { %><p class="err-text"><%= errors.note %></p><% } %>
+
+  <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+
+  <div class="checks" style="margin-top:14px">
+    <label><input type="checkbox" name="newsletter" value="yes" <%= values.newsletter ? 'checked' : '' %>> Send me occasional SR&amp;C updates</label>
+    <label><input type="checkbox" name="consent" value="yes" <%= values.consent ? 'checked' : '' %>> SR&amp;C may email me about this gift</label>
+  </div>
+  <% if (errors.consent) { %><p class="err-text"><%= errors.consent %></p><% } %>
+  <p class="note" style="margin:6px 0 0">How we use and protect your details: <a href="/privacy">Privacy Policy</a>.</p>
+
+  <% if (stripeEnabled) { %>
+  <p style="margin:22px 0 10px"><button class="btn" type="submit">Continue to Secure Payment <%- icon('arrow', 16) %></button></p>
+  <p class="note" style="display:flex;gap:8px;align-items:flex-start;margin:0"><%- icon('lock', 16) %><span>Next you’ll pay on Stripe’s secure page. SR&amp;C never sees or stores your card details.</span></p>
+  <% } else { %>
+  <p style="margin:22px 0 10px"><button class="btn" type="submit">Request payment link <%- icon('arrow', 16) %></button></p>
+  <p class="note" style="display:flex;gap:8px;align-items:flex-start;margin:0"><%- icon('lock', 16) %><span>You won’t be charged on this page. The SR&amp;C team will send you a secure way to pay, and SR&amp;C never sees or stores your card details.</span></p>
+  <% } %>
+  <p class="note" style="margin:10px 0 0">Have questions, or planning a larger gift? <a href="/inquiry?type=donor&amp;source=inquiry">Send us an inquiry</a> instead.</p>
+</form>
     </div>
     <div style="display:flex;flex-direction:column;gap:18px">
       <img src="/assets/images/girls.jpg" alt="Two smiling girls carrying buckets of water outside their home" style="width:100%;height:300px;object-fit:cover;border-radius:18px">
       <div class="card">
-        <h3 style="font-size:20px;margin-bottom:10px">What your gift does</h3>
+        <h2 style="font-size:20px;margin-bottom:10px">What your gift does</h2>
         <p style="margin:0 0 8px;display:flex;gap:10px;color:#33443f"><span style="color:#1d4a42"><%- icon('check', 18) %></span>Keeps children in school through school fees, uniforms and books.</p>
         <p style="margin:0 0 8px;display:flex;gap:10px;color:#33443f"><span style="color:#1d4a42"><%- icon('check', 18) %></span>Builds water tanks, toilets, showers and sinks, and repairs unsafe homes.</p>
         <p style="margin:0;display:flex;gap:10px;color:#33443f"><span style="color:#1d4a42"><%- icon('check', 18) %></span>Pays local crews, who build, repair and gain practical experience.</p>
       </div>
     </div>
   </div>
+  <script src="/assets/js/quick-donate.js" defer></script>
+<% } %>
 </div>
+<% if (!receipt) { %>
 <div class="sec" style="padding-top:8px">
   <h2>Other Ways to Get Involved</h2>
   <p class="lead">Giving is one way to help. You can also fund our work or bring a partnership idea.</p>
   <%- include('partials/getinvolved') %>
 </div>
+<% } %>
 <%- include('partials/footer') %>

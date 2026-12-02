@@ -1,10 +1,10 @@
-// Quick donation form (/donate/quick): reads and checks what the visitor sent.
+// Donation form (/donate): reads and checks what the visitor sent.
 // Saved as a PLEDGE in srca.donation_pledges. No money moves on this site yet; staff follow up
 // (or, once Stripe is connected, the visitor is sent to Stripe Checkout after saving).
 const { pillars } = require('./site-content');
 const { countries } = require('./inquiries');
 
-const presetAmounts = [25, 50, 100, 250];          // dollars, shown as buttons
+const presetAmounts = [50, 100, 250, 500];          // dollars, shown as buttons
 const frequencies = { 'one-time': 'One time', monthly: 'Monthly' };
 const designations = [...pillars.map(({ key, label }) => ({ key, label })), { key: 'needed-most', label: 'Where it’s needed most' }];
 const MIN_CENTS = 100;            // $1
@@ -60,7 +60,7 @@ function validatePledge(pledge) {
   if (!pledge.lastName) errors.lastName = 'Enter your last name.';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pledge.email)) errors.email = 'Enter a valid email address.';
   if (pledge.country === 'Other' && !pledge.otherCountry) errors.otherCountry = 'Enter your country.';
-  if (!pledge.consent) errors.consent = 'Confirm that SR&C may email you to complete your gift.';
+  if (!pledge.consent) errors.consent = 'Confirm that SR&C may email you about this gift.';
 
   for (const [field, limit] of Object.entries({
     firstName: 60, middleName: 60, lastName: 60, email: 254, phone: 40, otherCountry: 120, state: 120, note: 500, customAmount: 20,

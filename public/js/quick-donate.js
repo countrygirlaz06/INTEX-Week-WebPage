@@ -1,7 +1,7 @@
-// Quick donation form: shows the custom amount box only for "Other amount",
+// Donation form (/donate): shows the custom amount box only for "Other amount",
 // and the "Your country" box only when the country is "Other". The form works without this.
 (function () {
-  var form = document.querySelector('form[action="/donate/quick"]');
+  var form = document.querySelector('form[action="/donate"]');
   if (!form) return;
   function update() {
     var checked = form.querySelector('input[name="amount"]:checked');

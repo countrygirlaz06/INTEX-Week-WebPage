@@ -105,4 +105,17 @@ async function savePledge(pool, pledge, submissionKey) {
   return rows[0]?.pledge_id ?? null;
 }
 
-module.exports = { saveInquiry, savePledge, getPublishedResults };
+// Stripe Checkout session id for a pledge (shown to staff as "Payment ref").
+async function setPledgePaymentReference(pool, submissionKey, reference) {
+  await pool.query('UPDATE srca.donation_pledges SET payment_reference = $2 WHERE submission_key = $1', [submissionKey, reference]);
+}
+
+// Called by the Stripe webhook and the thank-you page; safe to run twice (only Pending rows change).
+async function setPledgeStatusByReference(pool, reference, status) {
+  const { rowCount } = await pool.query(
+    `UPDATE srca.donation_pledges SET status = $2, updated_at = now()
+      WHERE payment_reference = $1 AND status = 'Pending'`, [reference, status]);
+  return rowCount;
+}
+
+module.exports = { saveInquiry, savePledge, getPublishedResults, setPledgePaymentReference, setPledgeStatusByReference };
