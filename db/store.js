@@ -1,3 +1,5 @@
+const { nameMatchesSql } = require('../lib/names');
+
 async function saveInquiry(pool, inquiry, assignedContact, submissionKey) {
   const client = await pool.connect();
   try {
@@ -5,21 +7,21 @@ async function saveInquiry(pool, inquiry, assignedContact, submissionKey) {
 
     const result = await client.query(
       `INSERT INTO srca.inquiries (
-        inquiry_type, source_page, contact_name, email, phone, organization, role,
-        country, region, university_program, giving_range, message, newsletter_opt_in,
+        inquiry_type, source_page, first_name, middle_name, last_name, email, phone, organization, role,
+        country, state_province, university_program, giving_range, message, newsletter_opt_in,
         consent_to_contact, owner_id, submission_key
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
         -- owner: the site's named contact, if they have a staff account with that name
-        (SELECT u.user_id FROM srca.users u WHERE lower(u.full_name) = lower($15) AND u.status <> 'disabled'
+        (SELECT u.user_id FROM srca.users u WHERE ${nameMatchesSql('u', '$17')} AND u.status <> 'disabled'
           ORDER BY u.user_id LIMIT 1),
-        $16)
+        $18)
       ON CONFLICT (submission_key) DO NOTHING
       RETURNING inquiry_id`,
       [
-        inquiry.type, inquiry.source, inquiry.name, inquiry.email, inquiry.phone || null,
-        inquiry.organization || null, inquiry.role || null,
-        inquiry.country === 'Other' ? inquiry.location : inquiry.country,
-        inquiry.country === 'Other' ? null : inquiry.location || null,
+        inquiry.type, inquiry.source, inquiry.firstName, inquiry.middleName || null, inquiry.lastName,
+        inquiry.email, inquiry.phone || null, inquiry.organization || null, inquiry.role || null,
+        inquiry.country === 'Other' ? inquiry.otherCountry : inquiry.country,
+        inquiry.state || null,
         inquiry.program || null, inquiry.giving || null, inquiry.message,
         inquiry.newsletter, inquiry.consent, assignedContact || null, submissionKey,
       ],

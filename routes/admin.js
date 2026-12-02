@@ -9,6 +9,7 @@ const { recentInquiryContacts } = require('../lib/inquirySource');
 const { withTransaction } = require('../lib/db');
 const dashboard = require('../lib/adminOverview');
 const users = require('../lib/adminUsers');
+const { inquiryTypes } = require('../site-content');
 
 const INVITE_HOURS = 72;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -164,10 +165,32 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     res.render('admin/activity', { page: 'admin', section: 'activity', title: 'Activity | SR&C Admin', rows });
   });
 
+  // Lite CRM: every inquiry-form submission, newest first. Read-only for now (a view over the
+  // inquiries table); pillars and support types come back as readable labels.
+  router.get('/admin/inquiries', viewers, async (req, res) => {
+    const rows = (await pool.query(
+      `SELECT i.*, concat_ws(' ', i.first_name, i.middle_name, i.last_name) AS name, concat_ws(' ', u.first_name, u.middle_name, u.last_name) AS owner,
+              (SELECT string_agg(p.label, ', ' ORDER BY p.pillar_id) FROM srca.inquiry_pillars ip
+                 JOIN srca.pillars p USING (pillar_id) WHERE ip.inquiry_id = i.inquiry_id) AS pillars,
+              (SELECT string_agg(s.label, ', ' ORDER BY s.support_type_id) FROM srca.inquiry_support_types ist
+                 JOIN srca.support_types s USING (support_type_id) WHERE ist.inquiry_id = i.inquiry_id) AS support
+         FROM srca.inquiries i
+         LEFT JOIN srca.users u ON u.user_id = i.owner_id
+        ORDER BY i.received_at DESC
+        LIMIT 500`,
+    )).rows;
+    res.render('admin/inquiries', {
+      page: 'admin', section: 'inquiries', title: 'Inquiries | SR&C Admin', rows, inquiryTypes,
+    });
+  });
+
   // Create an account and send the invitation.
   router.post('/admin/users', adminOnly, csrf.verify, async (req, res) => {
     const form = {
-      full_name: String(req.body.full_name || '').trim().slice(0, 120),
+      first_name: String(req.body.first_name || '').trim().slice(0, 60),
+      middle_name: String(req.body.middle_name || '').trim().slice(0, 60),
+      last_name: String(req.body.last_name || '').trim().slice(0, 60),
+      phone: String(req.body.phone || '').trim().slice(0, 40),
       email: String(req.body.email || '').trim().slice(0, 254),
       organization: String(req.body.organization || '').trim().slice(0, 160),
       role_key: String(req.body.role_key || ''),
@@ -175,9 +198,37 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     const sendEmail = req.body.send_email === 'yes';
     let temp = String(req.body.temp_password || '').trim();
 
-    if (!form.full_name) return res.status(422).render('admin/create-user', await createData(req, { form, formError: 'Enter the person’s full name.' }));
-    if (!EMAIL_RE.test(form.email)) return res.status(422).render('admin/create-user', await createData(req, { form, formError: 'Enter a valid email address.' }));
-    if (!roleKeys.includes(form.role_key)) return res.status(422).render('admin/create-user', await createData(req, { form, formError: 'Choose an account type.' }));
+
+     if (!form.first_name || !form.last_name) {
+      return res.status(422).render(
+        'admin/create-user',
+        await createData(req, {
+          form,
+          formError: 'Enter the person’s first and last name.',
+        }),
+      );
+    }
+
+    if (!EMAIL_RE.test(form.email)) {
+      return res.status(422).render(
+        'admin/create-user',
+        await createData(req, {
+          form,
+          formError: 'Enter a valid email address.',
+        }),
+      );
+    }
+
+    if (!roleKeys.includes(form.role_key)) {
+      return res.status(422).render(
+        'admin/create-user',
+        await createData(req, {
+          form,
+          formError: 'Choose an account type.',
+        }),
+      );
+    } 
+
     if (!temp) temp = passwords.generateTemporaryPassword();
     if (temp.length < 8 || Buffer.byteLength(temp) > 72) {
       return res.status(422).render('admin/create-user', await createData(req, { form, formError: 'The temporary password must be 8 to 72 characters.' }));
@@ -188,10 +239,12 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     try {
       userId = await withTransaction(pool, async (client) => {
         const created = await client.query(
-          `INSERT INTO srca.users (email, full_name, organization, role_id, password_hash, created_by)
-           VALUES ($1, $2, NULLIF($3, ''), (SELECT role_id FROM srca.roles WHERE role_key = $4), $5, $6)
+          `INSERT INTO srca.users (email, first_name, middle_name, last_name, phone, organization, role_id, password_hash, created_by)
+           VALUES ($1, $2, NULLIF($3, ''), $4, NULLIF($5, ''), NULLIF($6, ''),
+                   (SELECT role_id FROM srca.roles WHERE role_key = $7), $8, $9)
            RETURNING user_id`,
-          [form.email, form.full_name, form.organization, form.role_key, await passwords.hash(temp), req.user.user_id],
+          [form.email, form.first_name, form.middle_name, form.last_name, form.phone, form.organization, form.role_key,
+            await passwords.hash(temp), req.user.user_id],
         );
         await client.query(
           `INSERT INTO srca.auth_tokens (user_id, purpose, token_hash, expires_at)
@@ -233,7 +286,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     }
     try {
       const message = mailer.buildInvite({
-        fullName: to.full_name, email: to.email, roleLabel: ROLE_INFO[roleKey].label, tempPassword: temp,
+        firstName: to.first_name, email: to.email, roleLabel: ROLE_INFO[roleKey].label, tempPassword: temp,
         link: mailer.setPasswordLink(token), hours: INVITE_HOURS,
       });
       const { delivered } = await mailer.send(to.email, message);
@@ -289,7 +342,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
   router.post('/admin/users/:id/resend', adminOnly, csrf.verify, async (req, res) => {
     const id = Number(req.params.id);
     const { rows } = await pool.query(
-      `SELECT u.user_id, u.email, u.full_name, r.role_key FROM srca.users u JOIN srca.roles r USING (role_id)
+      `SELECT u.user_id, u.email, u.first_name, r.role_key FROM srca.users u JOIN srca.roles r USING (role_id)
         WHERE u.user_id = $1 AND u.status <> 'disabled'`, [id],
     );
     if (!rows[0]) return backToUsers(req, res);

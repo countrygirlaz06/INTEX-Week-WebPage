@@ -1,11 +1,15 @@
 // Account forms and in-place row editing. Normal links/forms work without JavaScript.
+// Fills the name, phone and email boxes when the admin picks a recent inquiry contact.
 (function () {
   const pick = document.querySelector('[data-prefill]');
   if (pick) pick.addEventListener('change', function () {
     const option = pick.options[pick.selectedIndex];
     if (!option.value) return;
     document.getElementById('am').value = option.value;
-    if (option.dataset.name) document.getElementById('an').value = option.dataset.name;
+    document.getElementById('an').value = option.dataset.first || '';
+    document.getElementById('amid').value = option.dataset.middle || '';
+    document.getElementById('al').value = option.dataset.last || '';
+    document.getElementById('aph').value = option.dataset.phone || '';
   });
 
   function setEditing(row, editing) {

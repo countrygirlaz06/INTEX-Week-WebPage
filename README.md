@@ -18,7 +18,7 @@ The database is the 13-table design from the IS 402 ERD ([`db/erd.png`](db/erd.p
 ```sh
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/schema.sql          # tables + lookup rows (roles, pillars, support types)
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/seed-projects.sql   # SR&C projects and businesses
-node scripts/create-admin.js                                       # first admin account
+node scripts/create-admin.js you@example.org "First [Middle] Last"  # first admin account
 npm start
 ```
 
@@ -91,7 +91,7 @@ Sync goes both ways: the phone sends new entries, photos and edits, then pulls t
 
 Everything saves on the phone first and syncs when there's signal.
 
-The field app's tables (`field_entries`, `field_photos`) are part of `db/schema.sql`. Until the app is tied to a login, the name typed in the app ("Your name") must match exactly one active staff account's full name (any capitals); otherwise the server refuses the entry and the phone shows why. The pillar comes from the project, so the app's pillar choice is ignored by the database.
+The field app's tables (`field_entries`, `field_photos`) are part of `db/schema.sql`. Until the app is tied to a login, the name typed in the app ("Your name") must match exactly one active staff account, typed as "first last" or "first middle last" (any capitals); otherwise the server refuses the entry and the phone shows why. The pillar comes from the project, so the app's pillar choice is ignored by the database.
 
 Without `DATABASE_URL`, development keeps synced entries in memory (wiped on restart). In production a database is required.
 

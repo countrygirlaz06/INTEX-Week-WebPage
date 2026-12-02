@@ -16,6 +16,7 @@
 --   inquiries / CRM    inquiries, inquiry_pillars, inquiry_support_types
 -- =====================================================================
 
+
 BEGIN;
 
 CREATE SCHEMA IF NOT EXISTS srca;
@@ -60,13 +61,19 @@ ON CONFLICT (support_key) DO NOTHING;
 -- ACCOUNTS & SECURITY
 -- ---------------------------------------------------------------------
 -- Staff (admin / editor / viewer / employee) and partner, funder and
--- donor accounts. Employees' full_name is what the field app matches
--- "Your name" against, so keep it the way staff type it.
+-- donor accounts. Names are split (first, optional middle, last) so they
+-- can be sorted and greeted properly; the app joins them for display.
+-- The field app matches "Your name" against "first last" or
+-- "first middle last", so enter names the way staff type them.
+-- phone is optional (contact only: SR&C never uses SMS for logins).
 CREATE TABLE IF NOT EXISTS users (
   user_id              BIGSERIAL PRIMARY KEY,
   role_id              SMALLINT NOT NULL REFERENCES roles (role_id),
   email                TEXT NOT NULL,
-  full_name            TEXT NOT NULL,
+  first_name           VARCHAR(60) NOT NULL,
+  middle_name          VARCHAR(60),
+  last_name            VARCHAR(60) NOT NULL,
+  phone                VARCHAR(40),
   organization         TEXT,
   password_hash        TEXT NOT NULL,
   status               TEXT NOT NULL DEFAULT 'invited' CHECK (status IN ('invited', 'active', 'disabled')),
@@ -208,13 +215,15 @@ CREATE TABLE IF NOT EXISTS inquiries (
   inquiry_id          BIGSERIAL PRIMARY KEY,
   submission_key      UUID NOT NULL UNIQUE,
   inquiry_type        TEXT NOT NULL CHECK (inquiry_type IN ('donor', 'funder', 'partner', 'university', 'business', 'volunteer', 'other')),
-  contact_name        VARCHAR(120) NOT NULL,
+  first_name          VARCHAR(60) NOT NULL,
+  middle_name         VARCHAR(60),
+  last_name           VARCHAR(60) NOT NULL,
   email               VARCHAR(254) NOT NULL,
   phone               VARCHAR(40),
   organization        VARCHAR(160),
   role                VARCHAR(120),
   country             VARCHAR(120) NOT NULL,
-  region              VARCHAR(120),
+  state_province      VARCHAR(120),           -- optional; e.g. Utah, Guadalcanal
   giving_range        TEXT,
   university_program  VARCHAR(160),
   message             VARCHAR(3000) NOT NULL,

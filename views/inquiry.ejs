@@ -1,5 +1,11 @@
 <%- include('partials/head', { page: 'inquiry' }) %>
 <%- include('partials/pagehead', { heading: 'Make an Inquiry', lead: 'Tell us how you would like to help. A member of the SR&C team will reply' + (contact.responseTime ? ' ' + contact.responseTime : ' as soon as they can') + '.' }) %>
+<%
+  // One small helper so every field is built the same way.
+  const bad = (k) => (errors[k] ? ' invalid' : '');
+  const msg = (k, text) => `<p class="err-text" id="err-${k}" data-error-for="${k}" ${errors[k] ? 'role="alert"' : 'hidden'}>${errors[k] ? errors[k].replace(/&/g, '&amp;').replace(/</g, '&lt;') : ''}</p>`;
+  const star = (hidden) => `<span class="req" aria-hidden="true"${hidden ? ' hidden' : ''}>*</span>`;
+%>
 <div class="sec" style="padding-top:28px">
 <% if (receipt) { %>
   <div class="card" style="max-width:720px;background:#e3eee4" role="status">
@@ -8,68 +14,142 @@
     <a class="btn" href="/">Back to Home</a>
   </div>
 <% } else { %>
-<form class="card" method="post" action="/inquiry" style="max-width:820px" novalidate>
+<form class="card" id="inquiry-form" method="post" action="/inquiry" style="max-width:820px" novalidate data-regions="<%= JSON.stringify(regions) %>" data-org-types="<%= organizationRequiredTypes.join(' ') %>">
   <input type="hidden" name="submissionKey" value="<%= submissionKey %>">
   <input type="hidden" name="source" value="<%= values.source %>">
-  <% if (errors.form) { %><p class="err-text" role="alert"><%= errors.form %></p><% } %>
+  <p class="note" style="margin:0 0 6px"><span class="req">*</span> marks a required field.</p>
+  <p class="err-text" id="form-error" tabindex="-1" <%- errors.form ? 'role="alert"' : 'hidden' %>><%= errors.form || '' %></p>
 
-  <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600">I am a…</legend>
-    <div class="radios">
-      <% Object.entries(inquiryTypes).forEach(function ([key, label]) { %>
-        <label><input type="radio" name="type" value="<%= key %>" <%= values.type === key ? 'checked' : '' %>><span><%= label %></span></label>
-      <% }) %>
-    </div>
-    <% if (errors.type) { %><p class="err-text"><%= errors.type %></p><% } %>
-  </fieldset>
-
-  <div class="row2">
-    <div><label for="name">Full name</label><input id="name" name="name" type="text" autocomplete="name" value="<%= values.name %>"><% if (errors.name) { %><p class="err-text"><%= errors.name %></p><% } %></div>
-    <div><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" value="<%= values.email %>"><% if (errors.email) { %><p class="err-text"><%= errors.email %></p><% } %></div>
+  <div class="field<%= bad('type') %>" data-field="type" data-required="always" data-kind="radio" data-error="Choose the kind of inquiry you are making.">
+    <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600">I am a… <%- star(false) %></legend>
+      <div class="radios">
+        <% Object.entries(inquiryTypes).forEach(function ([key, label]) { %>
+          <label><input type="radio" name="type" value="<%= key %>" <%= values.type === key ? 'checked' : '' %>><span><%= label %></span></label>
+        <% }) %>
+      </div>
+    </fieldset>
+    <%- msg('type') %>
   </div>
+
+  <div class="row3">
+    <div class="field<%= bad('firstName') %>" data-field="firstName" data-required="always" data-error="Enter your first name.">
+      <label for="firstName">First name <%- star(false) %></label>
+      <input id="firstName" name="firstName" type="text" autocomplete="given-name" maxlength="60" placeholder="Enter your first name" value="<%= values.firstName %>">
+      <%- msg('firstName') %>
+    </div>
+    <div class="field<%= bad('middleName') %>" data-field="middleName">
+      <label for="middleName">Middle name (optional)</label>
+      <input id="middleName" name="middleName" type="text" autocomplete="additional-name" maxlength="60" placeholder="Enter your middle name" value="<%= values.middleName %>">
+      <%- msg('middleName') %>
+    </div>
+    <div class="field<%= bad('lastName') %>" data-field="lastName" data-required="always" data-error="Enter your last name.">
+      <label for="lastName">Last name <%- star(false) %></label>
+      <input id="lastName" name="lastName" type="text" autocomplete="family-name" maxlength="60" placeholder="Enter your last name" value="<%= values.lastName %>">
+      <%- msg('lastName') %>
+    </div>
+  </div>
+
   <div class="row2">
-    <div><label for="phone">Phone (optional)</label><input id="phone" name="phone" type="text" autocomplete="tel" value="<%= values.phone %>"><% if (errors.phone) { %><p class="err-text"><%= errors.phone %></p><% } %></div>
-    <div><label for="country">Country</label>
-      <select id="country" name="country"><option value="">Choose…</option>
+    <div class="field<%= bad('email') %>" data-field="email" data-required="always" data-error="Enter a valid email address, like name@example.com.">
+      <label for="email">Email <%- star(false) %></label>
+      <input id="email" name="email" type="email" autocomplete="email" maxlength="254" placeholder="name@example.com" value="<%= values.email %>">
+      <%- msg('email') %>
+    </div>
+    <div class="field<%= bad('phone') %>" data-field="phone">
+      <label for="phone">Phone (optional)</label>
+      <input id="phone" name="phone" type="text" autocomplete="tel" maxlength="40" placeholder="Include your country code, like +1 555 123 4567" value="<%= values.phone %>">
+      <%- msg('phone') %>
+    </div>
+  </div>
+
+  <div class="row2">
+    <div class="field<%= bad('country') %>" data-field="country" data-required="always" data-error="Choose your country.">
+      <label for="country">Country <%- star(false) %></label>
+      <select id="country" name="country">
+        <option value="">Select your country…</option>
         <% countries.forEach(function (c) { %><option <%= values.country === c ? 'selected' : '' %>><%= c %></option><% }) %>
-      </select><% if (errors.country) { %><p class="err-text"><%= errors.country %></p><% } %></div>
-  </div>
-  <div data-show-country="Other"><label for="location">Your country</label><input id="location" name="location" type="text" value="<%= values.location %>"><% if (errors.location) { %><p class="err-text"><%= errors.location %></p><% } %></div>
-
-  <div data-show-types="<%= organizationTypes.join(' ') %>">
-    <div class="row2">
-      <div><label for="organization">Organization</label><input id="organization" name="organization" type="text" value="<%= values.organization %>"><% if (errors.organization) { %><p class="err-text"><%= errors.organization %></p><% } %></div>
-      <div><label for="role">Your role</label><input id="role" name="role" type="text" value="<%= values.role %>"><% if (errors.role) { %><p class="err-text"><%= errors.role %></p><% } %></div>
+      </select>
+      <%- msg('country') %>
+    </div>
+    <div class="field<%= bad('state') %>" data-field="state" data-required="always" data-error="Choose your state, province or region.">
+      <label for="state">State / Province / Region <%- star(false) %></label>
+      <select id="state" name="state">
+        <option value="">Select your state, province or region…</option>
+        <% (regions[values.country] || []).forEach(function (r) { %><option <%= values.state === r ? 'selected' : '' %>><%= r %></option><% }) %>
+      </select>
+      <%- msg('state') %>
     </div>
   </div>
-  <div data-show-types="university"><label for="program">University program</label><input id="program" name="program" type="text" value="<%= values.program %>"><% if (errors.program) { %><p class="err-text"><%= errors.program %></p><% } %></div>
-  <div data-show-types="donor funder"><label for="giving">Approximate giving range (optional)</label>
-    <select id="giving" name="giving"><option value="">Choose…</option>
+
+  <div class="field<%= bad('otherCountry') %>" data-field="otherCountry" data-required="country:Other" data-error="Enter the name of your country." <%= values.country === 'Other' ? '' : 'hidden' %>>
+    <label for="otherCountry">Your country <%- star(values.country !== 'Other') %></label>
+    <input id="otherCountry" name="otherCountry" type="text" maxlength="120" placeholder="Type the name of your country" value="<%= values.otherCountry %>">
+    <%- msg('otherCountry') %>
+  </div>
+
+  <% const orgShown = organizationTypes.includes(values.type); const orgReq = organizationRequiredTypes.includes(values.type); %>
+  <div data-show-types="<%= organizationTypes.join(' ') %>" <%= orgShown ? '' : 'hidden' %>>
+    <div class="row2">
+      <div class="field<%= bad('organization') %>" data-field="organization" data-required="types:<%= organizationRequiredTypes.join(' ') %>" data-error="Enter the name of your organization.">
+        <label for="organization"><span data-org-label><%= values.type === 'university' ? 'University' : 'Organization' %></span> <%- star(!orgReq) %></label>
+        <input id="organization" name="organization" type="text" maxlength="160" placeholder="Enter the name of your organization" value="<%= values.organization %>">
+        <%- msg('organization') %>
+      </div>
+      <div class="field<%= bad('role') %>" data-field="role" data-required="types:<%= organizationRequiredTypes.join(' ') %>" data-error="Enter your role or job title.">
+        <label for="role">Your role <%- star(!orgReq) %></label>
+        <input id="role" name="role" type="text" maxlength="120" placeholder="Enter your job title or role, like Program Director" value="<%= values.role %>">
+        <%- msg('role') %>
+      </div>
+    </div>
+  </div>
+
+  <div class="field<%= bad('program') %>" data-field="program" data-required="types:university" data-show-types="university" data-error="Enter your university program." <%= values.type === 'university' ? '' : 'hidden' %>>
+    <label for="program">University Program <%- star(values.type !== 'university') %></label>
+    <input id="program" name="program" type="text" maxlength="160" placeholder="Enter your program or department, like Information Systems" value="<%= values.program %>">
+    <%- msg('program') %>
+  </div>
+
+  <div class="field" data-field="giving" data-show-types="donor funder" <%= ['donor', 'funder'].includes(values.type) ? '' : 'hidden' %>>
+    <label for="giving">Approximate giving range (optional)</label>
+    <select id="giving" name="giving"><option value="">Select a giving range…</option>
       <% givingRanges.forEach(function (g) { %><option <%= values.giving === g ? 'selected' : '' %>><%= g %></option><% }) %>
-    </select></div>
+    </select>
+  </div>
 
-  <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-top:16px">Areas of interest</legend>
-    <div class="checks">
-      <% pillars.forEach(function (p) { %><label><input type="checkbox" name="pillars" value="<%= p.key %>" <%= values.pillars.includes(p.key) ? 'checked' : '' %>> <%= p.label %></label><% }) %>
-      <label><input type="checkbox" name="pillars" value="not-sure" <%= values.pillars.includes('not-sure') ? 'checked' : '' %>> Still exploring</label>
-    </div><% if (errors.pillars) { %><p class="err-text"><%= errors.pillars %></p><% } %>
-  </fieldset>
-  <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-top:16px">Kind of support</legend>
-    <div class="checks">
-      <% Object.entries(supportTypes).forEach(function ([key, label]) { %><label><input type="checkbox" name="support" value="<%= key %>" <%= values.support.includes(key) ? 'checked' : '' %>> <%= label %></label><% }) %>
-    </div><% if (errors.support) { %><p class="err-text"><%= errors.support %></p><% } %>
-  </fieldset>
+  <div class="field<%= bad('pillars') %>" data-field="pillars" data-required="always" data-kind="group" data-error="Choose at least one pillar of interest, or “Still exploring.”">
+    <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-top:16px">Pillar(s) of Interest <%- star(false) %></legend>
+      <div class="checks">
+        <% pillars.forEach(function (p) { %><label><input type="checkbox" name="pillars" value="<%= p.key %>" <%= values.pillars.includes(p.key) ? 'checked' : '' %>> <%= p.label %></label><% }) %>
+        <label><input type="checkbox" name="pillars" value="not-sure" <%= values.pillars.includes('not-sure') ? 'checked' : '' %>> Still exploring</label>
+      </div>
+    </fieldset>
+    <%- msg('pillars') %>
+  </div>
 
-  <label for="message">Message</label>
-  <textarea id="message" name="message" rows="6"><%= values.message %></textarea>
-  <% if (errors.message) { %><p class="err-text"><%= errors.message %></p><% } %>
+  <div class="field<%= bad('support') %>" data-field="support" data-required="always" data-kind="group" data-error="Choose at least one type of support, or “Still exploring.”">
+    <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-top:16px">Type of Support <%- star(false) %></legend>
+      <div class="checks">
+        <% Object.entries(supportTypes).forEach(function ([key, label]) { %><label><input type="checkbox" name="support" value="<%= key %>" <%= values.support.includes(key) ? 'checked' : '' %>> <%= label %></label><% }) %>
+      </div>
+    </fieldset>
+    <%- msg('support') %>
+  </div>
+
+  <div class="field<%= bad('message') %>" data-field="message" data-required="always" data-error="Enter a message for the SR&amp;C team.">
+    <label for="message">Message <%- star(false) %></label>
+    <textarea id="message" name="message" rows="6" maxlength="3000" placeholder="Tell us how you would like to help, which projects interest you, and any questions you have for the SR&C team."><%= values.message %></textarea>
+    <%- msg('message') %>
+  </div>
 
   <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
 
   <div class="checks" style="margin-top:14px">
     <label><input type="checkbox" name="newsletter" value="yes" <%= values.newsletter ? 'checked' : '' %>> Send me occasional SR&amp;C updates</label>
-    <label><input type="checkbox" name="consent" value="yes" <%= values.consent ? 'checked' : '' %>> SR&amp;C may contact me about this inquiry</label>
   </div>
-  <% if (errors.consent) { %><p class="err-text"><%= errors.consent %></p><% } %>
+  <div class="field<%= bad('consent') %>" data-field="consent" data-required="always" data-kind="single" data-error="Please confirm that SR&amp;C may contact you about this inquiry.">
+    <div class="checks"><label><input type="checkbox" name="consent" value="yes" <%= values.consent ? 'checked' : '' %>> SR&amp;C may contact me about this inquiry <%- star(false) %></label></div>
+    <%- msg('consent') %>
+  </div>
   <p style="margin:22px 0 0"><button class="btn" type="submit">Send Inquiry <%- icon('arrow', 16) %></button></p>
 </form>
 <script src="/assets/js/inquiry.js" defer></script>

@@ -4,10 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><%= title || 'Solomon Rise & Care Association' %></title>
-<meta name="description" content="Solomon Rise &amp; Care Association empowers Solomon Islands communities through education, basic human needs and job creation.">
+<%
+  // Search and link-preview tags. Each route can pass its own `description` and `ogImage`;
+  // these defaults cover everything else. Nothing here is visible on the page.
+  const metaDescription = (typeof description !== 'undefined' && description) ||
+    'Solomon Rise & Care Association empowers Solomon Islands communities through education, basic human needs and job creation.';
+  const metaTitle = title || 'Solomon Rise & Care Association';
+  const metaImage = baseUrl + '/assets/images/' + ((typeof ogImage !== 'undefined' && ogImage) || 'hero.jpg');
+%>
+<meta name="description" content="<%= metaDescription %>">
+<% if (noindex) { %><meta name="robots" content="noindex, nofollow">
+<% } else { %><link rel="canonical" href="<%= canonical %>">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Solomon Rise &amp; Care Association">
+<meta property="og:title" content="<%= metaTitle %>">
+<meta property="og:description" content="<%= metaDescription %>">
+<meta property="og:url" content="<%= canonical %>">
+<meta property="og:image" content="<%= metaImage %>">
+<meta name="twitter:card" content="summary_large_image">
+<% } %><% if (typeof jsonLd !== 'undefined' && jsonLd) { %><script type="application/ld+json"><%- jsonLd %></script>
+<% } %>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Lora:wght@600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="/assets/images/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/css/site.css">
 </head>
 <body>

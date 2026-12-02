@@ -100,6 +100,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .checks input{margin-top:4px}
 .hp{position:absolute;left:-9999px;height:0;overflow:hidden}
 .row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 18px}
+.row3{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 18px}
 .pwbox{background:#f3f7f1;border:1px solid #d9e6dc;border-radius:12px;padding:14px 18px;margin:14px 0;font-size:14px}
 .pwbox code{font-family:ui-monospace,Menlo,monospace;font-size:16px;font-weight:700}
 .hint{font-size:12.5px;color:#4d5d57;margin:4px 0 0}
@@ -233,3 +234,14 @@ body.drawer-open{overflow:hidden}
   .users-table.read-only .account-row{grid-template-columns:minmax(0,1fr)}
   .users-table.read-only .account-row>th,.users-table.read-only .account-row>td{grid-column:1}
 }
+/* ---- inquiry form: required marks and error highlighting ---- */
+.req{color:#b3261e;font-weight:700;margin-left:2px}
+.field{margin-bottom:2px}
+.field.invalid label,.field.invalid legend{color:#b3261e}
+.field.invalid input[type=text],.field.invalid input[type=email],.field.invalid select,.field.invalid textarea{border-color:#b3261e;background:#fff6f5;box-shadow:0 0 0 2px rgba(179,38,30,.15)}
+.field.invalid .radios,.field.invalid .checks{outline:2px solid #b3261e;outline-offset:4px;border-radius:10px;background:#fff6f5}
+.err-text{color:#b3261e;font-weight:600;font-size:14px;margin:6px 0 0}
+#form-error{background:#fff6f5;border:1px solid #e6b8b4;border-radius:10px;padding:10px 14px;margin:0 0 14px}
+#form-error[hidden],.err-text[hidden],.field[hidden]{display:none}
+::placeholder{color:#7a8a84;opacity:1}
+.row3{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 18px}
