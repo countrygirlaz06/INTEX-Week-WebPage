@@ -11,6 +11,7 @@
   <div class="card" style="max-width:720px;background:#e3eee4" role="status">
     <h2 style="font-size:26px;margin-bottom:8px">Thank you. We received your inquiry.</h2>
     <p style="margin:0 0 14px;color:#33443f"><%= receipt === 'demo' ? 'Demo mode: nothing was saved.' : 'The SR&C team will be in touch using the email you provided.' %></p>
+    <% if (bookedCall) { %><p style="margin:0 0 14px;color:#33443f"><b>Your call is booked for <%= bookedCall %></b> (Solomon Islands time). We will email you the call details.</p><% } %>
     <a class="btn" href="/">Back to Home</a>
   </div>
 <% } else { %>
@@ -140,6 +141,36 @@
     <textarea id="message" name="message" rows="6" maxlength="3000" placeholder="Tell us how you would like to help, which projects interest you, and any questions you have for the SR&C team."><%= values.message %></textarea>
     <%- msg('message') %>
   </div>
+
+  <% if (callDays.length || errors.callAt) { %>
+  <details class="scheduler field<%= bad('callAt') %>" data-field="callAt" <%= values.callAt || errors.callAt ? 'open' : '' %>>
+    <summary class="btn ghost scheduler-toggle"><%- icon('cal', 18) %> Schedule a call (optional)</summary>
+    <div class="scheduler-body">
+      <p class="note" style="margin:0 0 10px">Pick a 30-minute time to talk with the SR&amp;C team. Times are in Solomon Islands time (UTC+11)<span data-local-zone></span>. Only open times are shown.</p>
+      <%- msg('callAt') %>
+      <% if (!callDays.length) { %><p class="note">No call times are open right now. Send your inquiry and we will reply by email.</p><% } else { %>
+      <fieldset style="border:0;padding:0;margin:0">
+        <legend class="sr-only">Call time</legend>
+        <label class="slot-none"><input type="radio" name="callAt" value="" <%= values.callAt ? '' : 'checked' %>> No call, just reply by email</label>
+        <div class="slot-days">
+          <label for="slotDay" class="slot-day-label" hidden>Day</label>
+          <select id="slotDay" class="slot-day-select" hidden>
+            <% callDays.forEach(function (d) { %><option value="<%= d.date %>" <%= d.slots.some(s => s.value === values.callAt) ? 'selected' : '' %>><%= d.label %></option><% }) %>
+          </select>
+          <% callDays.forEach(function (d) { %>
+          <div class="slot-day" data-day="<%= d.date %>">
+            <p class="slot-day-name"><%= d.label %></p>
+            <div class="slot-grid">
+              <% d.slots.forEach(function (slot) { %><label class="slot"><input type="radio" name="callAt" value="<%= slot.value %>" <%= values.callAt === slot.value ? 'checked' : '' %>><span><%= slot.time %><small data-local-time="<%= slot.value %>"></small></span></label><% }) %>
+            </div>
+          </div>
+          <% }) %>
+        </div>
+      </fieldset>
+      <% } %>
+    </div>
+  </details>
+  <% } %>
 
   <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
 

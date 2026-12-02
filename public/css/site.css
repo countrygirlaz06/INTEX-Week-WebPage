@@ -295,3 +295,34 @@ body.drawer-open{overflow:hidden}
 
 .inquiry-edit{display:grid;gap:12px;margin-top:8px}.inquiry-edit label{display:grid;gap:4px;font-size:13px}.inquiry-edit .btn{justify-self:start}
 .field-review{margin-bottom:16px}.field-review-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.scheduler{margin-top:18px}
+.scheduler-toggle{list-style:none;width:max-content}
+.scheduler-toggle::-webkit-details-marker{display:none}
+.scheduler[open] .scheduler-toggle{background:#1d4a42;color:#fff}
+.scheduler-body{margin-top:12px;padding:16px;border:1px solid #dfe6df;border-radius:12px;background:#fbfaf5}
+.slot-none{display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:12px}
+.slot-day-select{max-width:320px;margin:4px 0 12px}
+.slot-day-name{font-weight:600;margin:14px 0 6px}
+.slot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.slot{position:relative;display:block;cursor:pointer}
+.slot input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.slot span{display:flex;flex-direction:column;align-items:center;padding:9px 6px;border:1.5px solid #b9c8bf;border-radius:10px;background:#fff;font-size:14px;font-weight:600;color:#1d4a42;text-align:center}
+.slot small{font-weight:400;font-size:11.5px;color:#52675d}
+.slot small:empty{display:none}
+.slot input:checked+span{background:#1d4a42;border-color:#1d4a42;color:#fff}
+.slot input:checked+span small{color:#dbe8df}
+.slot input:focus-visible+span{outline:2px solid #f2c879;outline-offset:2px}
+.cal-day{padding:14px 0;border-top:1px solid #e6ece7}.cal-day:first-child{border-top:0}
+.cal-day h3{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:16px;margin:0 0 6px}
+.cal-day h3 small{font-weight:400;color:#52675d;font-size:13px}
+.cal-day.closed h3{color:#6b7a73}
+.cal-calls{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.cal-calls li{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:#eef4ef;font-size:14px}
+.cal-calls li.cancelled{background:#f4f1ea;color:#6b7a73;text-decoration:line-through}
+.cal-calls .cal-time{font-weight:700;min-width:72px}
+.cal-calls form{margin-left:auto}
+.cal-hours{display:grid;gap:8px;font-size:14px}
+.cal-hours-row{display:grid;grid-template-columns:130px auto auto;gap:10px;align-items:center}
+.cal-hours-row input[type=time]{width:auto;margin:0}
+.cal-nav{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+.notify-panel small.notify-call{color:#1d4a42;font-weight:600;text-transform:none}

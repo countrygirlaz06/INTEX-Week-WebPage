@@ -7,6 +7,7 @@ const { readPledge, validatePledge, presetAmounts, frequencies, designations } =
 const { listProjects, getProject } = require('../lib/projects');
 const { LOCATIONS, publishedImpact, buildPillars, mapRegions } = require('../lib/publicWork');
 const { organizationJsonLd } = require('../lib/seo');
+const schedule = require('../lib/schedule');
 
 module.exports = function publicRoutes({ pool, demoMode, app }) {
   const router = Router();
@@ -86,11 +87,19 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
   });
 
   // ---- Inquiry form (unchanged behaviour from the original index.js) ----
-  function renderInquiry(res, { status = 200, values, errors = {}, receipt = '', submissionKey = randomUUID() }) {
+  async function renderInquiry(res, { status = 200, values, errors = {}, receipt = '', submissionKey = randomUUID(), bookedCall = '' }) {
+    let callDays = [];
+    if (!receipt) {
+      try {
+        callDays = await schedule.openSlots(pool);
+      } catch (error) {
+        console.error('Could not load call times', error.code || error.name); // the form still works without them
+      }
+    }
     return res.status(status).render('inquiry', {
       page: 'inquiry', title: 'Make an inquiry | SR&C',
       description: 'Contact Solomon Rise & Care about donating, funding, partnering, university projects or volunteering. A member of our team will reply.',
-      values, errors, receipt, submissionKey, regions,
+      values, errors, receipt, submissionKey, regions, callDays, bookedCall, scheduleZone: schedule.TIME_ZONE,
     });
   }
 
@@ -100,7 +109,7 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
   });
 
   router.get('/inquiry', (req, res) => {
-    renderInquiry(res, { values: readInquiry({ type: req.query.type, source: req.query.source }) });
+    return renderInquiry(res, { values: readInquiry({ type: req.query.type, source: req.query.source }) });
   });
 
   router.post('/inquiry', async (req, res) => {
@@ -111,19 +120,39 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
       /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(submittedKey) ? submittedKey : randomUUID();
 
     if (req.body?.website) errors.form = 'Please leave the website field empty.';
-    if (Object.keys(errors).length) return renderInquiry(res, { status: 422, values, errors, submissionKey });
+    const slotGone = 'That call time is no longer available. Choose another time, or send your inquiry without one.';
+    let callAt = null;
+    if (values.callAt) {
+      try {
+        callAt = await schedule.checkSlot(pool, values.callAt);
+      } catch (error) {
+        console.error('Could not check call time', error.code || error.name);
+      }
+      if (!callAt) errors.callAt = slotGone;
+    }
+    if (Object.keys(errors).length) {
+      if (errors.callAt) values.callAt = '';
+      return renderInquiry(res, { status: 422, values, errors, submissionKey });
+    }
 
-    if (demoMode) return renderInquiry(res, { values: readInquiry({}), receipt: 'demo' });
+    if (demoMode) return renderInquiry(res, { values: readInquiry({}), receipt: 'demo', bookedCall: callAt ? schedule.whenLabel(callAt) : '' });
 
     try {
       if (!pool) throw new Error('Database is not configured.');
       const { saveInquiry } = require('../db/store');
-      await saveInquiry(pool, values, content.contact.name, submissionKey);
-      res.cookie('srca_inquiry_receipt', '1', {
+      await saveInquiry(pool, values, content.contact.name, submissionKey, callAt);
+      const cookie = {
         httpOnly: true, sameSite: 'lax', secure: req.secure || app.get('env') === 'production', maxAge: 120_000, path: '/inquiry/received',
-      });
+      };
+      res.cookie('srca_inquiry_receipt', '1', cookie);
+      if (callAt) res.cookie('srca_inquiry_call', callAt.toISOString(), cookie);
+      else res.clearCookie('srca_inquiry_call', { path: '/inquiry/received' });
       return res.redirect(303, '/inquiry/received');
     } catch (error) {
+      if (error.code === '23505' && error.constraint === 'appointments_booked_slot_idx') {
+        values.callAt = '';
+        return renderInquiry(res, { status: 409, values, submissionKey, errors: { callAt: slotGone } });
+      }
       console.error('Could not store inquiry', error.code || error.name);
       return renderInquiry(res, {
         status: 503, values, submissionKey,
@@ -135,7 +164,10 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
   router.get('/inquiry/received', (req, res) => {
     const cookies = (req.get('cookie') || '').split(';').map((cookie) => cookie.trim());
     if (!pool || !cookies.includes('srca_inquiry_receipt=1')) return res.redirect('/inquiry');
-    return renderInquiry(res, { values: readInquiry({}), receipt: 'saved' });
+    const call = cookies.find((cookie) => cookie.startsWith('srca_inquiry_call='));
+    const callAt = call ? new Date(decodeURIComponent(call.slice('srca_inquiry_call='.length))) : null;
+    const bookedCall = callAt && !Number.isNaN(callAt.getTime()) ? schedule.whenLabel(callAt) : '';
+    return renderInquiry(res, { values: readInquiry({}), receipt: 'saved', bookedCall });
   });
 
   // ---- Quick donation (/donate/quick): name, contact, amount, where it goes. Saved as a pledge. ----

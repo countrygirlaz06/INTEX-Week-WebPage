@@ -8,7 +8,7 @@
   <div class="notify-panel">
     <% if (!newList.length) { %><p class="notify-empty">No new inquiries.</p><% } else { %>
       <ul>
-        <% newList.forEach(function (n) { %><li><a href="/admin/inquiries/<%= n.inquiry_id %>"><span>New inquiry from <b><%= n.contact_name %></b></span><small><%= n.inquiry_type %> · <%= notifyWhen(n.received_at) %></small></a></li><% }) %>
+        <% newList.forEach(function (n) { %><li><a href="/admin/inquiries/<%= n.inquiry_id %>"><span>New inquiry from <b><%= n.contact_name %></b></span><small><%= n.inquiry_type %> · <%= notifyWhen(n.received_at) %></small><% if (n.call_at) { %><small class="notify-call">Call booked: <%= notifyWhen(n.call_at) %></small><% } %></a></li><% }) %>
       </ul>
       <% if (newCount > newList.length) { %><p class="notify-more">+ <%= newCount - newList.length %> more</p><% } %>
     <% } %>
@@ -17,6 +17,7 @@
 </details>
 <a href="/admin" class="<%= section === 'overview' ? 'on' : '' %>" <%- section === 'overview' ? 'aria-current="page"' : '' %>><%- icon('grid', 18) %> Overview</a>
 <a href="/admin/inquiries" class="<%= section === 'inquiries' ? 'on' : '' %>" <%- section === 'inquiries' ? 'aria-current="page"' : '' %>><%- icon('mail', 18) %> Inquiry CRM</a>
+<a href="/admin/calendar" class="<%= section === 'calendar' ? 'on' : '' %>" <%- section === 'calendar' ? 'aria-current="page"' : '' %>><%- icon('cal', 18) %> Calendar</a>
 <a href="/admin/donations" class="<%= section === 'donations' ? 'on' : '' %>" <%- section === 'donations' ? 'aria-current="page"' : '' %>><%- icon('heart', 18) %> Quick Donations</a>
 <a href="/admin/field-entries" class="<%= section === 'field-entries' ? 'on' : '' %>" <%- section === 'field-entries' ? 'aria-current="page"' : '' %>><%- icon('book', 18) %> Field Entries</a>
 <a href="/admin/users" class="<%= section === 'users' ? 'on' : '' %>" <%- section === 'users' ? 'aria-current="page"' : '' %>><%- icon('users', 18) %> Users &amp; Roles</a>
