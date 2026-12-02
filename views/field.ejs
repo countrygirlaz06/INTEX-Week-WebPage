@@ -25,20 +25,29 @@
                 <span class="menu-icon" aria-hidden="true">⟳</span> Recent &amp; sync
                 <span id="menu-badge" class="badge" hidden></span>
             </a>
-            <button type="button" id="change-name" class="menu-small">Not <span id="menu-name"></span>? Change name</button>
+            <p class="menu-small">Recording as <strong id="menu-name"></strong></p>
         </nav>
     </header>
 
     <main>
-        <%# asked once, remembered on this phone. replaced by a real staff
-            login later. %>
-        <form id="who" class="card" hidden>
-            <h2>Who's recording?</h2>
-            <label>Your name
-                <input name="staff_name" required maxlength="100" autocomplete="name">
-            </label>
-            <button type="submit">Continue</button>
-        </form>
+        <%# first launch only: link this installed app to the employee who
+            installed it. after that the name is fixed and the app works
+            offline for good (see field.js, POST /api/field/link). %>
+        <section id="link" class="card" hidden>
+            <h2>Set up this app</h2>
+            <p>This app records entries under <strong>your</strong> staff account. It links once, with signal, and then works offline.</p>
+            <p id="link-status" class="link-status" role="status">Linking…</p>
+            <a id="link-signin" class="btn-big" href="/login?next=/field/app" hidden>Sign in to link</a>
+            <p id="link-after" class="small" hidden>After signing in, come back to this app. It links by itself.</p>
+            <button type="button" id="link-retry" class="btn-small" hidden>Try again</button>
+        </section>
+
+        <%# the phone's key stopped working (account disabled, or a year
+            unused). entries stay on the phone until it's linked again. %>
+        <p id="relink" class="relink" role="alert" hidden>
+            This app isn't linked to an active staff account anymore. Your entries are safe on this phone.
+            <button type="button" id="relink-btn" class="link">Link again</button>
+        </p>
 
         <!-- ==================== NEW ENTRY ==================== -->
         <section id="view-new" class="view" hidden>
@@ -54,22 +63,24 @@
                 <p id="edit-info" class="edit-info" hidden></p>
 
                 <fieldset class="choice">
-                    <legend>Entry type</legend>
-                    <label><input type="radio" name="entry_type" value="visit" checked> Project visit</label>
-                    <label><input type="radio" name="entry_type" value="people_served"> People served</label>
-                    <label><input type="radio" name="entry_type" value="business"> Business metrics</label>
-                    <label><input type="radio" name="entry_type" value="story"> Story</label>
+                    <legend>What are you recording?</legend>
+                    <label><input type="radio" name="entry_type" value="visit" checked><span class="tile-icon" aria-hidden="true">📍</span>Project visit</label>
+                    <label><input type="radio" name="entry_type" value="people_served"><span class="tile-icon" aria-hidden="true">👥</span>People served</label>
+                    <label><input type="radio" name="entry_type" value="business"><span class="tile-icon" aria-hidden="true">🏪</span>Business numbers</label>
+                    <label><input type="radio" name="entry_type" value="story"><span class="tile-icon" aria-hidden="true">💬</span>Story</label>
                 </fieldset>
 
                 <label>Project or business
                     <select name="project" id="project" required></select>
                 </label>
 
-                <label>Pillar
-                    <select name="pillar" id="pillar" required></select>
-                </label>
-
-                <label>Date
+                <%# no pillar question: every project belongs to one pillar, and
+                    the database takes it from the project %>
+                <p class="date-line">
+                    <span>Date: <strong id="date-text">Today</strong></span>
+                    <button type="button" id="date-change" class="link">Change</button>
+                </p>
+                <label id="date-pick" hidden>Date
                     <input type="date" name="entry_date" id="entry-date" required>
                 </label>
 

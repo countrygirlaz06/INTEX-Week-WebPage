@@ -19,6 +19,14 @@
             <h1>SR&amp;C Field</h1>
             <p>The field app for SR&amp;C staff. Record visits, people served, business numbers and stories, even with no signal.</p>
 
+            <%# the app links itself to whoever is signed in here (see field.js) %>
+            <% if (linkName) { %>
+            <p class="link-who">The app will record entries as <strong><%= linkName %></strong>.</p>
+            <% } else if (signedIn) { %>
+            <p class="link-who">Your account type can't record field entries. Ask an SR&amp;C admin.</p>
+            <% } else { %>
+            <p class="link-who"><a href="/login?next=/field">Sign in first</a> so the app is set up for you.</p>
+            <% } %>
             <button id="install" type="button" class="btn-big">Install the app</button>
             <p id="install-help" class="install-help" role="status" hidden></p>
         </section>

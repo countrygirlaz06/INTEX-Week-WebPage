@@ -93,7 +93,9 @@ function createFieldStore(pool) {
   async function addEntry(row) {
     if (pool) {
       if (await getEntry(row.client_id)) return { duplicate: true, entry: await getEntry(row.client_id) };
-      const recordedBy = await staffId(row.recorded_by);
+      // recorded_by_id comes from the phone's device key (field.js); the
+      // typed-name lookup is only for the no-login demo mode
+      const recordedBy = row.recorded_by_id ?? await staffId(row.recorded_by);
       const values = {
         client_id: row.client_id,
         project_id: await projectId(row.project),
@@ -160,7 +162,7 @@ function createFieldStore(pool) {
                 updated_at = now(), updated_by = $${n + 1}, last_edit_id = $${n + 2}, status = 'Pending review',
                 reviewed_by = NULL, reviewed_at = NULL
           WHERE client_id = $${n + 3} AND version = $${n + 4}`,
-        [...Object.values(values), await staffId(updatedBy), editId, clientId, baseVersion],
+        [...Object.values(values), updatedBy?.id ?? await staffId(updatedBy), editId, clientId, baseVersion],
       );
       const entry = await getEntry(clientId);
       if (!entry) return { missing: true };
@@ -172,7 +174,7 @@ function createFieldStore(pool) {
     if (e.last_edit_id === editId) return { ok: true, entry: await getEntry(clientId) };
     if (e.version !== baseVersion) return { conflict: true, entry: await getEntry(clientId) };
     cols.forEach((c) => { e[c] = fields[c]; });
-    Object.assign(e, { version: e.version + 1, updated_at: new Date(), updated_by: updatedBy, last_edit_id: editId, status: 'Pending review' });
+    Object.assign(e, { version: e.version + 1, updated_at: new Date(), updated_by: updatedBy?.name ?? updatedBy, last_edit_id: editId, status: 'Pending review' });
     return { ok: true, entry: await getEntry(clientId) };
   }
 
@@ -297,4 +299,4 @@ function createFieldStore(pool) {
   };
 }
 
-module.exports = { createFieldStore, EDITABLE };
+module.exports = { createFieldStore, EDITABLE, FIELD_ROLES };

@@ -15,7 +15,7 @@
     const $ = (sel) => document.querySelector(sel);
     const $$ = (sel) => [...document.querySelectorAll(sel)];
     const form = $("#entry");
-    const whoForm = $("#who");
+    let device = null;        // { key, name }: the employee this app is linked to
     let options = { types: [], pillars: [], projects: [] };
     let pendingPhotos = [];   // shrunk photos waiting for "Save"
     let gps = null;
@@ -34,7 +34,7 @@
     const localDay = (d = new Date()) => d.toLocaleDateString("en-CA");   // YYYY-MM-DD, phone's timezone
     const nameOf = (list, id) => (options[list].find(o => o.id === id) || { name: id }).name;
     const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
-    const me = () => localStorage.getItem("field-name") || "";
+    const me = () => (device && device.name) || "";
     const isMine = (e) => String(e.recorded_by || "").trim().toLowerCase() === me().trim().toLowerCase();
     const LABELS = {
         project: "Project or business", pillar: "Pillar", entry_date: "Date", people_served: "Number of people served",
@@ -69,7 +69,7 @@
     // ---------- screens ----------
     async function route() {
         const name = me();
-        whoForm.hidden = !!name;
+        $("#link").hidden = !!name;
         $("#menu-name").textContent = name;
         setMenu(false);
 
@@ -110,17 +110,58 @@
         location.hash = "#recent";
     }
 
-    // ---------- who's recording (until real login exists) ----------
-    whoForm.addEventListener("submit", (e) => {
-        e.preventDefault();
-        localStorage.setItem("field-name", whoForm.staff_name.value.trim());
-        route();
+    // ---------- link this app to its employee (once) ----------
+    // uses the website login. on Android the installed app shares it, so
+    // installing while signed in links straight away. otherwise: sign in
+    // once, come back, done. the name can't be changed in the app.
+    let linking = false;
+    async function linkApp() {
+        if (linking) return;
+        const status = $("#link-status");
+        $("#link-signin").hidden = $("#link-after").hidden = $("#link-retry").hidden = true;
+        if (!navigator.onLine) {
+            status.textContent = "Connect to the internet once to set up this app.";
+            $("#link-retry").hidden = false;
+            return;
+        }
+        linking = true;
+        status.textContent = "Linking…";
+        try {
+            const res = await fetch("/api/field/link", { method: "POST", credentials: "same-origin", cache: "no-store" });
+            const body = await res.json().catch(() => ({}));
+            if (res.ok && body.key) {
+                device = { key: body.key, name: body.name, user_id: body.user_id };
+                await FieldSync.setDevice(device);
+                localStorage.removeItem("field-name");   // the old typed name
+                $("#relink").hidden = true;
+                await route();
+                requestSync();
+                return;
+            }
+            if (body.code === "sign_in") {
+                status.textContent = "Sign in with your SR&C staff account to link this app.";
+                $("#link-signin").hidden = $("#link-after").hidden = false;
+            } else {
+                status.textContent = body.error || "Couldn't link this app. Try again.";
+                $("#link-retry").hidden = false;
+            }
+        } catch {
+            status.textContent = "Couldn't reach the server. Try again with signal.";
+            $("#link-retry").hidden = false;
+        } finally {
+            linking = false;
+        }
+    }
+    $("#link-retry").addEventListener("click", linkApp);
+    $("#relink-btn").addEventListener("click", async () => {
+        // the form stays usable; entries go up once the new link works
+        $("#link").hidden = false;
+        scrollTo(0, 0);
+        await linkApp();
     });
-    $("#change-name").addEventListener("click", () => {
-        whoForm.staff_name.value = me();
-        localStorage.removeItem("field-name");
-        route();
-    });
+    async function showRelink() {
+        $("#relink").hidden = !device || !(await FieldSync.isUnlinked());
+    }
 
     // ---------- entry type -> which fields show ----------
     function showType() {
@@ -135,18 +176,35 @@
         const list = options.projects.filter(p => type !== "business" || p.business);
         form.project.replaceChildren(...list.map(p => el("option", { value: p.id, textContent: p.name })));
         if (list.some(p => p.id === keep)) form.project.value = keep;
-        else showPillarFor();
 
         showConsent();
     }
     form.querySelectorAll("[name=entry_type]").forEach(r => r.addEventListener("change", showType));
 
-    // picking a project fills in its pillar (staff can still change it)
-    function showPillarFor() {
-        const p = options.projects.find(p => p.id === form.project.value);
-        if (p) form.pillar.value = p.pillar;
+    // the pillar is the project's (the server takes it from the project)
+    const pillarOf = (projectId) => (options.projects.find(p => p.id === projectId) || {}).pillar || "";
+    // the last project used comes back next time: most staff record for
+    // the same project over and over
+    form.project.addEventListener("change", () => localStorage.setItem("field-project", form.project.value));
+
+    // ---------- date: today unless they change it ----------
+    function showDate() {
+        const v = form.entry_date.value;
+        $("#date-text").textContent = !v ? "(none)" : v === localDay() ? "Today"
+            : new Date(v + "T12:00:00").toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" });
     }
-    form.project.addEventListener("change", showPillarFor);
+    $("#date-change").addEventListener("click", () => {
+        $("#date-pick").hidden = false;
+        $(".date-line").hidden = true;
+        form.entry_date.focus();
+    });
+    form.entry_date.addEventListener("change", showDate);
+    function resetDate() {
+        form.entry_date.value = localDay();
+        $("#date-pick").hidden = true;
+        $(".date-line").hidden = false;
+        showDate();
+    }
 
     // consent is needed for photos or a story (brief); not when editing,
     // since consent stays as recorded
@@ -162,7 +220,8 @@
         form.querySelector(`[name=entry_type][value="${entry.entry_type}"]`).checked = true;
         form.querySelectorAll("[name=entry_type]").forEach(r => { r.disabled = true; });
         showType();
-        FieldSync.EDITABLE.forEach(f => { form[f].value = entry[f] === null || entry[f] === undefined ? "" : entry[f]; });
+        FieldSync.EDITABLE.filter(f => f !== "pillar").forEach(f => { form[f].value = entry[f] === null || entry[f] === undefined ? "" : entry[f]; });
+        showDate();
         $("#new-only").hidden = true;
         $("#consent").hidden = true;
         $("#mini-sync").hidden = true;
@@ -178,7 +237,7 @@
         editing = null;
         form.querySelectorAll("[name=entry_type]").forEach(r => { r.disabled = false; });
         FieldSync.EDITABLE.filter(f => !["project", "pillar", "entry_date"].includes(f)).forEach(f => { form[f].value = ""; });
-        $("#entry-date").value = localDay();
+        resetDate();
         $("#new-only").hidden = false;
         $("#mini-sync").hidden = false;
         $("#edit-info").hidden = true;
@@ -266,7 +325,7 @@
     function readFields(type) {
         return {
             project: form.project.value,
-            pillar: form.pillar.value,
+            pillar: pillarOf(form.project.value),
             entry_date: form.entry_date.value,
             people_served: ["visit", "people_served"].includes(type) ? form.people_served.value : null,
             employees: type === "business" ? form.employees.value : null,
@@ -341,12 +400,13 @@
         // ask the browser not to clear our storage when space runs low
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 
-        // clear the form but keep type, project, pillar and date: faster
-        // when entering several in a row
+        // clear the form but keep type and project: faster when entering
+        // several in a row
         ["people_served", "employees", "hours_worked", "monthly_revenue_sbd", "story", "note", "consent_by"]
             .forEach(n => { form[n].value = ""; });
         ["consent_ok", "shows_children", "guardian_consent"].forEach(n => { form[n].checked = false; });
         $("#guardian-row").hidden = true;
+        resetDate();
         pendingPhotos = [];
         drawPreviews();
         gps = null;
@@ -467,7 +527,8 @@
         if (!e || !e.conflict) { location.hash = "#recent"; return; }
         resolving = e;
         const theirs = e.conflict.server;
-        const fields = FieldSync.differences(e.edit.fields, theirs);
+        // pillar follows the project, so it's never a separate choice
+        const fields = FieldSync.differences(e.edit.fields, theirs).filter(f => f !== "pillar");
         $("#resolve-intro").textContent = (theirs.updated_by || "Someone") + " changed this " +
             nameOf("projects", theirs.project) + " entry on the server while you were editing it. " +
             "For each difference, choose which to keep. Nothing is saved until you do.";
@@ -493,6 +554,7 @@
             const pick = $("#resolve").querySelector(`[name=pick_${f}]:checked`);
             chosen[f] = pick && pick.value === "mine" ? resolving.edit.fields[f] : theirs[f];
         });
+        chosen.pillar = pillarOf(chosen.project) || theirs.pillar;
         await FieldSync.resolveConflict(resolving.client_id, chosen, me());
         goRecent("✓ Your choice is saved. It goes up with the next sync.", resolving.client_id);
         requestSync();
@@ -517,6 +579,7 @@
             $("#sync-status").textContent = text + (note ? " " + note : "");
         }
         $("#sync-btn").classList.toggle("done", !total);
+        showRelink();
     }
 
     async function syncNow() {
@@ -535,7 +598,7 @@
             $("#sync-btn").classList.remove("busy");
             $("#sync-btn").disabled = false;
         }
-        await drawStatus(result.reachedServer ? "" : "Couldn't reach the server; will keep trying.");
+        await drawStatus(result.unlinked ? "Not sent: this app needs linking again." : result.reachedServer ? "" : "Couldn't reach the server; will keep trying.");
     }
 
     async function requestSync() {
@@ -548,9 +611,13 @@
     }
 
     $("#sync-btn").addEventListener("click", syncNow);
-    addEventListener("online", () => { showNet(); syncNow(); });
+    addEventListener("online", () => { showNet(); if (device) syncNow(); else linkApp(); });
     addEventListener("offline", () => { showNet(); drawStatus(); });
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) syncNow(); });
+    // coming back from signing in: link. otherwise: sync.
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) return;
+        if (device) syncNow(); else linkApp();
+    });
     // keep trying while the app is open; a quiet check for other
     // people's changes every 5 minutes, a quicker retry if we owe the
     // server something
@@ -558,7 +625,7 @@
     setInterval(async () => {
         ticks++;
         const c = await FieldSync.counts();
-        if (navigator.onLine && (c.entries || c.edits || c.photos || ticks % 5 === 0)) syncNow();
+        if (device && navigator.onLine && (c.entries || c.edits || c.photos || ticks % 5 === 0)) syncNow();
     }, 60000);
 
     // redraw whenever the page OR the service worker changes something
@@ -569,17 +636,18 @@
 
     // ---------- start ----------
     showNet();
-    $("#entry-date").value = localDay();
     $("#entry-date").max = localDay();
+    resetDate();
+    device = await FieldSync.getDevice().catch(() => null);
     try {
         options = await (await fetch("/assets/field/options.json")).json();
     } catch {
         showError("Couldn't load the project list. Open the app once with signal.");
     }
-    form.pillar.replaceChildren(...options.pillars.map(p => el("option", { value: p.id, textContent: p.name })));
     showType();
-    showPillarFor();
+    const lastProject = localStorage.getItem("field-project");
+    if (lastProject && [...form.project.options].some(o => o.value === lastProject)) form.project.value = lastProject;
     await route();
     await drawStatus();
-    syncNow();
+    if (device) syncNow(); else linkApp();
 })();

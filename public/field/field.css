@@ -332,3 +332,27 @@ a.btn-small { display: inline-flex; align-items: center; color: #fff; font-weigh
 .why { background: #fbebc9; border: 2px solid var(--warn); }
 .why p { margin: 0; }
 .center { text-align: center; }
+
+/* links in SR&C green, like the main site */
+a { color: var(--bar); }
+a:visited { color: var(--act); }
+
+/* ---------- linking the app to its employee ---------- */
+.link-status { font-weight: 700; }
+#link .btn-big { display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; text-decoration: none; }
+.relink {
+    margin: 0 0 .75rem; padding: .6rem .8rem;
+    background: #fbebc9; border-left: 4px solid var(--bad); font-weight: 600;
+}
+.link-who { margin: .2rem 0 .9rem; }
+
+/* entry type tiles: bigger, with an icon */
+.choice label { display: grid; justify-items: center; gap: .2rem; padding: .9rem .4rem; font-weight: 800; }
+.tile-icon { font-size: 1.5rem; line-height: 1; }
+
+/* "Date: Today  Change" */
+.date-line {
+    display: flex; justify-content: space-between; align-items: center;
+    margin: 0 0 .85rem; padding: .6rem .7rem;
+    background: #f1ecdc; border-left: 3px solid var(--line);
+}

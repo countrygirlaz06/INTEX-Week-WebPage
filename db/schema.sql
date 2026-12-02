@@ -90,17 +90,26 @@ CREATE TABLE IF NOT EXISTS users (
 -- one account per email, whatever the capital letters
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_key ON users (lower(email));
 
--- Invitation links, password-reset links and emailed MFA codes (never
--- SMS). Only a hash of the token or code is stored.
+-- Invitation links, password-reset links, emailed MFA codes (never SMS)
+-- and field app device keys. Only a hash of the token or code is stored.
+-- field_device: the key an installed field app holds once it is linked to
+-- one employee. It signs every sync, so entries are always recorded under
+-- that employee and nobody can sync as someone else. It slides forward a
+-- year each time it is used; used_at set = revoked. Disabling the user
+-- stops it working too.
 CREATE TABLE IF NOT EXISTS auth_tokens (
   token_id    BIGSERIAL PRIMARY KEY,
   user_id     BIGINT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
-  purpose     TEXT NOT NULL CHECK (purpose IN ('invite', 'reset', 'mfa')),
+  purpose     TEXT NOT NULL CHECK (purpose IN ('invite', 'reset', 'mfa', 'field_device')),
   token_hash  TEXT NOT NULL UNIQUE,
   expires_at  TIMESTAMPTZ NOT NULL,
   used_at     TIMESTAMPTZ,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- databases created before field_device existed: widen the check (safe to re-run)
+ALTER TABLE auth_tokens DROP CONSTRAINT IF EXISTS auth_tokens_purpose_check;
+ALTER TABLE auth_tokens ADD CONSTRAINT auth_tokens_purpose_check
+  CHECK (purpose IN ('invite', 'reset', 'mfa', 'field_device'));
 
 -- Who changed or exported what (brief: security).
 CREATE TABLE IF NOT EXISTS audit_log (
