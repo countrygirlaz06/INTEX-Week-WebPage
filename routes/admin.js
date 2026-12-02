@@ -137,7 +137,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
   router.get('/admin/inquiries', viewers, async (req, res) => {
     const filters = dashboard.inquiryFilters(req.query);
     res.render('admin/inquiries', {
-      page: 'admin', section: 'inquiries', title: 'Inquiries | SR&C Admin',
+      page: 'admin', section: 'inquiries', title: 'Inquiry CRM | SR&C Admin',
       filters, statuses: dashboard.INQUIRY_STATUSES, inquiryTypes, ...(await dashboard.inquiryList(pool, filters)),
     });
   });
