@@ -13,7 +13,7 @@ Open `http://localhost:3000`. With no database configured, development runs in d
 
 ## Connect PostgreSQL
 
-The database is the 13-table design from the IS 402 ERD ([`db/erd.png`](db/erd.png)) plus `donation_pledges` for online gifts and `schedule_hours` / `appointments` for booking calls (not yet drawn on the ERD), all in one `srca` schema (`db/schema.sql`). Run these once against a development database before starting the app (each is safe to re-run):
+The database is the 13-table design from the IS 402 ERD ([`db/erd.png`](db/erd.png)) plus `donation_pledges` for online gifts and `schedule_hours` / `appointments` for booking calls, all in one `srca` schema (`db/schema.sql`). Run these once against a development database before starting the app (each is safe to re-run):
 
 ```sh
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/schema.sql          # tables + lookup rows (roles, pillars, support types)
