@@ -1,7 +1,12 @@
 <%- include('partials/head') %>
 <%- include('partials/pagehead', { heading: project.name, lead: project.summary, parentLink: pillar ? { href: '/our-work/' + pillar.key, label: pillar.label } : { href: '/our-work', label: 'Our work' } }) %>
-<section class="sec project-profile" aria-labelledby="project-overview">
-  <img class="project-profile-image" src="/assets/images/<%= project.image %>" alt="">
+<section class="sec project-profile<%= photos.length ? '' : ' project-text-only' %>" aria-labelledby="project-overview">
+  <% if (photos.length) { %>
+    <figure class="public-photo">
+      <img class="project-profile-image" src="/assets/images/<%= photos[0].file %>" alt="<%= photos[0].alt %>">
+      <% if (photos[0].caption) { %><figcaption><%= photos[0].caption %></figcaption><% } %>
+    </figure>
+  <% } %>
   <div>
     <h2 id="project-overview">What this project does</h2>
     <p><%= project.body %></p>
@@ -12,12 +17,13 @@
     <a class="btn ghost" href="/donate/quick<%= pillar ? '?for=' + pillar.key : '' %>">Request a payment link for <%= pillar ? pillar.label.toLowerCase() : 'this work' %> <%- icon('arrow', 16) %></a>
   </div>
 </section>
-<% if (project.slug === 'water-shelter') { %>
+<% if (photos.length > 1) { %>
 <section class="sec work-section" aria-labelledby="field-photos-heading">
-  <h2 id="field-photos-heading">Water tanks in the community</h2>
-  <div class="g2 project-photos">
-    <img src="/assets/images/tank-lift.jpg" alt="Crew members carrying a water tank up a hillside" loading="lazy">
-    <img src="/assets/images/family-tank.jpg" alt="A family standing around a blue water tank" loading="lazy">
+  <h2 id="field-photos-heading">Clean water, sanitation and shelter in pictures</h2>
+  <div class="g3 project-photos">
+    <% photos.slice(1).forEach(photo => { %>
+      <figure class="public-photo"><img src="/assets/images/<%= photo.file %>" alt="<%= photo.alt %>" loading="lazy"><figcaption><%= photo.caption %></figcaption></figure>
+    <% }) %>
   </div>
 </section>
 <% } %>

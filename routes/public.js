@@ -5,6 +5,7 @@ const content = require('../site-content');
 const { readInquiry, validateInquiry, regions } = require('../inquiries');
 const { readPledge, validatePledge, presetAmounts, frequencies, designations } = require('../pledges');
 const { listProjects, getProject } = require('../lib/projects');
+const { projectPhotos } = require('../lib/projectPhotos');
 const { LOCATIONS, publishedImpact, buildPillars, mapRegions } = require('../lib/publicWork');
 const { organizationJsonLd } = require('../lib/seo');
 
@@ -24,6 +25,12 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
     page: 'about', title: 'About | SR&C',
     description: 'Who we are: a non-profit charitable association in Honiara, Solomon Islands, working with about 115 local people on schooling, water, shelter and jobs.',
   }));
+  router.get('/about/founders', (req, res) => res.render('founders', {
+    page: 'founders', title: 'Our Founders | SR&C',
+    description: 'Meet Corey and Janis Lindley, who founded Solomon Rise & Care with support from local Solomon Islanders.',
+    ogImage: 'corey-and-janis-lindley.webp',
+  }));
+
   router.get('/accountability', (req, res) => res.render('accountability', {
     page: 'accountability', title: 'Accountability | SR&C',
     description: 'How SR&C earns donor trust: field-verified results, a registered charity, giving history for partners, and governance documents on request.',
@@ -59,9 +66,10 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
     if (!project) return missingProject(res);
     if (project.slug !== req.params.slug) return res.redirect(301, '/our-work/projects/' + encodeURIComponent(project.slug));
     const pillar = content.pillars.find(p => p.key === project.pillar);
+    const photos = projectPhotos(project);
     res.render('business', {
-      page: 'work', title: `${project.name} | SR&C`, project, pillar,
-      location: LOCATIONS[project.slug], description: project.summary, ogImage: project.image,
+      page: 'work', title: `${project.name} | SR&C`, project, pillar, photos,
+      location: LOCATIONS[project.slug], description: project.summary, ogImage: photos[0]?.file,
     });
   });
 

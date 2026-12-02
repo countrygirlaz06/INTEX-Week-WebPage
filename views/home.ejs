@@ -12,6 +12,14 @@
   <p class="page-kicker">Solomon Rise &amp; Care Association</p>
   <h2 id="mission-title">Helping Solomon Islands families learn, live safely, and earn a living</h2>
   <p class="lead">Our Honiara team helps families cover school costs, access clean water, repair homes, and find paid work.</p>
+  <div class="mission-statements">
+    <% missionStatements.forEach(statement => { %>
+      <section>
+        <h3><%= statement.title %></h3>
+        <p><%= statement.text %></p>
+      </section>
+    <% }) %>
+  </div>
   <a href="/about">Meet the team in Honiara <%- icon('arrow', 16) %></a>
 </section>
 

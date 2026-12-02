@@ -302,3 +302,38 @@
 .project-photos img { display: block; width: 100%; aspect-ratio: 5 / 3; object-fit: cover; border-radius: 12px; }
 .work-planning { margin-top: 20px; }
 .work-planning summary { cursor: pointer; font-weight: 600; }
+
+/* Mission statements, the founders' story, and captioned project photography. */
+.mission-statements, .founder-biographies {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: clamp(18px, 3vw, 34px);
+  margin: clamp(25px, 4vw, 44px) 0 27px;
+}
+.mission-statements section { border-top: 2px solid #789087; padding-top: 15px; }
+.mission-statements h3, .founder-biographies h3 { font-size: 1.4rem; }
+.mission-statements p, .founder-biographies p { margin: 8px 0 0; }
+.founders-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+  align-items: center;
+  gap: clamp(25px, 5vw, 64px);
+}
+.founders-photo img, .office-team-photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+.founders-photo { max-width: 480px; }
+.public-photo { margin: 0; }
+.public-photo figcaption { margin-top: 8px; font-size: .85rem; color: #4d5d57; }
+.project-photos { margin-top: 22px; }
+.project-photos img { aspect-ratio: 4 / 3; }
+.project-text-only { grid-template-columns: minmax(0, 1fr); }
+.project-text-only > div { max-width: 69ch; }
+.founder-links { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+@media (max-width: 760px) {
+  .founders-intro { grid-template-columns: minmax(0, 1fr); }
+  .mission-statements { gap: 19px; }
+}

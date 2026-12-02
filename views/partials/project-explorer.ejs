@@ -8,8 +8,8 @@
       </div>
     <% } %>
     <% pillar.projects.forEach(project => { %>
-      <article class="project-view" id="project-view-<%= project.slug %>" data-view-panel="<%= project.slug %>">
-        <img src="/assets/images/<%= project.image %>" alt="" loading="lazy">
+      <article class="project-view<%= project.photo ? '' : ' project-text-only' %>" id="project-view-<%= project.slug %>" data-view-panel="<%= project.slug %>">
+        <% if (project.photo) { %><img src="/assets/images/<%= project.photo.file %>" alt="<%= project.photo.alt %>" loading="lazy"><% } %>
         <div>
           <h3><%= project.name %></h3>
           <p><%= project.summary %></p>

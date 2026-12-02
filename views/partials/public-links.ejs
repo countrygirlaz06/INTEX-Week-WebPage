@@ -7,9 +7,10 @@
   </div>
 </details>
 <details class="site-nav-group">
-  <summary<% if (['about', 'accountability', 'privacy'].includes(page)) { %> class="on"<% } %>>About</summary>
+  <summary<% if (['about', 'founders', 'accountability', 'privacy'].includes(page)) { %> class="on"<% } %>>About</summary>
   <div class="site-nav-options">
     <a href="/about">About SR&amp;C</a>
+    <a href="/about/founders"<% if (page === 'founders') { %> aria-current="page"<% } %>>Our founders</a>
     <a href="/accountability">Accountability</a>
     <a href="/privacy">Privacy policy</a>
   </div>
