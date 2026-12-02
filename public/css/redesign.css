@@ -97,7 +97,7 @@ html{scroll-behavior:smooth}
   .hero-copy{margin-left:0;padding-block:40px}
   .hero.mission-hero .shade{background:linear-gradient(0deg,rgba(12,38,33,.92) 0%,rgba(12,38,33,.6) 55%,rgba(12,38,33,.2) 100%)}
 }
-#what-we-do{scroll-margin-top:var(--nav-h)}
+#what-we-do,#pillars{scroll-margin-top:var(--nav-h)}
 
 /* Home sections (match preview) */
 .sec.alt{background:var(--surface,#fffdf7);border-block:1px solid var(--line,#e8dfc8);max-width:none!important;padding-inline:max(var(--gut),calc((100% - var(--content-max))/2 + var(--gut)))}
