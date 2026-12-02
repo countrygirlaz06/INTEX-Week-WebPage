@@ -66,6 +66,28 @@ ADMIN_TEST_DATABASE_URL=postgres://localhost/srca_admin_tests npm run test:admin
 
 The suite refuses databases with an existing `srca` schema. It creates the schema and synthetic records inside a transaction and rolls everything back. It checks SQL totals and filters, role restrictions, CSRF protection, escaped inquiry content, missing records and empty states.
 
+## Staff AI summary and search
+
+Overview, Field Entries and Inquiries have a **Summary** control beside Refresh. It opens a compact popover directly beneath the button, over the page content and filters. The first opening generates short summary bullets with source links; reopening reuses that summary until **Refresh summary** is selected or the page reloads. Search is secondary, inside **Find specific records**. It accepts natural language such as “pending entries received last week” or “new inquiries without an owner” and shows matching records below the summary without replacing it. Click outside, use Escape, or select Close to dismiss. Inquiries respect the current status/owner/open filters, including during AI searches. Overview can search across both record types; the other pages stay within their record type.
+
+Set `OPENAI_API_KEY` as a server environment secret, and optionally `OPENAI_MODEL` (default `gpt-4.1-mini`, which must support structured outputs through the OpenAI Responses API). On Elastic Beanstalk, use an environment property backed by Secrets Manager. Do not put the key in a page, browser script or commit. Missing configuration produces an actionable message; ordinary lists and filters continue to work. No schema migration or new dependency is needed.
+
+`POST /admin/ai` accepts JSON with `_csrf`, `page` (`overview`, `field-entries` or `inquiries`), `action` (`summary` or `search`), optional `query` (up to 500 characters), and optional inquiry `filters`. It requires the existing admin/editor/viewer session, a completed password setup, and CSRF token. Requests are read-only and limited to 12 per user per five minutes per app instance. Each provider request has a 25-second timeout. The API key stays on the server; responses are not cached and provider requests use `store: false`.
+
+Example request body, sent with the signed-in browser's session cookie:
+
+```json
+{"_csrf":"<token from the page>","page":"field-entries","action":"search","query":"Pending entries received last week"}
+```
+
+For bullets, use `"action":"summary"` and omit `query`. The response contains `bullets` with verified source-record keys, `records` with local detail links, `selection` describing applied filters, `total`, `sampled`, and `generatedAt`. Searches return matching records without an extra paid summary call.
+
+The model converts searches into an allowlist of status, entry/inquiry type, project, person, text, inclusive received-date range, and inquiry ownership/open filters. The server validates those filters and executes parameterized SELECT queries; the model cannot issue SQL, change review states, send messages or modify records. Unsupported or ambiguous requests ask for clarification. Dates use Solomon Islands time. Results show the interpreted filters so staff can check the search.
+
+Summaries send aggregate status counts and at most 30 matching records per type to OpenAI. The panel states the sample size, full match count, and generation time. Names, field notes and up to 1,000 characters of inquiry messages may be processed by the provider; dedicated email/phone fields, photos, GPS, story bodies, passwords, tokens and session data are excluded. Free-text notes and messages can still contain personal details entered by staff or contacts. Review provider data-handling terms for your deployment; `store: false` is not a promise of zero provider retention. Record text is treated as untrusted data, references are checked against selected records, and output is rendered as plain text. Staff should verify the original records before acting on a generated summary.
+
+Tests use synthetic data and a stubbed provider: no real API key, live record transmission, or paid request is needed. Run both `npm run test:ai` and the PostgreSQL-backed `npm run test:admin` suite.
+
 ## Prototype behavior
 
 - Home explains the three pillars and offers direct inquiry paths for donors, funders, and partners.

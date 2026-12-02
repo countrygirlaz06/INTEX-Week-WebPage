@@ -3,7 +3,8 @@
 <%- include('_side') %>
 <div class="admin-content">
   <p class="admin-eyebrow">SR&amp;C / Staff workspace</p>
-  <div class="admin-heading"><div><h1>Team overview</h1><p class="lead">Keep conversations moving and stay connected to work in the field.</p></div><a class="btn ghost" href="/admin">Refresh overview</a></div>
+  <div class="admin-heading"><div><h1>Team overview</h1><p class="lead">Keep conversations moving and stay connected to work in the field.</p></div><div class="admin-heading-actions"><%- include('_ai-button') %><a class="btn ghost" href="/admin">Refresh overview</a></div></div>
+  <%- include('_ai-panel', { aiPage: 'overview' }) %>
   <div class="admin-stats" aria-label="Current totals">
     <a class="card admin-stat" href="/admin/inquiries?status=New"><span><%- icon('mail', 20) %> New inquiries</span><strong><%= totals.new_inquiries %></strong><small>View new conversations <span aria-hidden="true">→</span></small></a>
     <a class="card admin-stat" href="/admin/inquiries?owner=unassigned&amp;open=yes"><span><%- icon('users', 20) %> Unassigned inquiries</span><strong><%= totals.unassigned_inquiries %></strong><small>Open inquiries without an owner <span aria-hidden="true">→</span></small></a>

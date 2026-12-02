@@ -17,7 +17,8 @@ const userList = require('../lib/adminUsers');
 const { createFieldStore } = require('../db/field-store');
 const fieldView = require('../lib/adminFieldEntries');
 
-let db, server, origin, contactId;
+let db, server, origin, contactId, aiCalls = 0;
+let aiPlan = {};
 before(async () => {
   const connectionString = process.env.ADMIN_TEST_DATABASE_URL;
   assert.ok(connectionString, 'Set ADMIN_TEST_DATABASE_URL to an empty, disposable PostgreSQL database.');
@@ -86,6 +87,19 @@ before(async () => {
     },
   };
   app.use(require('../routes/admin')({ pool, auth: makeAuth(db), csrf }));
+  const assistant = require('../lib/adminAi').createAssistant({ pool,
+    config: () => ({ key: 'synthetic-test-key', model: 'synthetic-test-model' }),
+    fetchImpl: async (url, options) => {
+      aiCalls++;
+      const body = JSON.parse(options.body);
+      const input = JSON.parse(body.input);
+      const value = body.text.format.name === 'admin_filters'
+        ? { scope: 'field-entries', status: '', type: '', project: '', person: '', text: '', from: '', to: '', unassigned: false, open_only: false, clarification: '', ...aiPlan }
+        : { bullets: [{ text: 'Review the matching records below.', sources: input.records.slice(0, 1).map(record => record.key) }] };
+      return { ok: true, json: async () => ({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify(value) }] }] }) };
+    },
+  });
+  app.use(require('../routes/adminAi')({ pool, auth: makeAuth(db), csrf, assistant }));
   app.use(require('../field')({ pool, auth: makeAuth(db), production: false }));
   app.use((error, req, res, next) => res.status(500).send(error.stack));
   server = app.listen(0, '127.0.0.1');
@@ -100,6 +114,77 @@ after(async () => {
 
 const request = (url, role = 'admin', options = {}) => fetch(origin + url, {
   redirect: 'manual', ...options, headers: { 'x-test-role': role, ...options.headers },
+});
+
+const aiRequest = (body, role = 'admin') => request('/admin/ai', role, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ _csrf: 'test-session-token', page: 'field-entries', action: 'summary', ...body }),
+});
+
+test('AI requires existing staff permissions, completed password setup and CSRF before provider use', async () => {
+  const calls = aiCalls;
+  assert.equal((await aiRequest({}, '')).status, 302);
+  for (const role of ['employee', 'partner', 'funder', 'donor']) assert.equal((await aiRequest({}, role)).status, 403);
+  assert.equal((await aiRequest({ _csrf: 'wrong' })).status, 403);
+  const temporary = await request('/admin/ai', 'admin', { method: 'POST', headers: { 'x-test-temporary': 'yes' } });
+  assert.equal(temporary.headers.get('location'), '/account/change-password');
+  assert.equal(aiCalls, calls);
+  for (const role of ['admin', 'editor', 'viewer']) {
+    const response = await aiRequest({}, role);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal((await response.json()).records.length, 2);
+  }
+});
+
+test('AI summaries on each page return real source links and exclude private account/contact fields', async () => {
+  for (const page of ['overview', 'field-entries', 'inquiries']) {
+    const response = await aiRequest({ page });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.total, page === 'overview' ? 6 : page === 'inquiries' ? 4 : 2);
+    assert.ok(result.records.some(record => result.bullets[0].sources.includes(record.key)));
+    for (const record of result.records) assert.match(record.href, /^\/admin\/(field-entries|inquiries)\/[1-9]\d*$/);
+    for (const forbidden of ['password_hash', 'contact@example.test', '+677 12345', 'synthetic-test-key', 'story_consent_by']) assert.ok(!JSON.stringify(result).includes(forbidden));
+  }
+  for (const path of ['/admin', '/admin/field-entries', '/admin/inquiries']) {
+    const html = await (await request(path)).text();
+    assert.ok(html.includes('data-ai-toggle'));
+    assert.ok(html.includes('data-ai-panel'));
+  }
+});
+
+test('AI search filters the full database and reports bounded results and inclusive received dates', async () => {
+  await db.query('SAVEPOINT ai_results');
+  try {
+    await db.query(`INSERT INTO srca.field_entries (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, status, received_at)
+      SELECT gen_random_uuid(), 1, 2, 'visit', current_date, now(), 'Pending review',
+      '2026-12-01 12:00:00+11'::timestamptz FROM generate_series(1, 35)`);
+    aiPlan = { status: 'Pending review', person: 'Field employee', from: '2026-12-01', to: '2026-12-01' };
+    const response = await aiRequest({ action: 'search', query: 'Pending entries by Field employee received December 1, 2026' });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.sampled, 30);
+    assert.equal(result.total, 35);
+    assert.match(result.selection, /Received through 2026-12-01/);
+    assert.ok(result.records.every(record => record.status === 'Pending review' && record.person === 'Field employee'));
+    aiPlan = { text: "'; DROP TABLE srca.users; --" };
+    const empty = await (await aiRequest({ action: 'search', query: 'literal special text' })).json();
+    assert.equal(empty.total, 0);
+    assert.equal((await db.query('SELECT count(*)::int AS total FROM srca.users')).rows[0].total, 4);
+  } finally { await db.query('ROLLBACK TO SAVEPOINT ai_results'); aiPlan = {}; }
+});
+
+test('AI inquiries respect current page filters and refuse a conflicting search status', async () => {
+  aiPlan = { scope: 'inquiries' };
+  const response = await aiRequest({ page: 'inquiries', action: 'search', query: 'Find inquiries', filters: { status: 'New', owner: 'unassigned', open: 'yes' } });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.total, 1);
+  assert.equal(result.records[0].id, contactId);
+  aiPlan = { scope: 'inquiries', status: 'Closed' };
+  assert.equal((await aiRequest({ page: 'inquiries', action: 'search', query: 'Closed inquiries', filters: { status: 'New' } })).status, 422);
+  aiPlan = {};
 });
 
 test('test setup applies the current split-name schema without legacy name columns', async () => {

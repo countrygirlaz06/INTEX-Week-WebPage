@@ -1,7 +1,8 @@
 <%- include('partials/head', { page: 'admin' }) %>
 <div class="admin-shell"><%- include('admin/_side') %><div class="admin-content">
   <p class="admin-eyebrow">SR&amp;C / Field work</p>
-  <div class="admin-heading"><div><h1>Field entries</h1><p class="lead">Review the essentials, then choose More for photos, notes and the full entry.</p></div><a class="btn ghost" href="/admin/field-entries">Refresh entries</a></div>
+  <div class="admin-heading"><div><h1>Field entries</h1><p class="lead">Review the essentials, then choose More for photos, notes and the full entry.</p></div><div class="admin-heading-actions"><%- include('admin/_ai-button') %><a class="btn ghost" href="/admin/field-entries">Refresh entries</a></div></div>
+  <%- include('admin/_ai-panel', { aiPage: 'field-entries' }) %>
 
   <section id="pending-review" class="card admin-panel field-section field-pending" aria-labelledby="pending-heading">
     <div class="admin-heading"><h2 id="pending-heading">Pending review <span class="field-count attention"><%= pending.length %></span></h2></div>
