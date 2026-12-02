@@ -8,6 +8,7 @@ const { roleKeys, ROLE_INFO } = require('../lib/roles');
 const { recentInquiryContacts } = require('../lib/inquirySource');
 const { withTransaction } = require('../lib/db');
 const dashboard = require('../lib/adminOverview');
+const users = require('../lib/adminUsers');
 
 const INVITE_HOURS = 72;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -18,13 +19,10 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
 
   const viewers = auth.requireRole('admin', 'editor', 'viewer');
   const adminOnly = auth.requireRole('admin');
+  const backToUsers = (req, res) => res.redirect(`/admin/users${users.queryString(users.filters(req.body))}`);
 
-  async function loadPage() {
-    const accounts = (await pool.query(
-      `SELECT u.user_id, u.email, u.full_name, u.organization, u.status, u.last_login_at, r.role_key, r.label
-         FROM srca.users u JOIN srca.roles r USING (role_id) ORDER BY u.created_at DESC`,
-    )).rows;
-    return { accounts, contacts: await recentInquiryContacts(pool) };
+  async function loadPage(filters) {
+    return { ...(await users.list(pool, filters)), contacts: await recentInquiryContacts(pool) };
   }
 
   const renderAdmin = async (req, res, extra = {}) => res.render('admin/users', await pageData(req, extra));
@@ -45,6 +43,82 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
   });
 
   router.get('/admin/users', viewers, (req, res) => renderAdmin(req, res));
+
+  const missingAccount = (res) => res.status(404).render('error', {
+    page: 'admin', title: 'Account not found', message: 'This account could not be found.',
+  });
+
+  function manageData(req, account, filters, extra = {}) {
+    return {
+      page: 'admin', section: 'users', title: 'Manage Account | SR&C Admin',
+      account, roleKeys, ROLE_INFO, filters, listQuery: users.queryString(filters),
+      isSelf: String(account.user_id) === String(req.user.user_id),
+      editForm: { email: account.email, role_key: account.role_key }, editError: '',
+      ...extra,
+    };
+  }
+
+  router.get('/admin/users/:id/manage', adminOnly, async (req, res) => {
+    const account = await users.find(pool, req.params.id);
+    if (!account) return missingAccount(res);
+    res.render('admin/manage-user', manageData(req, account, users.filters(req.query)));
+  });
+
+  // Save email and account type together, only after an explicit Save record submission.
+  router.post('/admin/users/:id', adminOnly, csrf.verify, async (req, res) => {
+    const id = req.params.id;
+    const account = await users.find(pool, id);
+    if (!account) return missingAccount(res);
+    const filters = users.filters(req.body);
+    const editForm = {
+      email: typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '',
+      role_key: typeof req.body.role_key === 'string' ? req.body.role_key : '',
+    };
+    const invalid = (status, message, current = account) => res.status(status).render('admin/manage-user',
+      manageData(req, current, filters, { editForm, editError: message }));
+    if (editForm.email.length > 254 || !EMAIL_RE.test(editForm.email) || /[\x00-\x1f\x7f]/.test(editForm.email)) {
+      return invalid(422, 'Enter a valid email address of 254 characters or fewer.');
+    }
+    if (!roleKeys.includes(editForm.role_key)) return invalid(422, 'Choose a valid account type.');
+    let result;
+    try {
+      result = await withTransaction(pool, async (client) => {
+        const current = await users.find(client, id, true);
+        if (!current) return { kind: 'missing' };
+        if (current.email !== req.body.original_email || current.role_key !== req.body.original_role) {
+          return { kind: 'stale', current };
+        }
+        const emailChanged = current.email !== editForm.email;
+        const roleChanged = current.role_key !== editForm.role_key;
+        if (String(id) === String(req.user.user_id) && roleChanged) return { kind: 'self' };
+        if (!emailChanged && !roleChanged) return { kind: 'unchanged' };
+        await client.query(`UPDATE srca.users SET email = $2,
+          role_id = (SELECT role_id FROM srca.roles WHERE role_key = $3) WHERE user_id = $1`,
+        [id, editForm.email, editForm.role_key]);
+        if (emailChanged) {
+          await client.query('UPDATE srca.auth_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [id]);
+        }
+        // Sign other sessions out after an identity or access change. Keep this admin's session.
+        await client.query(`DELETE FROM srca.session WHERE sess->>'userId' = $1 AND sid <> $2`,
+          [id, req.sessionID || '']);
+        const changes = {};
+        if (emailChanged) changes.email = { from: current.email, to: editForm.email };
+        if (roleChanged) changes.role = { from: current.role_key, to: editForm.role_key };
+        await client.query(`INSERT INTO srca.audit_log (actor_user_id, action, target_user_id, detail, ip)
+          VALUES ($1, 'account_updated', $2, $3, $4)`,
+        [req.user.user_id, id, JSON.stringify({ changes }), req.ip || null]);
+        return { kind: 'saved' };
+      });
+    } catch (error) {
+      if (error.code === '23505') return invalid(422, 'An account with that email already exists. Choose another email.');
+      throw error;
+    }
+    if (result.kind === 'missing') return missingAccount(res);
+    if (result.kind === 'stale') return invalid(409, 'This account changed after you opened it. Review your entries against the current saved values below, then save again.', result.current);
+    if (result.kind === 'self') return invalid(422, 'You cannot change your own account type. Ask another admin.');
+    req.session.flash = { type: 'ok', text: result.kind === 'saved' ? 'Account record saved.' : 'No changes to save.' };
+    return res.redirect(`/admin/users${users.queryString(filters)}`);
+  });
 
   router.get('/admin/inquiries', viewers, async (req, res) => {
     const filters = dashboard.inquiryFilters(req.query);
@@ -123,13 +197,16 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     await audit(pool, req, 'account_created', userId, { role: form.role_key });
 
     req.session.flash = await deliverInvite({ to: form, roleKey: form.role_key, temp, token, sendEmail });
-    return res.redirect('/admin/users');
+    return backToUsers(req, res);
   });
 
   async function pageData(req, extra) {
+    const filters = users.filters(req.method === 'POST' ? req.body : req.query);
     return {
       page: 'admin', section: 'users', title: 'Users & Roles | SR&C Admin',
-      ...(await loadPage()), roleKeys, ROLE_INFO, canEdit: req.user.role_key === 'admin',
+      ...(await loadPage(filters)), filters, listQuery: users.queryString(filters),
+      sorts: users.SORTS, statuses: users.STATUSES,
+      roleKeys, ROLE_INFO, canEdit: req.user.role_key === 'admin',
       form: { full_name: '', email: '', organization: '', role_key: 'partner' }, formError: '', ...extra,
     };
   }
@@ -157,10 +234,10 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
   router.post('/admin/users/:id/role', adminOnly, csrf.verify, async (req, res) => {
     const id = Number(req.params.id);
     const roleKey = String(req.body.role_key || '');
-    if (!Number.isInteger(id) || !roleKeys.includes(roleKey)) return res.redirect('/admin/users');
+    if (!Number.isInteger(id) || !roleKeys.includes(roleKey)) return backToUsers(req, res);
     if (String(id) === String(req.user.user_id)) {
       req.session.flash = { type: 'err', text: 'You cannot change your own account type. Ask another admin.' };
-      return res.redirect('/admin/users');
+      return backToUsers(req, res);
     }
     await pool.query(
       'UPDATE srca.users SET role_id = (SELECT role_id FROM srca.roles WHERE role_key = $2) WHERE user_id = $1',
@@ -168,17 +245,17 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     );
     await audit(pool, req, 'role_changed', id, { role: roleKey });
     req.session.flash = { type: 'ok', text: 'Account type updated.' };
-    return res.redirect('/admin/users');
+    return backToUsers(req, res);
   });
 
   // Disable or re-enable an account (never deletes history).
   router.post('/admin/users/:id/status', adminOnly, csrf.verify, async (req, res) => {
     const id = Number(req.params.id);
     const disable = req.body.action === 'disable';
-    if (!Number.isInteger(id)) return res.redirect('/admin/users');
+    if (!Number.isInteger(id)) return backToUsers(req, res);
     if (String(id) === String(req.user.user_id)) {
       req.session.flash = { type: 'err', text: 'You cannot disable your own account.' };
-      return res.redirect('/admin/users');
+      return backToUsers(req, res);
     }
     await pool.query(
       `UPDATE srca.users SET status = CASE WHEN $2 THEN 'disabled'
@@ -189,7 +266,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     if (disable) await pool.query(`DELETE FROM srca.session WHERE (sess->>'userId')::bigint = $1`, [id]);
     await audit(pool, req, disable ? 'account_disabled' : 'account_enabled', id);
     req.session.flash = { type: 'ok', text: disable ? 'Account disabled.' : 'Account enabled.' };
-    return res.redirect('/admin/users');
+    return backToUsers(req, res);
   });
 
   // New temporary password + fresh link (old link stops working).
@@ -199,7 +276,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
       `SELECT u.user_id, u.email, u.full_name, r.role_key FROM srca.users u JOIN srca.roles r USING (role_id)
         WHERE u.user_id = $1 AND u.status <> 'disabled'`, [id],
     );
-    if (!rows[0]) return res.redirect('/admin/users');
+    if (!rows[0]) return backToUsers(req, res);
     const temp = passwords.generateTemporaryPassword();
     const { token, tokenHash } = passwords.newToken();
     const passwordHash = await passwords.hash(temp);
@@ -217,7 +294,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     await pool.query(`DELETE FROM srca.session WHERE (sess->>'userId')::bigint = $1`, [id]);
     await audit(pool, req, 'invite_resent', id);
     req.session.flash = await deliverInvite({ to: rows[0], roleKey: rows[0].role_key, temp, token, sendEmail: true });
-    return res.redirect('/admin/users');
+    return backToUsers(req, res);
   });
 
   return router;

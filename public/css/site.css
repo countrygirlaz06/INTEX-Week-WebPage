@@ -141,6 +141,18 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .admin-message{white-space:pre-wrap;overflow-wrap:anywhere;margin:20px 0 30px}
 .admin-details{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 20px;font-size:13px}
 .admin-details dt{color:#52675d}.admin-details dd{margin:0;overflow-wrap:anywhere}
+.user-filters>div{flex:1 1 140px}.user-filters>.user-search{flex:2 1 220px}
+.user-filters input{margin-top:4px}.user-filters label{display:block;margin-top:0}
+.admin-content table.users-table{min-width:900px}.users-table td{overflow-wrap:anywhere}
+.user-manage.btn{font-size:12px;padding:8px 14px;white-space:nowrap}
+.users-table .tag{white-space:nowrap}.users-table tbody th{text-transform:none;letter-spacing:normal}
+.user-create{margin-top:22px}.user-create summary{font-weight:600;cursor:pointer}
+.user-edit-form{max-width:620px;margin-top:18px}.user-edit-form>label{display:block}
+.user-edit-form>label.user-check{display:flex;gap:8px;align-items:flex-start;font-weight:400;margin:18px 0}
+.user-check input{margin-top:4px}.user-edit-form input[type=email]{margin-top:4px}
+.user-form-actions,.user-other-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:24px}
+.user-other-actions form{margin:0}.user-record{max-width:780px}.user-edit-error{padding:12px;background:#fbe3dc;border-radius:8px}
+.user-manage-eyebrow{margin-top:22px}.user-record>.hint{margin-top:12px;overflow-wrap:anywhere}
 @media(max-width:1050px){.admin-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-columns{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.admin-shell>.side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.admin-shell>.side a{margin:0;font-size:13px;padding:10px 8px}.admin-shell>.side img{pointer-events:none}}
 @media(max-width:540px){.admin-content{padding:24px 16px}.admin-stats{gap:10px}.admin-stat{padding:16px 12px}.admin-stat>span{align-items:flex-start}.admin-panel{padding:18px}.admin-details{grid-template-columns:minmax(0,1fr);gap:4px}.admin-details dd{margin-bottom:10px}}

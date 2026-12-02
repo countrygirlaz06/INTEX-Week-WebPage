@@ -13,6 +13,7 @@ const { icon, logo } = require('../lib/icons');
 const { ROLE_INFO } = require('../lib/roles');
 const { dateLong } = require('../lib/format');
 const { overview, inquiryFilters, inquiryList, inquiryDetail } = require('../lib/adminOverview');
+const userList = require('../lib/adminUsers');
 
 let db, server, origin, contactId;
 before(async () => {
@@ -39,6 +40,7 @@ before(async () => {
     SELECT 4, role_id, 'disabled@example.test', 'Disabled employee', 'unused', 'disabled' FROM srca.roles WHERE role_key = 'employee';
     INSERT INTO srca.projects (project_id, pillar_id, slug, name, kind, summary, body, image)
     SELECT 1, pillar_id, 'test-project', 'Education project', 'project', '', '', '' FROM srca.pillars WHERE pillar_key = 'education'`);
+  await db.query(`UPDATE srca.users SET created_at = now() - make_interval(days => (5 - user_id)::int)`);
   for (const [status, owner, days] of [['New', null, 4], ['New', 1, 1], ['Contacted', null, 6], ['Closed', null, 8]]) {
     const { rows } = await db.query(`INSERT INTO srca.inquiries
       (submission_key, inquiry_type, contact_name, email, country, message, consent_to_contact, source_page, status, owner_id, received_at)
@@ -65,7 +67,21 @@ before(async () => {
     next();
   });
   app.use(express.urlencoded({ extended: false }), csrf.attach);
-  app.use(require('../routes/admin')({ pool: db, auth: makeAuth(db), csrf }));
+  // Exercise transaction-backed routes inside the outer rollback-only fixture transaction.
+  let transactionNumber = 0;
+  const pool = {
+    query: (...args) => db.query(...args),
+    connect: async () => {
+      const savepoint = `route_${++transactionNumber}`;
+      return {
+        query: (sql, params) => db.query(sql === 'BEGIN' ? `SAVEPOINT ${savepoint}`
+          : sql === 'COMMIT' ? `RELEASE SAVEPOINT ${savepoint}`
+            : sql === 'ROLLBACK' ? `ROLLBACK TO SAVEPOINT ${savepoint}` : sql, params),
+        release() {},
+      };
+    },
+  };
+  app.use(require('../routes/admin')({ pool, auth: makeAuth(db), csrf }));
   app.use((error, req, res, next) => res.status(500).send(error.stack));
   server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
@@ -129,7 +145,7 @@ test('inquiry pages escape submitted content and handle invalid or missing IDs',
 });
 
 test('existing account mutations remain admin-only and CSRF-protected', async () => {
-  for (const url of ['/admin/users', '/admin/users/2/role', '/admin/users/2/status', '/admin/users/2/resend']) {
+  for (const url of ['/admin/users', '/admin/users/2', '/admin/users/2/role', '/admin/users/2/status', '/admin/users/2/resend']) {
     assert.equal((await request(url, 'editor', { method: 'POST' })).status, 403);
     assert.equal((await request(url, 'admin', { method: 'POST' })).status, 403);
   }
@@ -146,6 +162,115 @@ test('existing account mutations remain admin-only and CSRF-protected', async ()
   });
   assert.equal(ownRole.headers.get('location'), '/admin/users');
   assert.equal((await db.query('SELECT r.role_key FROM srca.users u JOIN srca.roles r USING (role_id) WHERE user_id = 1')).rows[0].role_key, 'admin');
+});
+
+const saveAccount = (id, values, role = 'admin') => request(`/admin/users/${id}`, role, {
+  method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+  body: new URLSearchParams({ _csrf: 'test-session-token', ...values }).toString(),
+});
+
+test('account list defaults to all accounts sorted recent and filters safely', async () => {
+  const defaults = userList.filters({});
+  const recent = await userList.list(db, defaults);
+  assert.deepEqual(recent.accounts.map(a => a.user_id), ['4', '3', '2', '1']);
+  assert.equal(recent.totalAccounts, 4);
+  const oldest = await userList.list(db, userList.filters({ sort: 'oldest' }));
+  assert.deepEqual(oldest.accounts.map(a => a.user_id), ['1', '2', '3', '4']);
+  const filtered = await userList.list(db, userList.filters({ role: 'employee', status: 'active', q: 'FIELD@' }));
+  assert.deepEqual(filtered.accounts.map(a => a.user_id), ['2']);
+  assert.equal((await userList.list(db, userList.filters({ q: '%' }))).accounts.length, 0, 'Search treats wildcards as literal text.');
+  assert.deepEqual(userList.filters({ sort: 'constructor', role: 'root', status: 'deleted', q: ['x'] }), defaults);
+  const html = await (await request('/admin/users')).text();
+  assert.match(html, /value="recent" selected/);
+  const body = html.match(/<tbody>([\s\S]*?)<\/tbody>/)[1];
+  assert.ok(!/<(?:input|select|form)\b/.test(body), 'Account rows are plain text with Manage links.');
+  assert.equal((body.match(/>Manage<\/a>/g) || []).length, 4);
+  assert.ok(!/onchange=/.test(html));
+  assert.match(html, /<details class="card user-create"\s*>/);
+  const empty = await (await request('/admin/users?q=nonexistent-person')).text();
+  assert.ok(empty.includes('No accounts match these filters.'));
+});
+
+test('Manage is admin-only and opening the form does not edit the record', async () => {
+  for (const role of ['viewer', 'editor', 'employee', 'partner']) {
+    assert.equal((await request('/admin/users/2/manage', role)).status, 403);
+    assert.equal((await saveAccount('2', {}, role)).status, 403);
+  }
+  const viewer = await (await request('/admin/users', 'viewer')).text();
+  assert.ok(!viewer.includes('/manage'));
+  const response = await request('/admin/users/2/manage?role=employee&sort=oldest');
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.ok(html.includes('Save record'));
+  assert.ok(html.includes('href="/admin/users?sort=oldest&amp;role=employee"'));
+  assert.equal((await userList.find(db, '2')).email, 'field@example.test');
+  assert.match(await (await request('/admin/users/1/manage')).text(), /id="edit-role" disabled/);
+  for (const id of ['0', 'abc', '99999', '9223372036854775808']) {
+    assert.equal((await request(`/admin/users/${id}/manage`)).status, 404);
+    assert.equal((await saveAccount(id, {})).status, 404);
+  }
+});
+
+test('Save record updates both fields, logs the change and clears old links and sessions', async () => {
+  await db.query('SAVEPOINT manage_success');
+  try {
+    await db.query(`INSERT INTO srca.auth_tokens(user_id, purpose, token_hash, expires_at)
+      VALUES(2, 'reset', 'sample-reset-hash', now() + interval '1 hour')`);
+    await db.query(`INSERT INTO srca.session(sid, sess, expire) VALUES
+      ('sample-employee-session', '{"userId":2}', now() + interval '1 hour'),
+      ('sample-admin-session', '{"userId":1}', now() + interval '1 hour')`);
+    const response = await saveAccount('2', {
+      email: '  Updated.Field@Example.Test  ', role_key: 'partner',
+      original_email: 'field@example.test', original_role: 'employee', sort: 'oldest', role: 'employee',
+    });
+    assert.equal(response.status, 302, await response.text());
+    assert.equal(response.headers.get('location'), '/admin/users?sort=oldest&role=employee');
+    const saved = await userList.find(db, '2');
+    assert.equal(saved.email, 'updated.field@example.test');
+    assert.equal(saved.role_key, 'partner');
+    assert.ok((await db.query("SELECT used_at FROM srca.auth_tokens WHERE token_hash = 'sample-reset-hash'")).rows[0].used_at);
+    assert.deepEqual((await db.query('SELECT sid FROM srca.session')).rows.map(r => r.sid), ['sample-admin-session']);
+    const log = (await db.query("SELECT detail FROM srca.audit_log WHERE action = 'account_updated' AND target_user_id = 2")).rows;
+    assert.equal(log.length, 1);
+    assert.deepEqual(log[0].detail.changes.role, { from: 'employee', to: 'partner' });
+  } finally { await db.query('ROLLBACK TO SAVEPOINT manage_success'); }
+});
+
+test('invalid, duplicate and stale saves leave the entire record unchanged', async () => {
+  const original = { original_email: 'field@example.test', original_role: 'employee' };
+  for (const [values, code] of [
+    [{ email: 'not-an-email', role_key: 'partner' }, 422],
+    [{ email: 'a'.repeat(250) + '@example.test', role_key: 'partner' }, 422],
+    [{ email: 'new@example.test', role_key: 'root' }, 422],
+    [{ email: 'STAFF@EXAMPLE.TEST', role_key: 'partner' }, 422],
+    [{ email: 'new@example.test', role_key: 'partner', original_email: 'outdated@example.test' }, 409],
+  ]) {
+    const response = await saveAccount('2', { ...original, ...values });
+    assert.equal(response.status, code, await response.text());
+    const saved = await userList.find(db, '2');
+    assert.equal(saved.email, 'field@example.test');
+    assert.equal(saved.role_key, 'employee');
+  }
+  const own = await saveAccount('1', { email: 'changed@example.test', role_key: 'viewer', original_email: 'staff@example.test', original_role: 'admin' });
+  assert.equal(own.status, 422);
+  assert.equal((await userList.find(db, '1')).email, 'staff@example.test');
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM srca.audit_log WHERE action='account_updated'")).rows[0].n, 0);
+});
+
+test('a stale edit can be reviewed and explicitly resubmitted against current values', async () => {
+  await db.query('SAVEPOINT manage_stale');
+  try {
+    await db.query("UPDATE srca.users SET email = 'changed-by-other-admin@example.test' WHERE user_id = 2");
+    const response = await saveAccount('2', { email: 'my-change@example.test', role_key: 'partner', original_email: 'field@example.test', original_role: 'employee' });
+    assert.equal(response.status, 409);
+    const html = await response.text();
+    assert.ok(html.includes('Current saved email: changed-by-other-admin@example.test'));
+    assert.ok(html.includes('name="original_email" value="changed-by-other-admin@example.test"'));
+    assert.ok(html.includes('value="my-change@example.test"'));
+    const saved = await saveAccount('2', { email: 'my-change@example.test', role_key: 'partner', original_email: 'changed-by-other-admin@example.test', original_role: 'employee' });
+    assert.equal(saved.status, 302);
+    assert.equal((await userList.find(db, '2')).email, 'my-change@example.test');
+  } finally { await db.query('ROLLBACK TO SAVEPOINT manage_stale'); }
 });
 
 test('empty database renders useful overview and queue empty states', async () => {
