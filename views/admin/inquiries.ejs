@@ -23,11 +23,11 @@
         <td style="white-space:nowrap"><%= new Date(r.received_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) %></td>
         <td>
           <details>
-            <summary style="cursor:pointer;font-weight:600"><%= r.contact_name %></summary>
+            <summary style="cursor:pointer;font-weight:600"><%= r.name %></summary>
             <div style="margin-top:8px;font-size:14px;line-height:1.5;max-width:46ch">
               <a href="mailto:<%= r.email %>"><%= r.email %></a><% if (r.phone) { %><br><%= r.phone %><% } %>
               <% if (r.role) { %><br><%= r.role %><% } %>
-              <% if (r.region) { %><br><%= r.region %>, <%= r.country %><% } %>
+              <% if (r.state_province) { %><br><%= r.state_province %>, <%= r.country %><% } %>
               <% if (r.giving_range) { %><br>Giving range: <%= r.giving_range %><% } %>
               <% if (r.university_program) { %><br>Program: <%= r.university_program %><% } %>
               <% if (r.support) { %><br>Can offer: <%= r.support %><% } %>

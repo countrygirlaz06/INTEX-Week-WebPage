@@ -22,18 +22,25 @@
     <% if (errors.type) { %><p class="err-text"><%= errors.type %></p><% } %>
   </fieldset>
 
+  <div class="row3">
+    <div><label for="firstName">First name</label><input id="firstName" name="firstName" type="text" autocomplete="given-name" maxlength="60" value="<%= values.firstName %>"><% if (errors.firstName) { %><p class="err-text"><%= errors.firstName %></p><% } %></div>
+    <div><label for="middleName">Middle name (optional)</label><input id="middleName" name="middleName" type="text" autocomplete="additional-name" maxlength="60" value="<%= values.middleName %>"><% if (errors.middleName) { %><p class="err-text"><%= errors.middleName %></p><% } %></div>
+    <div><label for="lastName">Last name</label><input id="lastName" name="lastName" type="text" autocomplete="family-name" maxlength="60" value="<%= values.lastName %>"><% if (errors.lastName) { %><p class="err-text"><%= errors.lastName %></p><% } %></div>
+  </div>
   <div class="row2">
-    <div><label for="name">Full name</label><input id="name" name="name" type="text" autocomplete="name" value="<%= values.name %>"><% if (errors.name) { %><p class="err-text"><%= errors.name %></p><% } %></div>
     <div><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" value="<%= values.email %>"><% if (errors.email) { %><p class="err-text"><%= errors.email %></p><% } %></div>
   </div>
   <div class="row2">
-    <div><label for="phone">Phone (optional)</label><input id="phone" name="phone" type="text" autocomplete="tel" value="<%= values.phone %>"><% if (errors.phone) { %><p class="err-text"><%= errors.phone %></p><% } %></div>
+    <div><label for="phone">Phone (optional)</label><input id="phone" name="phone" type="tel" autocomplete="tel" value="<%= values.phone %>"><% if (errors.phone) { %><p class="err-text"><%= errors.phone %></p><% } %></div>
     <div><label for="country">Country</label>
       <select id="country" name="country"><option value="">Choose…</option>
         <% countries.forEach(function (c) { %><option <%= values.country === c ? 'selected' : '' %>><%= c %></option><% }) %>
       </select><% if (errors.country) { %><p class="err-text"><%= errors.country %></p><% } %></div>
   </div>
-  <div data-show-country="Other"><label for="location">Your country</label><input id="location" name="location" type="text" value="<%= values.location %>"><% if (errors.location) { %><p class="err-text"><%= errors.location %></p><% } %></div>
+  <div class="row2">
+    <div data-show-country="Other"><label for="otherCountry">Your country</label><input id="otherCountry" name="otherCountry" type="text" autocomplete="country-name" value="<%= values.otherCountry %>"><% if (errors.otherCountry) { %><p class="err-text"><%= errors.otherCountry %></p><% } %></div>
+    <div><label for="state">State / province (optional)</label><input id="state" name="state" type="text" autocomplete="address-level1" value="<%= values.state %>"><% if (errors.state) { %><p class="err-text"><%= errors.state %></p><% } %></div>
+  </div>
 
   <div data-show-types="<%= organizationTypes.join(' ') %>">
     <div class="row2">

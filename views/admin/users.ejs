@@ -14,11 +14,16 @@
       <% if (contacts.length) { %>
         <label for="prefill">Start from a recent inquiry (optional)</label>
         <select id="prefill" data-prefill><option value="">Choose a contact…</option>
-          <% contacts.forEach(function (c) { %><option value="<%= c.email %>" data-name="<%= c.name %>"><%= c.name %> · <%= c.email %></option><% }) %>
+          <% contacts.forEach(function (c) { %><option value="<%= c.email %>" data-first="<%= c.first_name %>" data-middle="<%= c.middle_name || '' %>" data-last="<%= c.last_name %>" data-phone="<%= c.phone || '' %>"><%= c.name %> · <%= c.email %></option><% }) %>
         </select>
       <% } %>
-      <label for="an">Full name</label><input id="an" name="full_name" type="text" required value="<%= form.full_name %>">
+      <div class="row3">
+        <div><label for="an">First name</label><input id="an" name="first_name" type="text" required maxlength="60" autocomplete="off" value="<%= form.first_name %>"></div>
+        <div><label for="amid">Middle name (optional)</label><input id="amid" name="middle_name" type="text" maxlength="60" autocomplete="off" value="<%= form.middle_name %>"></div>
+        <div><label for="al">Last name</label><input id="al" name="last_name" type="text" required maxlength="60" autocomplete="off" value="<%= form.last_name %>"></div>
+      </div>
       <label for="am">Email (from the inquiry or hire form)</label><input id="am" name="email" type="email" required value="<%= form.email %>">
+      <label for="aph">Phone (optional)</label><input id="aph" name="phone" type="tel" maxlength="40" autocomplete="off" value="<%= form.phone %>">
       <label for="ao">Organization (optional)</label><input id="ao" name="organization" type="text" value="<%= form.organization %>">
       <label for="ar">Account type</label>
       <select id="ar" name="role_key">
@@ -38,7 +43,7 @@
         <% accounts.forEach(function (a) { %>
           <tr>
             <td><%= a.full_name %><% if (a.organization) { %><br><span class="note"><%= a.organization %></span><% } %></td>
-            <td><%= a.email %></td>
+            <td><%= a.email %><% if (a.phone) { %><br><span class="note"><%= a.phone %></span><% } %></td>
             <td>
               <% if (canEdit && a.user_id !== user.user_id) { %>
                 <form class="inline" method="post" action="/admin/users/<%= a.user_id %>/role">
