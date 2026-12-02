@@ -13,7 +13,7 @@ Open `http://localhost:3000`. With no database configured, development runs in d
 
 ## Connect PostgreSQL
 
-The database is the 13-table design from the IS 402 ERD ([`db/erd.png`](db/erd.png)), all in one `srca` schema (`db/schema.sql`). Run these once against a development database before starting the app (each is safe to re-run):
+The database is the 13-table design from the IS 402 ERD ([`db/erd.png`](db/erd.png)) plus `donation_pledges` for quick donations (not yet drawn on the ERD), all in one `srca` schema (`db/schema.sql`). Run these once against a development database before starting the app (each is safe to re-run):
 
 ```sh
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/schema.sql          # tables + lookup rows (roles, pillars, support types)
@@ -28,7 +28,7 @@ npm start
 | --- | --- |
 | Lookups | `roles`, `pillars`, `support_types` |
 | Accounts & security | `users`, `auth_tokens` (invite / reset / emailed MFA codes), `audit_log` |
-| Projects & donations | `projects`, `donations` (recorded by staff, not processed) |
+| Projects & donations | `projects`, `donations` (recorded by staff, not processed), `donation_pledges` (quick donations from `/donate/quick`) |
 | Field data | `field_entries`, `field_photos` (one row per photo, each with its own consent) |
 | Inquiries & CRM | `inquiries`, `inquiry_pillars`, `inquiry_support_types` |
 
@@ -47,6 +47,7 @@ Set and export `DATABASE_URL` for these commands. The database user needs access
 
 - Home explains the three pillars and offers direct inquiry paths for donors, funders, and partners.
 - About includes the association’s history and an accountability section. Add approved board, registration, partner, and reporting details there when available.
+- Give Now (`/donate/quick`, linked from **Become a Donor** and the Donate page) takes an amount (preset or custom), one-time or monthly, a pillar or "where it's needed most", and the donor's name and contact details. It saves a `Pending` row in `donation_pledges`; nobody is charged. Staff see these under **Admin → Quick Donations**, where admins mark each one `Received` or `Cancelled`. To take payments, create a Stripe Checkout Session in the `POST /donate/quick` handler (`routes/public.js`, marked `STRIPE:`), store its id in `payment_reference`, and let a Stripe webhook mark the pledge `Received`.
 - Inquiry uses a single form with type-specific fields. PostgreSQL saves the inquiry as `New` and stores its pillar and support choices in the same transaction. The screen confirms successful receipt. If the contact name matches a staff account's full name, new inquiries get that person as owner. Email acknowledgments, staff notifications, and overdue follow-up tracking require the team's staff workflow.
 - Home's "Measurable Impact" numbers are calculated from approved field entries (`getPublishedResults` in `db/store.js`): people served in Education entries, and each business's latest approved headcount. Numbers with no data yet keep the figures built into `lib/results.js`.
 

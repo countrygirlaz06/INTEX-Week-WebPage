@@ -1,8 +1,9 @@
-// Pages anyone can open: Home, About, Our Businesses, Accountability, Donate, Inquiry.
+// Pages anyone can open: Home, About, Our Businesses, Accountability, Donate, Quick donation, Inquiry.
 const { Router } = require('express');
 const { randomUUID } = require('node:crypto');
 const content = require('../site-content');
 const { readInquiry, validateInquiry } = require('../inquiries');
+const { readPledge, validatePledge, presetAmounts, frequencies, designations } = require('../pledges');
 const { listProjects, getProject, PILLAR_LABEL } = require('../lib/projects');
 const { homeStats } = require('../lib/results');
 const { organizationJsonLd } = require('../lib/seo');
@@ -110,6 +111,65 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
     const cookies = (req.get('cookie') || '').split(';').map((cookie) => cookie.trim());
     if (!pool || !cookies.includes('srca_inquiry_receipt=1')) return res.redirect('/inquiry');
     return renderInquiry(res, { values: readInquiry({}), receipt: 'saved' });
+  });
+
+  // ---- Quick donation (/donate/quick): name, contact, amount, where it goes. Saved as a pledge. ----
+  function renderQuickDonate(res, { status = 200, values, errors = {}, receipt = null, submissionKey = randomUUID() }) {
+    return res.status(status).render('donate-quick', {
+      page: 'donate', title: 'Give Now | SR&C',
+      description: 'Make a quick gift to Solomon Rise & Care: choose an amount, once or monthly, and where it goes.',
+      values, errors, receipt, submissionKey, presetAmounts, frequencies, designations,
+    });
+  }
+
+  router.use('/donate/quick', (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+
+  router.get('/donate/quick', (req, res) => {
+    renderQuickDonate(res, { values: readPledge({ amount: req.query.amount || '50', designation: req.query.for }) });
+  });
+
+  router.post('/donate/quick', async (req, res) => {
+    const values = readPledge(req.body || {});
+    const errors = validatePledge(values);
+    const submittedKey = req.body?.submissionKey;
+    const submissionKey = typeof submittedKey === 'string' &&
+      /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(submittedKey) ? submittedKey : randomUUID();
+
+    if (req.body?.website) errors.form = 'Please leave the website field empty.';
+    if (Object.keys(errors).length) return renderQuickDonate(res, { status: 422, values, errors, submissionKey });
+
+    const receipt = { amountCents: values.amountCents, frequency: values.frequency, demo: demoMode };
+    if (demoMode) return renderQuickDonate(res, { values: readPledge({}), receipt });
+
+    try {
+      if (!pool) throw new Error('Database is not configured.');
+      const { savePledge } = require('../db/store');
+      await savePledge(pool, values, submissionKey);
+      // STRIPE: once connected, create a Checkout Session here (amount, monthly => mode 'subscription',
+      // client_reference_id = submissionKey), save its id in donation_pledges.payment_reference, and
+      // redirect to session.url instead. A Stripe webhook then sets the pledge's status to 'Received'.
+      res.cookie('srca_pledge_receipt', `${values.amountCents}.${values.frequency}`, {
+        httpOnly: true, sameSite: 'lax', secure: req.secure || app.get('env') === 'production', maxAge: 120_000, path: '/donate/quick/received',
+      });
+      return res.redirect(303, '/donate/quick/received');
+    } catch (error) {
+      console.error('Could not store donation pledge', error.code || error.name);
+      return renderQuickDonate(res, {
+        status: 503, values, submissionKey,
+        errors: { form: 'We couldn’t receive your gift details right now. Your answers are still here so you can try again.' },
+      });
+    }
+  });
+
+  router.get('/donate/quick/received', (req, res) => {
+    const cookie = (req.get('cookie') || '').split(';').map((c) => c.trim())
+      .find((c) => c.startsWith('srca_pledge_receipt='));
+    const match = cookie && /^srca_pledge_receipt=(\d{1,10})\.(one-time|monthly)$/.exec(cookie);
+    if (!pool || !match) return res.redirect('/donate/quick');
+    return renderQuickDonate(res, { values: readPledge({}), receipt: { amountCents: Number(match[1]), frequency: match[2] } });
   });
 
   return router;

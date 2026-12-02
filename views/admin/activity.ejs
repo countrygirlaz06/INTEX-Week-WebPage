@@ -7,7 +7,7 @@
   <div class="card"><div class="tblwrap"><table>
     <tr><th>When</th><th>Event</th><th>By</th><th>Account</th><th>Network address</th></tr>
     <% rows.forEach(function (r) { %>
-      <tr><td><%= new Date(r.occurred_at).toLocaleString('en-US') %></td><td><%= r.action.replace(/_/g, ' ') %></td><td><%= r.actor || '—' %></td><td><%= r.target || '—' %></td><td><%= r.ip || '—' %></td></tr>
+      <tr><td><%= new Date(r.occurred_at).toLocaleString('en-US') %></td><td><%= r.action.replace(/_/g, ' ') %><% if (r.action === 'pledge_status_changed' && r.detail) { %> (quick donation #<%= r.detail.pledge_id %> → <%= r.detail.status %>)<% } %></td><td><%= r.actor || '—' %></td><td><%= r.target || '—' %></td><td><%= r.ip || '—' %></td></tr>
     <% }) %>
   </table></div></div>
 </div></div>

@@ -251,6 +251,43 @@ CREATE TABLE IF NOT EXISTS inquiry_support_types (
 );
 
 -- ---------------------------------------------------------------------
+-- QUICK DONATIONS (pledges from /donate/quick)
+-- ---------------------------------------------------------------------
+-- One row per quick-donation form. This is a PLEDGE, not money received:
+-- staff follow up, and once the gift arrives they record it in donations
+-- and link it here (donation_id). Visitors don't need an account, so the
+-- donor's name and contact details live on this row, like inquiries.
+-- pillar_id NULL means "where it's needed most".
+-- payment_reference holds the Stripe Checkout session / payment id once
+-- online payment is connected.
+CREATE TABLE IF NOT EXISTS donation_pledges (
+  pledge_id           BIGSERIAL PRIMARY KEY,
+  submission_key      UUID NOT NULL UNIQUE,
+  first_name          VARCHAR(60) NOT NULL,
+  middle_name         VARCHAR(60),
+  last_name           VARCHAR(60) NOT NULL,
+  email               VARCHAR(254) NOT NULL,
+  phone               VARCHAR(40),
+  country             VARCHAR(120),
+  state_province      VARCHAR(120),
+  amount_cents        BIGINT NOT NULL CHECK (amount_cents > 0),
+  frequency           TEXT NOT NULL CHECK (frequency IN ('one-time', 'monthly')),
+  pillar_id           SMALLINT REFERENCES pillars (pillar_id),
+  note                VARCHAR(500),
+  newsletter_opt_in   BOOLEAN NOT NULL DEFAULT FALSE,
+  consent_to_contact  BOOLEAN NOT NULL CHECK (consent_to_contact),
+  received_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  status              TEXT NOT NULL DEFAULT 'Pending'
+                      CHECK (status IN ('Pending', 'Received', 'Cancelled')),
+  payment_reference   TEXT UNIQUE,
+  donation_id         BIGINT REFERENCES donations (donation_id) ON DELETE SET NULL,
+  updated_by          BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  updated_at          TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS donation_pledges_received_idx ON donation_pledges (received_at DESC);
+CREATE INDEX IF NOT EXISTS donation_pledges_email_idx ON donation_pledges (lower(email));
+
+-- ---------------------------------------------------------------------
 -- LOGIN SESSIONS (infrastructure, not in the ERD)
 -- ---------------------------------------------------------------------
 -- connect-pg-simple keeps sessions here so every Elastic Beanstalk

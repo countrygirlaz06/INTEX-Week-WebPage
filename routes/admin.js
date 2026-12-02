@@ -11,6 +11,7 @@ const { inquiryTypes } = require('../site-content');
 
 const INVITE_HOURS = 72;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PLEDGE_STATUSES = ['Pending', 'Received', 'Cancelled']; // must match donation_pledges.status in db/schema.sql
 
 module.exports = function adminRoutes({ pool, auth, csrf }) {
   const router = Router();
@@ -59,6 +60,38 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     res.render('admin/inquiries', {
       page: 'admin', section: 'inquiries', title: 'Inquiries | SR&C Admin', rows, inquiryTypes,
     });
+  });
+
+  // Quick donations: every /donate/quick pledge, newest first. Anyone in the admin area can look;
+  // only admins change the status (Pending -> Received once the money arrives, or Cancelled).
+  router.get('/admin/donations', viewers, async (req, res) => {
+    const rows = (await pool.query(
+      `SELECT d.*, concat_ws(' ', d.first_name, d.middle_name, d.last_name) AS name,
+              p.label AS pillar, concat_ws(' ', u.first_name, u.last_name) AS updated_by_name
+         FROM srca.donation_pledges d
+         LEFT JOIN srca.pillars p USING (pillar_id)
+         LEFT JOIN srca.users u ON u.user_id = d.updated_by
+        ORDER BY d.received_at DESC
+        LIMIT 500`,
+    )).rows;
+    res.render('admin/donations', {
+      page: 'admin', section: 'donations', title: 'Quick Donations | SR&C Admin', rows,
+      statuses: PLEDGE_STATUSES, canEdit: req.user.role_key === 'admin',
+    });
+  });
+
+  router.post('/admin/donations/:id/status', adminOnly, csrf.verify, async (req, res) => {
+    const id = Number(req.params.id);
+    const status = String(req.body.status || '');
+    if (!Number.isInteger(id) || !PLEDGE_STATUSES.includes(status)) return res.redirect('/admin/donations');
+    const { rowCount } = await pool.query(
+      `UPDATE srca.donation_pledges SET status = $2, updated_by = $3, updated_at = now()
+        WHERE pledge_id = $1 AND status <> $2`,
+      [id, status, req.user.user_id],
+    );
+    if (rowCount) await audit(pool, req, 'pledge_status_changed', null, { pledge_id: id, status });
+    req.session.flash = { type: 'ok', text: rowCount ? `Donation marked ${status}.` : 'No change.' };
+    return res.redirect('/admin/donations');
   });
 
   // Create an account and send the invitation.

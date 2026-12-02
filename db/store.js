@@ -83,4 +83,26 @@ async function getPublishedResults(pool) {
   return Object.fromEntries(rows.filter((row) => row.total !== null).map((row) => [row.metric, row]));
 }
 
-module.exports = { saveInquiry, getPublishedResults };
+// Quick donation form. Retrying the same form (same submission_key) doesn't add a second row.
+// designation 'needed-most' has no pillar, so pillar_id stays NULL.
+async function savePledge(pool, pledge, submissionKey) {
+  const { rows } = await pool.query(
+    `INSERT INTO srca.donation_pledges (
+       submission_key, first_name, middle_name, last_name, email, phone, country, state_province,
+       amount_cents, frequency, pillar_id, note, newsletter_opt_in, consent_to_contact
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+       (SELECT pillar_id FROM srca.pillars WHERE pillar_key = $11), $12, $13, $14)
+     ON CONFLICT (submission_key) DO NOTHING
+     RETURNING pledge_id`,
+    [
+      submissionKey, pledge.firstName, pledge.middleName || null, pledge.lastName, pledge.email,
+      pledge.phone || null,
+      (pledge.country === 'Other' ? pledge.otherCountry : pledge.country) || null,
+      pledge.state || null, pledge.amountCents, pledge.frequency, pledge.designation,
+      pledge.note || null, pledge.newsletter, pledge.consent,
+    ],
+  );
+  return rows[0]?.pledge_id ?? null;
+}
+
+module.exports = { saveInquiry, savePledge, getPublishedResults };

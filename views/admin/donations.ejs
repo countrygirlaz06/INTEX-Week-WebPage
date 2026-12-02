@@ -1,0 +1,58 @@
+<%- include('../partials/head', { page: 'admin' }) %>
+<%
+  // Pending = someone needs to follow up; Received = money arrived; Cancelled = not going ahead
+  const statusClass = (s) => (s === 'Pending' ? 'tag pend' : s === 'Received' ? 'tag' : 'tag sync');
+  const pending = rows.filter((r) => r.status === 'Pending');
+  const pendingCents = pending.reduce((sum, r) => sum + Number(r.amount_cents), 0);
+%>
+<div style="display:flex;flex-wrap:wrap">
+<%- include('_side') %>
+<div style="flex:999 1 620px;min-width:0;padding:32px;box-sizing:border-box">
+  <h1 style="font-size:32px">Quick Donations</h1>
+  <p class="lead" style="margin-bottom:20px">
+    Gifts pledged on the <a href="/donate/quick">Give Now</a> page, newest first. These are not payments yet:
+    follow up with each person, then mark the gift <strong>Received</strong> once the money arrives.
+    <%= rows.length %> total<% if (pending.length) { %>, <strong><%= pending.length %> pending (<%= money(pendingCents) %>)</strong><% } %>.
+  </p>
+  <div class="card"><div class="tblwrap"><table>
+    <tr><th>Received</th><th>Name</th><th>Amount</th><th>For</th><th>Country</th><th>Status</th></tr>
+    <% if (!rows.length) { %>
+      <tr><td colspan="6">No quick donations yet.</td></tr>
+    <% } %>
+    <% rows.forEach(function (r) { %>
+      <tr style="vertical-align:top">
+        <td style="white-space:nowrap"><%= new Date(r.received_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) %></td>
+        <td>
+          <details>
+            <summary style="cursor:pointer;font-weight:600"><%= r.name %></summary>
+            <div style="margin-top:8px;font-size:14px;line-height:1.5;max-width:46ch">
+              <a href="mailto:<%= r.email %>"><%= r.email %></a><% if (r.phone) { %><br><%= r.phone %><% } %>
+              <% if (r.state_province) { %><br><%= r.state_province %><% } %>
+              <br>Newsletter: <%= r.newsletter_opt_in ? 'yes' : 'no' %>
+              <% if (r.payment_reference) { %><br>Payment ref: <%= r.payment_reference %><% } %>
+              <% if (r.updated_by_name) { %><br>Last updated by <%= r.updated_by_name %><% } %>
+              <% if (r.note) { %><p style="margin:8px 0 0;white-space:pre-wrap"><%= r.note %></p><% } %>
+            </div>
+          </details>
+        </td>
+        <td style="white-space:nowrap"><b><%= money(r.amount_cents) %></b><%= r.frequency === 'monthly' ? ' / month' : '' %></td>
+        <td><%= r.pillar || 'Where needed most' %></td>
+        <td><%= r.country || '—' %></td>
+        <td style="white-space:nowrap">
+          <% if (canEdit) { %>
+            <form class="inline" method="post" action="/admin/donations/<%= r.pledge_id %>/status">
+              <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+              <select name="status" aria-label="Status for <%= r.name %>" style="width:auto;margin:0">
+                <% statuses.forEach(function (s) { %><option <%= r.status === s ? 'selected' : '' %>><%= s %></option><% }) %>
+              </select>
+              <button class="linkbtn" type="submit">Save</button>
+            </form>
+          <% } else { %>
+            <span class="<%= statusClass(r.status) %>"><%= r.status %></span>
+          <% } %>
+        </td>
+      </tr>
+    <% }) %>
+  </table></div></div>
+</div></div>
+<%- include('../partials/footer') %>
