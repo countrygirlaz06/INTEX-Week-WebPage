@@ -63,7 +63,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 th{text-align:left;padding:10px 10px;border-bottom:2px solid #e8dfc8;color:#33443f;font-size:12.5px;text-transform:uppercase;letter-spacing:.05em}
 td{padding:12px 10px;border-bottom:1px solid #eee6d2}
 label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px;color:#1b2a26}
-input[type=text],input[type=email],input[type=password],select,textarea{width:100%;box-sizing:border-box;padding:12px;border:1px solid #7d8a85;border-radius:10px;font:14px Inter,sans-serif;background:#fff;color:#1b2a26}
+input[type=text],input[type=email],input[type=password],input[type=tel],select,textarea{width:100%;box-sizing:border-box;padding:12px;border:1px solid #7d8a85;border-radius:10px;font:14px Inter,sans-serif;background:#fff;color:#1b2a26}
 .chips{display:flex;gap:10px;flex-wrap:wrap}
 .chip{border:1.5px solid #1d4a42;border-radius:999px;padding:10px 20px;font-weight:600;color:#1d4a42;background:#fffdf7}
 .chip.sel{background:#1d4a42;color:#fff}

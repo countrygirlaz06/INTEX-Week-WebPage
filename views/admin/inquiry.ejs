@@ -13,7 +13,7 @@
         <dt>Owner</dt><dd><%= inquiry.owner || 'Unassigned' %></dd>
         <dt>Email</dt><dd><a href="mailto:<%= encodeURIComponent(inquiry.email) %>"><%= inquiry.email %></a></dd>
         <dt>Phone</dt><dd><%= inquiry.phone || 'Not provided' %></dd>
-        <dt>Location</dt><dd><%= [inquiry.region, inquiry.country].filter(Boolean).join(', ') %></dd>
+        <dt>Location</dt><dd><%= [inquiry.state_province, inquiry.country].filter(Boolean).join(', ') %></dd>
         <dt>Role</dt><dd><%= inquiry.role || 'Not provided' %></dd>
         <% if (inquiry.giving_range) { %><dt>Giving range</dt><dd><%= inquiry.giving_range %></dd><% } %>
         <% if (inquiry.university_program) { %><dt>University program</dt><dd><%= inquiry.university_program %></dd><% } %>

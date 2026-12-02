@@ -32,22 +32,22 @@ before(async () => {
   assert.equal(existing.rows[0].schema, null, 'Refusing to test against an existing srca database.');
   const schema = await fs.readFile(path.join(__dirname, '../db/schema.sql'), 'utf8');
   await db.query(schema.replace(/^BEGIN;$/m, '').replace(/^COMMIT;$/m, ''));
-  await db.query(`INSERT INTO srca.users (user_id, role_id, email, full_name, password_hash, status, must_change_password)
-    SELECT 1, role_id, 'staff@example.test', 'Staff member', 'unused', 'active', false FROM srca.roles WHERE role_key = 'admin';
-    INSERT INTO srca.users (user_id, role_id, email, full_name, password_hash, status, must_change_password)
-    SELECT 2, role_id, 'field@example.test', 'Field employee', 'unused', 'active', false FROM srca.roles WHERE role_key = 'employee';
-    INSERT INTO srca.users (user_id, role_id, email, full_name, password_hash, status)
-    SELECT 3, role_id, 'invited@example.test', 'Invited employee', 'unused', 'invited' FROM srca.roles WHERE role_key = 'employee';
-    INSERT INTO srca.users (user_id, role_id, email, full_name, password_hash, status)
-    SELECT 4, role_id, 'disabled@example.test', 'Disabled employee', 'unused', 'disabled' FROM srca.roles WHERE role_key = 'employee';
+  await db.query(`INSERT INTO srca.users (user_id, role_id, email, first_name, last_name, password_hash, status, must_change_password)
+    SELECT 1, role_id, 'staff@example.test', 'Staff', 'member', 'unused', 'active', false FROM srca.roles WHERE role_key = 'admin';
+    INSERT INTO srca.users (user_id, role_id, email, first_name, last_name, password_hash, status, must_change_password)
+    SELECT 2, role_id, 'field@example.test', 'Field', 'employee', 'unused', 'active', false FROM srca.roles WHERE role_key = 'employee';
+    INSERT INTO srca.users (user_id, role_id, email, first_name, last_name, password_hash, status)
+    SELECT 3, role_id, 'invited@example.test', 'Invited', 'employee', 'unused', 'invited' FROM srca.roles WHERE role_key = 'employee';
+    INSERT INTO srca.users (user_id, role_id, email, first_name, last_name, password_hash, status)
+    SELECT 4, role_id, 'disabled@example.test', 'Disabled', 'employee', 'unused', 'disabled' FROM srca.roles WHERE role_key = 'employee';
     INSERT INTO srca.projects (project_id, pillar_id, slug, name, kind, summary, body, image)
     SELECT 1, pillar_id, 'test-project', 'Education project', 'project', '', '', '' FROM srca.pillars WHERE pillar_key = 'education'`);
   await db.query(`UPDATE srca.users SET created_at = now() - make_interval(days => (5 - user_id)::int)`);
   await db.query("SELECT setval('srca.users_user_id_seq', 4)");
   for (const [status, owner, days] of [['New', null, 4], ['New', 1, 1], ['Contacted', null, 6], ['Closed', null, 8]]) {
     const { rows } = await db.query(`INSERT INTO srca.inquiries
-      (submission_key, inquiry_type, contact_name, email, country, message, consent_to_contact, source_page, status, owner_id, received_at)
-      VALUES ($1, 'partner', $2, 'contact@example.test', 'Solomon Islands', $3, true, 'inquiry', $4, $5, now() - make_interval(days => $6)) RETURNING inquiry_id`,
+      (submission_key, inquiry_type, first_name, last_name, email, country, state_province, phone, message, consent_to_contact, source_page, status, owner_id, received_at)
+      VALUES ($1, 'partner', $2, 'Example', 'contact@example.test', 'Solomon Islands', 'Guadalcanal', '+677 12345', $3, true, 'inquiry', $4, $5, now() - make_interval(days => $6)) RETURNING inquiry_id`,
     [randomUUID(), '<script>Contact</script>', 'First line\n<img src=x onerror=alert(1)>', status, owner, days]);
     if (status === 'New' && !owner) contactId = rows[0].inquiry_id;
   }
@@ -69,6 +69,7 @@ before(async () => {
     Object.assign(res.locals, { user: req.user, roleTabs: ROLE_INFO[role]?.tabs || [], flash: null });
     next();
   });
+  app.use(require('../lib/seo').middleware);
   app.use(express.urlencoded({ extended: false }), csrf.attach);
   // Exercise transaction-backed routes inside the outer rollback-only fixture transaction.
   let transactionNumber = 0;
@@ -99,6 +100,16 @@ after(async () => {
 
 const request = (url, role = 'admin', options = {}) => fetch(origin + url, {
   redirect: 'manual', ...options, headers: { 'x-test-role': role, ...options.headers },
+});
+
+test('test setup applies the current split-name schema without legacy name columns', async () => {
+  for (const [table, legacy] of [['users', 'full_name'], ['inquiries', 'contact_name']]) {
+    const { rows } = await db.query(`SELECT column_name FROM information_schema.columns
+      WHERE table_schema = 'srca' AND table_name = $1`, [table]);
+    const columns = rows.map(row => row.column_name);
+    for (const name of ['first_name', 'middle_name', 'last_name']) assert.ok(columns.includes(name), `${table}.${name}`);
+    assert.ok(!columns.includes(legacy), `${table}.${legacy} must not be needed by the dashboard`);
+  }
 });
 
 test('overview totals, priority and employee activity reflect stored records', async () => {
@@ -146,6 +157,22 @@ test('inquiry pages escape submitted content and handle invalid or missing IDs',
   const detail = await (await request(`/admin/inquiries/${contactId}`)).text();
   assert.ok(detail.includes('&lt;img src=x onerror=alert(1)&gt;'));
   for (const id of ['abc', '0', '-1', '999999', '9223372036854775808']) assert.equal((await request(`/admin/inquiries/${id}`)).status, 404);
+});
+
+test('filtered inquiry queue retains expanded contact details from main', async () => {
+  const result = await inquiryList(db, inquiryFilters({ status: 'New', owner: 'unassigned' }));
+  const inquiry = result.inquiries[0];
+  assert.equal(inquiry.contact_name, '<script>Contact</script> Example');
+  assert.equal(inquiry.email, 'contact@example.test');
+  assert.equal(inquiry.phone, '+677 12345');
+  assert.deepEqual(inquiry.pillars, ['Education']);
+  assert.deepEqual(inquiry.support, ['Mentoring']);
+  const html = await (await request('/admin/inquiries?status=New&owner=unassigned')).text();
+  for (const value of ['<details>', 'contact@example.test', '+677 12345', 'Guadalcanal, Solomon Islands', 'Education', 'Mentoring', 'Unassigned', '&lt;img src=x onerror=alert(1)&gt;']) {
+    assert.ok(html.includes(value), value);
+  }
+  const detail = await (await request(`/admin/inquiries/${contactId}`)).text();
+  assert.ok(detail.includes('Guadalcanal'));
 });
 
 test('existing account mutations remain admin-only and CSRF-protected', async () => {
@@ -196,6 +223,23 @@ test('account list defaults to all accounts sorted recent and filters safely', a
   assert.ok(html.includes('Full name'));
   const empty = await (await request('/admin/users?q=nonexistent-person')).text();
   assert.ok(empty.includes('No accounts match these filters.'));
+});
+
+test('account name sorting and search include middle names while preserving phone display', async () => {
+  await db.query('SAVEPOINT split_names');
+  try {
+    await db.query("UPDATE srca.users SET middle_name = 'Jane', phone = '+677 98765' WHERE user_id = 2");
+    const sorted = await userList.list(db, userList.filters({ sort: 'name' }));
+    assert.deepEqual(sorted.accounts.map(a => a.full_name), ['Disabled employee', 'Field Jane employee', 'Invited employee', 'Staff member']);
+    const found = await userList.list(db, userList.filters({ q: 'Field Jane' }));
+    assert.deepEqual(found.accounts.map(a => a.user_id), ['2']);
+    const account = await userList.find(db, '2');
+    assert.equal(account.full_name, 'Field Jane employee');
+    assert.equal(account.phone, '+677 98765');
+    const html = await (await request('/admin/users?q=Field+Jane')).text();
+    assert.ok(html.includes('Field Jane employee'));
+    assert.ok(html.includes('+677 98765'));
+  } finally { await db.query('ROLLBACK TO SAVEPOINT split_names'); }
 });
 
 test('Manage is admin-only and opening the form does not edit the record', async () => {
@@ -311,22 +355,31 @@ test('Create account has its own page, validates there, and returns to the filte
     assert.equal(page.status, 200);
     const html = await page.text();
     assert.ok(html.includes('<h1>Create account</h1>'));
-    assert.ok(html.includes('name="full_name"'));
+    assert.ok(html.includes('name="first_name"'));
+    assert.ok(html.includes('name="middle_name"'));
+    assert.ok(html.includes('name="last_name"'));
+    assert.ok(html.includes('name="phone"'));
+    assert.ok(!html.includes('name="full_name"'));
+    assert.ok(html.includes('data-first="&lt;script&gt;Contact&lt;/script&gt;"'));
+    assert.ok(html.includes('data-last="Example"'));
+    assert.ok(html.includes('data-phone="+677 12345"'));
     for (const role of ['editor', 'viewer', 'employee', 'partner']) assert.equal((await request('/admin/users/new', role)).status, 403);
     const post = (values) => request('/admin/users', 'admin', {
       method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ _csrf: 'test-session-token', role_key: 'employee', sort: 'oldest', role: 'employee', ...values }).toString(),
     });
-    const invalid = await post({ full_name: 'Mary Jane van der Berg', email: 'bad-email' });
+    const invalid = await post({ first_name: 'Mary', middle_name: 'Jane', last_name: 'van der Berg', phone: '+677 12345', email: 'bad-email' });
     assert.equal(invalid.status, 422);
     const invalidHtml = await invalid.text();
     assert.ok(invalidHtml.includes('<h1>Create account</h1>'));
-    assert.ok(invalidHtml.includes('Mary Jane van der Berg'));
-    const saved = await post({ full_name: 'Mary Jane van der Berg', email: 'mary-jane@example.test', send_email: 'no' });
+    assert.ok(invalidHtml.includes('value="Mary"'));
+    assert.ok(invalidHtml.includes('value="van der Berg"'));
+    const saved = await post({ first_name: 'Mary', middle_name: 'Jane', last_name: 'van der Berg', phone: '+677 12345', email: 'mary-jane@example.test', send_email: 'no' });
     assert.equal(saved.status, 302);
     assert.equal(saved.headers.get('location'), '/admin/users?sort=oldest&role=employee');
-    const account = (await db.query("SELECT full_name, password_hash FROM srca.users WHERE email='mary-jane@example.test'")).rows[0];
-    assert.equal(account.full_name, 'Mary Jane van der Berg');
+    const account = (await db.query("SELECT first_name, middle_name, last_name, phone, password_hash FROM srca.users WHERE email='mary-jane@example.test'")).rows[0];
+    assert.equal([account.first_name, account.middle_name, account.last_name].join(' '), 'Mary Jane van der Berg');
+    assert.equal(account.phone, '+677 12345');
     assert.ok(account.password_hash.startsWith('$2'));
     assert.ok((await (await request('/admin/users')).text()).includes('Mary Jane van der Berg'));
   } finally { await db.query('ROLLBACK TO SAVEPOINT create_page'); }

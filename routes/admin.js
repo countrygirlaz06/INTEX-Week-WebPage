@@ -55,7 +55,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
       page: 'admin', section: 'users', title: 'Create Account | SR&C Admin',
       filters, listQuery: users.queryString(filters), roleKeys, ROLE_INFO,
       contacts: await recentInquiryContacts(pool),
-      form: { full_name: '', email: '', organization: '', role_key: 'partner' }, formError: '', ...extra,
+      form: { first_name: '', middle_name: '', last_name: '', phone: '', email: '', organization: '', role_key: 'partner' }, formError: '', ...extra,
     };
   }
 
@@ -137,7 +137,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     const filters = dashboard.inquiryFilters(req.query);
     res.render('admin/inquiries', {
       page: 'admin', section: 'inquiries', title: 'Inquiries | SR&C Admin',
-      filters, statuses: dashboard.INQUIRY_STATUSES, ...(await dashboard.inquiryList(pool, filters)),
+      filters, statuses: dashboard.INQUIRY_STATUSES, inquiryTypes, ...(await dashboard.inquiryList(pool, filters)),
     });
   });
 
@@ -165,25 +165,6 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     res.render('admin/activity', { page: 'admin', section: 'activity', title: 'Activity | SR&C Admin', rows });
   });
 
-  // Lite CRM: every inquiry-form submission, newest first. Read-only for now (a view over the
-  // inquiries table); pillars and support types come back as readable labels.
-  router.get('/admin/inquiries', viewers, async (req, res) => {
-    const rows = (await pool.query(
-      `SELECT i.*, concat_ws(' ', i.first_name, i.middle_name, i.last_name) AS name, concat_ws(' ', u.first_name, u.middle_name, u.last_name) AS owner,
-              (SELECT string_agg(p.label, ', ' ORDER BY p.pillar_id) FROM srca.inquiry_pillars ip
-                 JOIN srca.pillars p USING (pillar_id) WHERE ip.inquiry_id = i.inquiry_id) AS pillars,
-              (SELECT string_agg(s.label, ', ' ORDER BY s.support_type_id) FROM srca.inquiry_support_types ist
-                 JOIN srca.support_types s USING (support_type_id) WHERE ist.inquiry_id = i.inquiry_id) AS support
-         FROM srca.inquiries i
-         LEFT JOIN srca.users u ON u.user_id = i.owner_id
-        ORDER BY i.received_at DESC
-        LIMIT 500`,
-    )).rows;
-    res.render('admin/inquiries', {
-      page: 'admin', section: 'inquiries', title: 'Inquiries | SR&C Admin', rows, inquiryTypes,
-    });
-  });
-
   // Create an account and send the invitation.
   router.post('/admin/users', adminOnly, csrf.verify, async (req, res) => {
     const form = {
@@ -198,8 +179,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     const sendEmail = req.body.send_email === 'yes';
     let temp = String(req.body.temp_password || '').trim();
 
-
-     if (!form.first_name || !form.last_name) {
+    if (!form.first_name || !form.last_name) {
       return res.status(422).render(
         'admin/create-user',
         await createData(req, {
@@ -227,7 +207,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
           formError: 'Choose an account type.',
         }),
       );
-    } 
+    }
 
     if (!temp) temp = passwords.generateTemporaryPassword();
     if (temp.length < 8 || Buffer.byteLength(temp) > 72) {
