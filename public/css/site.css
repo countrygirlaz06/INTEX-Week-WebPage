@@ -63,7 +63,7 @@ a{color:#1d4a42}
 .foot .fw{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:28px;font-size:13.5px}
 .foot h2{color:#fff;font-size:15px;margin-bottom:8px}
 .foot p{margin:0 0 4px}
-.foot a{color:#f2c879}
+.foot a{color:#fff;text-decoration:underline}
 .tag{display:inline-block;background:#e3eee4;color:#16413a;border-radius:999px;padding:3px 11px;font-size:12px;font-weight:600}
 .tag.pend{background:#fbe9d9;color:#6b3a14}
 .tag.sync{background:#e1ecf5;color:#1c3f66}
