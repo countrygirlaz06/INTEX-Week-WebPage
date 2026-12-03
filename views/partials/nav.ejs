@@ -49,4 +49,12 @@
       <% if (!user) { %><div class="sn-cta"><a class="btn line" href="/login">Log In</a></div><% } %>
     </nav>
   </div>
+  <% if (flash?.toast) { %>
+  <div class="reply-toast" data-reply-toast>
+    <span class="reply-toast-icon"><%- icon('check', 20) %></span>
+    <p role="status"><%= flash.text %></p>
+    <button class="icon-button" type="button" data-dismiss-reply-toast aria-label="Dismiss reply confirmation" hidden><%- icon('close', 18) %></button>
+  </div>
+  <script src="/assets/js/inquiry-reply-toast.js" defer></script>
+  <% } %>
 </header>

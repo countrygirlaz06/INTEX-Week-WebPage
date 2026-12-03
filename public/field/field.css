@@ -334,6 +334,7 @@ a.btn-small { display: inline-flex; align-items: center; color: #fff; font-weigh
 .get-hero h1 { margin: .8rem 0 .4rem; font-size: 1.4rem; text-transform: uppercase; letter-spacing: .04em; }
 .get-hero p { margin: 0 auto 1.1rem; max-width: 26rem; }
 .btn-big { width: 100%; min-height: 58px; font-size: 1.05rem; background: var(--go); text-transform: uppercase; letter-spacing: .06em; }
+#install { background: var(--bar); } /* install page: same SR&C green as the header */
 .install-help { margin: .9rem 0 0; font-weight: 700; }
 .get h3 { font-size: .85rem; margin: 1rem 0 .3rem; text-transform: uppercase; letter-spacing: .06em; }
 .get ol { margin: 0; padding-left: 1.3rem; }

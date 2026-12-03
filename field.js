@@ -469,7 +469,16 @@ self.addEventListener('activate', (e) => e.waitUntil(
     res.set('Cache-Control', 'no-store');
     next();
   });
-  router.use('/admin/photos', staffOnly, express.static(photoDir));
+  // A photo whose consent was withdrawn is never served, even from an old link.
+  router.use('/admin/photos', staffOnly, async (req, res, next) => {
+    try {
+      const fileName = decodeURIComponent(req.path.replace(/^\//, ''));
+      if (fileName && await store.photoWithdrawn(fileName)) return res.status(404).send('Not found');
+    } catch (error) {
+      return res.status(400).send('Bad request');
+    }
+    return next();
+  }, express.static(photoDir));
 
   router.get('/admin/field-entries', staffOnly, async (req, res) => {
     try {
@@ -493,6 +502,7 @@ self.addEventListener('activate', (e) => e.waitUntil(
     res.render('admin/field-entry', {
       page: 'admin', section: 'field-entries', title: 'Field Entry | SR&C Admin', entry, ...fieldView,
       canReview: !pool || req.user?.role_key === 'admin',
+      canWithdraw: !pool || ['admin', 'editor'].includes(req.user?.role_key),
     });
   });
 
@@ -505,6 +515,29 @@ self.addEventListener('activate', (e) => e.waitUntil(
   // the list's script sends X-Requested-With: fetch and gets JSON back, so
   // the page doesn't reload between decisions; without JavaScript it's a
   // normal form post that comes back to the list.
+  // Withdraw consent for a story or one photo (admins and editors). It comes off the public site
+  // straight away; this can't be undone from the admin area, so the page asks first.
+  const editorsOnly = pool && auth ? auth.requireRole('admin', 'editor') : (req, res, next) => next();
+  router.post('/admin/field-entries/:id/withdraw', editorsOnly, verifyCsrf, async (req, res) => {
+    const id = req.params.id;
+    const photoId = String(req.body.photo_id || '');
+    if (!fieldView.validId(id) || (photoId && !fieldView.validId(photoId))) return res.redirect('/admin/field-entries');
+    try {
+      const changed = photoId ? await store.withdrawPhoto(id, photoId) : await store.withdrawStory(id);
+      if (changed && pool) {
+        await audit(pool, req, photoId ? 'photo_consent_withdrawn' : 'story_consent_withdrawn', null,
+          photoId ? { entry_id: id, photo_id: photoId } : { entry_id: id });
+      }
+      req.session.flash = { type: 'ok', text: !changed ? 'No change.' : photoId
+        ? 'Photo consent withdrawn. The photo is hidden and no longer used on the public site.'
+        : 'Story consent withdrawn. The story is hidden and no longer used on the public site.' };
+    } catch (error) {
+      console.error('[field] withdraw failed', error.code || error.name);
+      req.session.flash = { type: 'err', text: 'Could not withdraw consent. Try again.' };
+    }
+    return res.redirect(`/admin/field-entries/${id}`);
+  });
+
   router.post('/admin/field-entries/:id/review', adminOnly, verifyCsrf, async (req, res) => {
     const id = req.params.id;
     const status = REVIEW[req.body.decision];

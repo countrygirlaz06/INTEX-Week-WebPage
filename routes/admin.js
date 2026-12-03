@@ -273,16 +273,23 @@ module.exports = function adminRoutes({
     }
     if (claim === 'duplicate') return failReply(409, 'This reply has already been submitted. Check the activity log before sending another reply.', { locked: true });
 
+    let result;
     try {
-      const result = await inquiryMailer.send({ address: recipient }, { subject, text: body }, { replyTo: contact.email });
+      result = await inquiryMailer.send({ address: recipient }, { subject, text: body }, { replyTo: contact.email });
       if (!result.delivered) throw new Error('Email not accepted');
     } catch (error) {
       console.error('Could not confirm inquiry reply send', error.code || error.name);
       await audit(pool, req, 'inquiry_reply_unconfirmed', null, { inquiry_id: id });
       return failReply(502, 'The email service could not confirm this send. Check with your team before sending the reply again.', { locked: true });
     }
-    await audit(pool, req, 'inquiry_reply_sent', null, { inquiry_id: id });
-    req.session.flash = { type: 'ok', text: 'Reply submitted to the email service.' };
+    await audit(pool, req, 'inquiry_reply_sent', null, {
+      inquiry_id: id, mail_provider: result.provider, message_id: result.messageId,
+    });
+    req.session.flash = {
+      type: 'ok', toast: true, text: result.provider === 'ses'
+        ? 'Amazon SES accepted the reply for delivery.'
+        : 'Reply sent to the email service.',
+    };
     return res.redirect(303, `/admin/inquiries/${id}#inquiry-reply`);
   });
 

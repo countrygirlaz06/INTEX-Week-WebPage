@@ -18,6 +18,12 @@
     </dl><% } else if (entry.entry_type === 'story') { %>
       <% if (entry.story_withdrawn_at) { %><p class="field-consent-warning">Story consent withdrawn <%= fieldWhen(entry.story_withdrawn_at) %>. Story content is hidden.</p><% } else { %><p class="field-text"><%= entry.story || 'No story text recorded.' %></p><% } %>
       <p class="hint">Consent from <%= entry.consent_by || 'Not recorded' %> · <%= fieldWhen(entry.consent_at) %></p>
+      <% if (typeof canWithdraw !== 'undefined' && canWithdraw && !entry.story_withdrawn_at) { %>
+      <form class="field-withdraw" method="post" action="/admin/field-entries/<%= entry.id %>/withdraw" data-confirm="Withdraw consent for this story? It will be hidden and taken off the public site.">
+        <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+        <button class="linkbtn" type="submit">Withdraw Story Consent</button>
+      </form>
+      <% } %>
     <% } else { %><p class="field-key-number"><%= entry.people_served ?? 'Not recorded' %></p><% } %>
   </section>
 
@@ -36,7 +42,14 @@
         <% if (photo.withdrawn_at) { %><p class="field-consent-warning">Photo <%= index + 1 %>: consent withdrawn <%= fieldWhen(photo.withdrawn_at) %>. Photo hidden.</p><% } else { %>
           <a href="/admin/photos/<%= encodeURIComponent(photo.file_name) %>" target="_blank" rel="noopener"><img src="/admin/photos/<%= encodeURIComponent(photo.file_name) %>" loading="lazy" alt="Photo <%= index + 1 %> for <%= projectName(entry) %>"></a>
         <% } %>
-        <figcaption><strong>Photo <%= index + 1 %></strong><br>Consent: <%= photo.consent_by || 'Not recorded' %><br><%= fieldWhen(photo.consent_at) %><% if (photo.shows_children) { %><br>Includes children · Guardian consent: <%= photo.guardian_consent ? 'Yes' : 'Not recorded' %><% } %></figcaption>
+        <figcaption><strong>Photo <%= index + 1 %></strong><br>Consent: <%= photo.consent_by || 'Not recorded' %><br><%= fieldWhen(photo.consent_at) %><% if (photo.shows_children) { %><br>Includes children · Guardian consent: <%= photo.guardian_consent ? 'Yes' : 'Not recorded' %><% } %>
+        <% if (typeof canWithdraw !== 'undefined' && canWithdraw && !photo.withdrawn_at) { %>
+        <form class="field-withdraw" method="post" action="/admin/field-entries/<%= entry.id %>/withdraw" data-confirm="Withdraw consent for photo <%= index + 1 %>? It will be hidden and taken off the public site.">
+          <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+          <input type="hidden" name="photo_id" value="<%= photo.id %>">
+          <button class="linkbtn" type="submit">Withdraw Photo Consent</button>
+        </form>
+        <% } %></figcaption>
       </figure><% }) %>
     </div><% } %>
   </section>

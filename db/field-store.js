@@ -293,8 +293,41 @@ function createFieldStore(pool) {
     return { old_status: oldStatus };
   }
 
+  // Consent withdrawn: the story or photo comes off the public site and is hidden in the admin
+  // area. The consent record (who agreed and when) is kept. Returns false if nothing changed.
+  async function withdrawStory(id) {
+    if (pool) {
+      const { rowCount } = await pool.query(`UPDATE srca.field_entries SET story_withdrawn_at = now()
+        WHERE entry_id = $1 AND entry_type = 'story' AND story_withdrawn_at IS NULL`, [id]);
+      return rowCount > 0;
+    }
+    const entry = mem.entries.find((e) => String(e.id) === String(id) && e.entry_type === 'story' && !e.story_withdrawn_at);
+    if (entry) entry.story_withdrawn_at = new Date();
+    return Boolean(entry);
+  }
+
+  async function withdrawPhoto(entryId, photoId) {
+    if (pool) {
+      const { rowCount } = await pool.query(`UPDATE srca.field_photos SET withdrawn_at = now()
+        WHERE photo_id = $1 AND entry_id = $2 AND withdrawn_at IS NULL`, [photoId, entryId]);
+      return rowCount > 0;
+    }
+    const entry = mem.entries.find((e) => String(e.id) === String(entryId));
+    const photo = entry && mem.photos.find((p) => String(p.id) === String(photoId) && p.entry_client_id === entry.client_id && !p.withdrawn_at);
+    if (photo) photo.withdrawn_at = new Date();
+    return Boolean(photo);
+  }
+
+  async function photoWithdrawn(fileName) {
+    if (pool) {
+      const { rows } = await pool.query('SELECT withdrawn_at FROM srca.field_photos WHERE file_name = $1', [fileName]);
+      return Boolean(rows[0]?.withdrawn_at);
+    }
+    return Boolean(mem.photos.find((p) => p.file_name === fileName)?.withdrawn_at);
+  }
+
   return {
-    reviewEntry,
+    reviewEntry, withdrawStory, withdrawPhoto, photoWithdrawn,
     getEntry, addEntry, updateEntry, listChanged, entryExists, photoExists, addPhoto, listEntries, getAdminEntry, mode,
   };
 }
