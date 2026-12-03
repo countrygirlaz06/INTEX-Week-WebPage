@@ -13,9 +13,9 @@
   </figure>
 
   <section id="project-locations" aria-labelledby="locations-heading">
-    <h2 id="locations-heading">Projects by area</h2>
+    <h2 id="locations-heading">Projects by Area</h2>
     <div class="view-controls" data-view-controls role="group" aria-label="Filter projects by area" hidden>
-      <button type="button" data-view-choice="all" aria-controls="project-locations" aria-pressed="false">All areas</button>
+      <button type="button" data-view-choice="all" aria-controls="project-locations" aria-pressed="false">All Areas</button>
       <% regions.forEach(area => { %><button type="button" data-view-choice="<%= area.key %>" aria-controls="project-locations" aria-pressed="false"><%= area.name %></button><% }) %>
     </div>
     <% regions.forEach(area => { %>
@@ -30,7 +30,7 @@
     <% }) %>
     <% if (unplaced.length) { %>
       <section class="map-region" data-view-panel="unplaced" aria-labelledby="unplaced-heading">
-        <h3 id="unplaced-heading">Location not published</h3>
+        <h3 id="unplaced-heading">Location Not Published</h3>
         <ul class="map-projects"><% unplaced.forEach(project => { %><li><a href="/our-work/projects/<%= project.slug %>"><%= project.name %></a></li><% }) %></ul>
       </section>
     <% } %>

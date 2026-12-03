@@ -61,6 +61,10 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
     page: 'about', title: 'About | SR&C',
     description: 'Who we are: a non-profit charitable association in Honiara, Solomon Islands, working with about 115 local people on schooling, water, shelter and jobs.',
   }));
+  router.get('/about/founders', (req, res) => res.render('founders', {
+    page: 'about', title: 'Our Founders | SR&C', ogImage: 'founders-beach.jpg',
+    description: 'Corey and Janis Lindley founded and continue to fund Solomon Rise & Care Association after serving an 18-month mission in the Solomon Islands.',
+  }));
   router.get('/accountability', (req, res) => res.render('accountability', {
     page: 'accountability', title: 'Accountability | SR&C',
     description: 'How SR&C earns donor trust: field-verified results, a registered charity, giving history for partners, and governance documents on request.',

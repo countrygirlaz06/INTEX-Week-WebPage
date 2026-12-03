@@ -3,21 +3,21 @@
 <section class="sec project-profile" aria-labelledby="project-overview">
   <img class="project-profile-image" src="/assets/images/<%= project.image %>" alt="">
   <div>
-    <h2 id="project-overview">What this project does</h2>
+    <h2 id="project-overview">What This Project Does</h2>
     <p><%= project.body %></p>
     <% if (location) { %>
       <dl class="project-location"><dt>Project area</dt><dd><%= location.label %></dd></dl>
-      <p><a href="/impact-map?area=<%= location.region %>#project-locations">Find this area on the impact map <%- icon('arrow', 16) %></a></p>
+      <p><a href="/impact-map?area=<%= location.region %>#project-locations">Find This Area on the Impact Map <%- icon('arrow', 16) %></a></p>
     <% } %>
-    <a class="btn ghost" href="/donate<%= pillar ? '?for=' + pillar.key : '' %>#give">Give to <%= pillar ? pillar.label.toLowerCase() : 'this work' %> <%- icon('arrow', 16) %></a>
+    <a class="btn ghost" href="/donate<%= pillar ? '?for=' + pillar.key : '' %>#give">Give to <%= pillar ? pillar.label : 'This Work' %> <%- icon('arrow', 16) %></a>
   </div>
 </section>
 <% if (project.slug === 'water-shelter') { %>
 <section class="sec work-section" aria-labelledby="field-photos-heading">
-  <h2 id="field-photos-heading">Water tanks in the community</h2>
+  <h2 id="field-photos-heading">Water Tanks in the Community</h2>
   <div class="g2 project-photos">
-    <img src="/assets/images/tank-lift.jpg" alt="Crew members carrying a water tank up a hillside" loading="lazy">
-    <img src="/assets/images/family-tank.jpg" alt="A family standing around a blue water tank" loading="lazy">
+    <img src="/assets/images/tank-lift-crew.jpg" alt="An SR&amp;C crew carrying a new water tank up a hillside" loading="lazy">
+    <img src="/assets/images/water-tank-children.jpg" alt="Children and families gathered around a new water tank" loading="lazy">
   </div>
 </section>
 <% } %>

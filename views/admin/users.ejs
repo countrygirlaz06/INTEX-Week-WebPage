@@ -1,7 +1,7 @@
 <%- include('../partials/head', { page: 'admin' }) %>
 <div class="admin-shell"><%- include('_side') %><div class="admin-content">
   <p class="admin-eyebrow">SR&amp;C / Accounts</p>
-  <div class="admin-heading"><div><h1>Users &amp; Roles</h1><p class="lead">Browse accounts and choose Manage to edit a row.</p></div><% if (canEdit) { %><a class="btn" href="/admin/users/new<%= listQuery %>"><%- icon('plus', 17) %> Create account</a><% } %></div>
+  <div class="admin-heading"><div><h1>Users &amp; Roles</h1><p class="lead">Browse accounts and choose Manage to edit a row.</p></div><% if (canEdit) { %><a class="btn" href="/admin/users/new<%= listQuery %>"><%- icon('plus', 17) %> Create Account</a><% } %></div>
   <% if (!canEdit) { %><p class="hint">You have read-only access.</p><% } %>
 
 <form class="card admin-filters user-filters" method="get" action="/admin/users" role="search" aria-label="Filter accounts">
@@ -9,14 +9,14 @@
     <div><label for="account-sort">Sort by</label><select id="account-sort" name="sort"><% sorts.forEach(function (s) { %><option value="<%= s.key %>" <%= filters.sort === s.key ? 'selected' : '' %>><%= s.label %></option><% }) %></select></div>
     <div><label for="account-role">Account type</label><select id="account-role" name="role"><option value="">All account types</option><% roleKeys.forEach(function (k) { %><option value="<%= k %>" <%= filters.role === k ? 'selected' : '' %>><%= ROLE_INFO[k].label %></option><% }) %></select></div>
     <div><label for="account-status">Status</label><select id="account-status" name="status"><option value="">All statuses</option><% statuses.forEach(function (s) { %><option value="<%= s %>" <%= filters.status === s ? 'selected' : '' %>><%= s.charAt(0).toUpperCase() + s.slice(1) %></option><% }) %></select></div>
-    <button class="btn" type="submit">Apply filters</button><a href="/admin/users">Reset</a>
+    <button class="btn" type="submit">Apply Filters</button><a href="/admin/users">Reset</a>
   </form>
 
   <p class="flash ok user-save-message" role="status" aria-live="polite" data-account-message hidden></p>
   <section class="card admin-panel" aria-labelledby="accounts-heading">
     <div class="admin-heading"><h2 id="accounts-heading">Accounts</h2><span class="hint">Showing <span data-account-count><%= accounts.length %></span> of <%= totalAccounts %> accounts</span></div>
     <p class="hint">Recent shows newest accounts first. Times are shown in Solomon Islands time.</p>
-    <p class="admin-empty" data-account-empty <%= accounts.length ? 'hidden' : '' %>>No accounts match these filters. <a href="/admin/users">Clear filters</a>.</p>
+    <p class="admin-empty" data-account-empty <%= accounts.length ? 'hidden' : '' %>>No accounts match these filters. <a href="/admin/users">Clear Filters</a>.</p>
     <div class="tblwrap" tabindex="0" role="region" aria-label="Accounts table" data-account-table <%= accounts.length ? '' : 'hidden' %>><table class="users-table <%= canEdit ? '' : 'read-only' %>">
       <thead><tr><% if (canEdit) { %><th scope="col"><span class="sr-only">Disable or enable</span></th><% } %><th scope="col">Full name</th><th scope="col">Email</th><th scope="col">Account type</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col">Last login</th><% if (canEdit) { %><th scope="col" class="user-row-actions">Actions</th><% } %></tr></thead>
       <tbody><% accounts.forEach(function (a) {

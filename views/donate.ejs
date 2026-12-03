@@ -33,7 +33,7 @@
       <% presetAmounts.forEach(function (a) { %>
         <label><input type="radio" name="amount" value="<%= a %>" <%= values.amountChoice === String(a) ? 'checked' : '' %>><span>$<%= a %></span></label>
       <% }) %>
-      <label><input type="radio" name="amount" value="other" <%= values.amountChoice === 'other' ? 'checked' : '' %>><span>Other amount</span></label>
+      <label><input type="radio" name="amount" value="other" <%= values.amountChoice === 'other' ? 'checked' : '' %>><span>Other Amount</span></label>
     </div>
     <div data-show-amount="other" style="max-width:240px">
       <label for="customAmount">Your amount</label>
@@ -59,7 +59,7 @@
     </div>
   </fieldset>
 
-  <h2 style="font-size:20px;margin:22px 0 4px">Your details</h2>
+  <h2 style="font-size:20px;margin:22px 0 4px">Your Details</h2>
   <div class="row3">
     <div><label for="firstName">First name</label><input id="firstName" name="firstName" type="text" autocomplete="given-name" maxlength="60" value="<%= values.firstName %>"><% if (errors.firstName) { %><p class="err-text"><%= errors.firstName %></p><% } %></div>
     <div><label for="middleName">Middle name (optional)</label><input id="middleName" name="middleName" type="text" autocomplete="additional-name" maxlength="60" value="<%= values.middleName %>"><% if (errors.middleName) { %><p class="err-text"><%= errors.middleName %></p><% } %></div>
@@ -97,19 +97,19 @@
   <p style="margin:22px 0 10px"><button class="btn" type="submit">Continue to Secure Payment <%- icon('arrow', 16) %></button></p>
   <p class="note" style="display:flex;gap:8px;align-items:flex-start;margin:0"><%- icon('lock', 16) %><span>Next you’ll pay on Stripe’s secure page. SR&amp;C never sees or stores your card details.</span></p>
   <% } else { %>
-  <p style="margin:22px 0 10px"><button class="btn" type="submit">Request payment link <%- icon('arrow', 16) %></button></p>
+  <p style="margin:22px 0 10px"><button class="btn" type="submit">Request Payment Link <%- icon('arrow', 16) %></button></p>
   <p class="note" style="display:flex;gap:8px;align-items:flex-start;margin:0"><%- icon('lock', 16) %><span>You won’t be charged on this page. The SR&amp;C team will send you a secure way to pay, and SR&amp;C never sees or stores your card details.</span></p>
   <% } %>
-  <p class="note" style="margin:10px 0 0">Have questions, or planning a larger gift? <a href="/inquiry?type=donor&amp;source=inquiry">Send us an inquiry</a> instead.</p>
+  <p class="note" style="margin:10px 0 0">Have questions, or planning a larger gift? <a href="/inquiry?type=donor&amp;source=inquiry">send us an inquiry</a> instead.</p>
 </form>
     </div>
     <div style="display:flex;flex-direction:column;gap:18px">
-      <img src="/assets/images/girls.jpg" alt="Two smiling girls carrying buckets of water outside their home" style="width:100%;height:300px;object-fit:cover;border-radius:18px">
+      <img src="/assets/images/girls-water-buckets.jpg" alt="Two smiling girls with buckets of water outside their home" style="width:100%;height:300px;object-fit:cover;border-radius:18px">
       <div class="card">
-        <h2 style="font-size:20px;margin-bottom:10px">What your gift does</h2>
-        <p style="margin:0 0 8px;display:flex;gap:10px;color:#33443f"><span style="color:#123f35"><%- icon('check', 18) %></span>Keeps children in school through school fees, uniforms and books.</p>
-        <p style="margin:0 0 8px;display:flex;gap:10px;color:#33443f"><span style="color:#123f35"><%- icon('check', 18) %></span>Builds water tanks, toilets, showers and sinks, and repairs unsafe homes.</p>
-        <p style="margin:0;display:flex;gap:10px;color:#33443f"><span style="color:#123f35"><%- icon('check', 18) %></span>Pays local crews, who build, repair and gain practical experience.</p>
+        <h2 style="font-size:20px;margin-bottom:10px">What Your Gift Does</h2>
+        <p style="margin:0 0 8px;display:flex;gap:10px;color:#33443f"><span style="color:#123f35"><%- icon('check', 18) %></span>Keeps children in school through school fees, uniforms, and books.</p>
+        <p style="margin:0 0 8px;display:flex;gap:10px;color:#33443f"><span style="color:#123f35"><%- icon('check', 18) %></span>Builds water tanks, toilets, showers, and sinks for families, and repairs unsafe homes.</p>
+        <p style="margin:0;display:flex;gap:10px;color:#33443f"><span style="color:#123f35"><%- icon('check', 18) %></span>Pays local crews, who build, repair, and gain practical experience.</p>
       </div>
     </div>
   </div>

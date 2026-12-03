@@ -3,40 +3,41 @@
   <div class="fw">
     <nav class="footer-grid footer-section" aria-label="Footer">
       <div>
-        <h2>Take action</h2>
+        <h2>Take Action</h2>
         <ul>
           <li><a href="/donate">Donate</a></li>
-          <li><a href="/inquiry?type=donor">Ask about giving</a></li>
-          <li><a href="/inquiry?type=university">University partnerships</a></li>
-          <li><a href="/inquiry?type=business">Business partnerships</a></li>
-          <li><a href="/#involved-title">All ways to help</a></li>
+          <li><a href="/inquiry?type=donor">Ask About Giving</a></li>
+          <li><a href="/inquiry?type=university">University Partnerships</a></li>
+          <li><a href="/inquiry?type=business">Business Partnerships</a></li>
+          <li><a href="/#involved-title">All Ways to Help</a></li>
         </ul>
       </div>
       <div>
-        <h2>Our work</h2>
+        <h2>Our Work</h2>
         <ul>
           <% pillars.forEach(function (pillar) { %>
           <li><a href="/our-work/<%= pillar.key %>"><%= pillar.label %></a></li>
           <% }) %>
-          <li><a href="/our-work#job-creation">Our businesses</a></li>
-          <li><a href="/impact-map">Impact map</a></li>
+          <li><a href="/our-work#job-creation">Our Businesses</a></li>
+          <li><a href="/impact-map">Impact Map</a></li>
         </ul>
       </div>
       <div>
-        <h2>Get to know us</h2>
+        <h2>Get to Know Us</h2>
         <ul>
-          <li><a href="/about">Our story</a></li>
-          <li><a href="/our-work">All our work</a></li>
+          <li><a href="/about">Our Story</a></li>
+          <li><a href="/about/founders">Our Founders</a></li>
+          <li><a href="/our-work">All Our Work</a></li>
           <li><a href="/accountability">Accountability</a></li>
-          <li><a href="/inquiry?type=funder&amp;source=about">Request financial documents</a></li>
+          <li><a href="/inquiry?type=funder&amp;source=about">Request Financial Documents</a></li>
         </ul>
       </div>
       <div>
         <h2>Connect</h2>
         <ul>
-          <li><a href="#footer-contact">Contact us</a></li>
-          <li><a href="/inquiry">Send an inquiry</a></li>
-          <li><a href="/login"><%= user ? 'My account' : 'Log in' %></a></li>
+          <li><a href="#footer-contact">Contact Us</a></li>
+          <li><a href="/inquiry">Send an Inquiry</a></li>
+          <li><a href="/login"><%= user ? 'My Account' : 'Log In' %></a></li>
         </ul>
       </div>
     </nav>
@@ -45,10 +46,10 @@
       <div>
         <a class="footer-wordmark" href="/"><%- logo(44) %><span>Solomon Rise &amp; Care</span></a>
         <p>&copy; <%= new Date().getFullYear() %> <%= org.name %>. <%= org.legal %>.</p>
-        <a class="footer-privacy" href="/privacy">Privacy notice</a>
+        <a class="footer-privacy" href="/privacy">Privacy Notice</a>
       </div>
       <div id="footer-contact">
-        <h2>Contact information</h2>
+        <h2>Contact Information</h2>
         <address>
           <dl class="footer-contact-details">
             <div>

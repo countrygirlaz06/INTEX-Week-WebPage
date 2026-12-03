@@ -3,17 +3,17 @@
 <%- include('_side') %>
 <div class="admin-content">
   <p class="admin-eyebrow">SR&amp;C / Staff workspace</p>
-  <div class="admin-heading"><div><h1>Team overview</h1><p class="lead">Keep conversations moving and stay connected to work in the field.</p></div><div class="admin-heading-actions"><%- include('_ai-button') %><a class="btn ghost" href="/admin">Refresh overview</a></div></div>
+  <div class="admin-heading"><div><h1>Team Overview</h1><p class="lead">Keep conversations moving and stay connected to work in the field.</p></div><div class="admin-heading-actions"><%- include('_ai-button') %><a class="btn ghost" href="/admin">Refresh Overview</a></div></div>
   <%- include('_ai-panel', { aiPage: 'overview' }) %>
   <div class="admin-stats" role="group" aria-label="Current totals">
-    <a class="card admin-stat" href="/admin/inquiries?status=New"><span><%- icon('mail', 20) %> New inquiries</span><strong><%= totals.new_inquiries %></strong><small>View new conversations <span aria-hidden="true">→</span></small></a>
-    <a class="card admin-stat" href="/admin/inquiries?owner=unassigned&amp;open=yes"><span><%- icon('users', 20) %> Unassigned inquiries</span><strong><%= totals.unassigned_inquiries %></strong><small>Open inquiries without an owner <span aria-hidden="true">→</span></small></a>
-    <a class="card admin-stat" href="/admin/field-entries"><span><%- icon('book', 20) %> Pending field entries</span><strong><%= totals.pending_entries %></strong><small>Browse field submissions <span aria-hidden="true">→</span></small></a>
-    <a class="card admin-stat" href="/admin/users"><span><%- icon('briefcase', 20) %> Active employees</span><strong><%= totals.active_employees %></strong><small>View staff accounts <span aria-hidden="true">→</span></small></a>
+    <a class="card admin-stat" href="/admin/inquiries?status=New"><span><%- icon('mail', 20) %> New Inquiries</span><strong><%= totals.new_inquiries %></strong><small>View New Conversations <span aria-hidden="true">→</span></small></a>
+    <a class="card admin-stat" href="/admin/inquiries?owner=unassigned&amp;open=yes"><span><%- icon('users', 20) %> Unassigned Inquiries</span><strong><%= totals.unassigned_inquiries %></strong><small>Open Inquiries Without an Owner <span aria-hidden="true">→</span></small></a>
+    <a class="card admin-stat" href="/admin/field-entries"><span><%- icon('book', 20) %> Pending Field Entries</span><strong><%= totals.pending_entries %></strong><small>Browse Field Submissions <span aria-hidden="true">→</span></small></a>
+    <a class="card admin-stat" href="/admin/users"><span><%- icon('briefcase', 20) %> Active Employees</span><strong><%= totals.active_employees %></strong><small>View Staff Accounts <span aria-hidden="true">→</span></small></a>
   </div>
   <div class="admin-columns">
     <section class="card admin-panel" aria-labelledby="inquiry-heading">
-      <div class="admin-heading"><h2 id="inquiry-heading">Inquiry follow-up</h2><a href="/admin/inquiries">View all inquiries →</a></div>
+      <div class="admin-heading"><h2 id="inquiry-heading">Inquiry Follow-Up</h2><a href="/admin/inquiries">View All Inquiries →</a></div>
       <p class="hint">Unassigned inquiries first, then new inquiries; oldest first within each group.</p>
       <% if (!inquiries.length) { %><p class="admin-empty">No open inquiries. New submissions will appear here.</p><% } %>
       <ul class="admin-list"><% inquiries.forEach(function (i) { %><li>
@@ -22,7 +22,7 @@
       </li><% }) %></ul>
     </section>
     <section class="card admin-panel" aria-labelledby="field-heading">
-      <div class="admin-heading"><h2 id="field-heading">Latest field entries</h2><a href="/admin/field-entries">Browse entries →</a></div>
+      <div class="admin-heading"><h2 id="field-heading">Latest Field Entries</h2><a href="/admin/field-entries">Browse Entries →</a></div>
       <p class="hint">The five most recently synced submissions across the team.</p>
       <% if (!entries.length) { %><p class="admin-empty">No field entries synced yet. Employee submissions will appear here.</p><% } %>
       <ul class="admin-list"><% entries.forEach(function (e) { %><li>
@@ -32,7 +32,7 @@
     </section>
   </div>
   <section class="card admin-panel" aria-labelledby="employee-heading">
-    <div class="admin-heading"><h2 id="employee-heading">Employee activity</h2><a href="/admin/users">Users &amp; Roles →</a></div>
+    <div class="admin-heading"><h2 id="employee-heading">Employee Activity</h2><a href="/admin/users">Users &amp; Roles →</a></div>
     <p class="hint">Up to 10 active or invited employees, most recent submission first. Entry counts reflect submissions, including entries awaiting review.</p>
     <% if (!employees.length) { %><p class="admin-empty">No active or invited employee accounts yet.</p><% } else { %>
     <div class="tblwrap" tabindex="0" role="region" aria-label="Employee activity table"><table><thead><tr><th scope="col">Employee</th><th scope="col">Account</th><th scope="col">Last submission</th><th scope="col">Synced in 7 days</th><th scope="col">Pending review</th></tr></thead><tbody>

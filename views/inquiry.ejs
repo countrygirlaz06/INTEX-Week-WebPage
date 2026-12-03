@@ -25,7 +25,7 @@
 
   <% if (callDays.length || errors.callAt) { %>
   <details class="scheduler field<%= bad('callAt') %>" data-field="callAt" <%= values.callAt || errors.callAt ? 'open' : '' %>>
-    <summary class="btn ghost scheduler-toggle"><%- icon('cal', 18) %> Schedule a call (optional)</summary>
+    <summary class="btn ghost scheduler-toggle"><%- icon('cal', 18) %> Schedule a Call (optional)</summary>
     <div class="scheduler-body">
       <p class="note" style="margin:0 0 10px">Pick a 30-minute time to talk with the SR&amp;C team. Times are in Solomon Islands time (UTC+11)<span data-local-zone></span>. Only open times are shown.</p>
       <%- msg('callAt') %>

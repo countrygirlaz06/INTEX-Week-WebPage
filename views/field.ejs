@@ -19,10 +19,10 @@
             to cache. %>
         <nav id="menu" class="menu" hidden>
             <a href="#new">
-                <span class="menu-icon" aria-hidden="true">＋</span> New entry
+                <span class="menu-icon" aria-hidden="true">＋</span> New Entry
             </a>
             <a href="#recent">
-                <span class="menu-icon" aria-hidden="true">⟳</span> Recent &amp; sync
+                <span class="menu-icon" aria-hidden="true">⟳</span> Recent &amp; Sync
                 <span id="menu-badge" class="badge" hidden></span>
             </a>
             <p class="menu-small">Recording as <strong id="menu-name"></strong></p>
@@ -34,26 +34,26 @@
             installed it. after that the name is fixed and the app works
             offline for good (see field.js, POST /api/field/link). %>
         <section id="link" class="card" hidden>
-            <h2>Set up this app</h2>
+            <h2>Set Up This App</h2>
             <p>This app records entries under <strong>your</strong> staff account. It links once, with signal, and then works offline.</p>
             <p id="link-status" class="link-status" role="status">Linking…</p>
-            <a id="link-signin" class="btn-big" href="/login?next=/field/app" hidden>Sign in to link</a>
+            <a id="link-signin" class="btn-big" href="/login?next=/field/app" hidden>Sign In to Link</a>
             <p id="link-after" class="small" hidden>After signing in, come back to this app. It links by itself.</p>
-            <button type="button" id="link-retry" class="btn-small" hidden>Try again</button>
+            <button type="button" id="link-retry" class="btn-small" hidden>Try Again</button>
         </section>
 
         <%# the phone's key stopped working (account disabled, or a year
             unused). entries stay on the phone until it's linked again. %>
         <p id="relink" class="relink" role="alert" hidden>
             This app isn't linked to an active staff account anymore. Your entries are safe on this phone.
-            <button type="button" id="relink-btn" class="link">Link again</button>
+            <button type="button" id="relink-btn" class="link">Link Again</button>
         </p>
 
         <!-- ==================== NEW ENTRY ==================== -->
         <section id="view-new" class="view" hidden>
             <a class="card mini-sync" href="#recent" id="mini-sync">
                 <span id="mini-status">Checking…</span>
-                <span class="mini-link">Recent &amp; sync →</span>
+                <span class="mini-link">Recent &amp; Sync →</span>
             </a>
 
             <%# fields follow the brief's "Field entries" table %>
@@ -131,7 +131,7 @@
                     satellites, so it works without data signal. %>
                 <p class="gps-line">
                     <span id="gps-status" class="small">Finding location…</span>
-                    <button type="button" id="gps-retry" class="link" hidden>Try again</button>
+                    <button type="button" id="gps-retry" class="link" hidden>Try Again</button>
                 </p>
                 </div>
 
@@ -141,7 +141,7 @@
                 </label>
 
                 <p id="form-error" class="error" role="alert" hidden></p>
-                <button type="submit" id="save">Save on this phone</button>
+                <button type="submit" id="save">Save on This Phone</button>
                 <a href="#recent" id="edit-cancel" class="cancel" hidden>Cancel</a>
             </form>
         </section>
@@ -162,7 +162,7 @@
             <%# the team's last 30 days (pulled from the server on each sync)
                 plus anything on this phone that hasn't gone up yet %>
             <div class="list-head">
-                <h2 class="list-h">Recent <span class="small">last 30 days</span></h2>
+                <h2 class="list-h">Recent <span class="small">Last 30 Days</span></h2>
                 <div class="seg" role="radiogroup" aria-label="Show">
                     <label><input type="radio" name="who_filter" value="mine" checked> Just mine</label>
                     <label><input type="radio" name="who_filter" value="all"> All entries</label>
@@ -176,16 +176,16 @@
             nothing is lost silently; staff see both versions and choose" %>
         <section id="view-resolve" class="view" hidden>
             <form id="resolve" class="card">
-                <h2>Two versions of this entry</h2>
+                <h2>Two Versions of This Entry</h2>
                 <p id="resolve-intro"></p>
                 <div class="quick">
-                    <button type="button" id="keep-mine" class="btn-small">Keep all mine</button>
-                    <button type="button" id="keep-theirs" class="btn-small">Keep all theirs</button>
+                    <button type="button" id="keep-mine" class="btn-small">Keep All Mine</button>
+                    <button type="button" id="keep-theirs" class="btn-small">Keep All Theirs</button>
                 </div>
                 <div id="resolve-fields"></div>
                 <p id="resolve-error" class="error" role="alert" hidden></p>
-                <button type="submit">Save my choices</button>
-                <a href="#recent" class="cancel">Decide later</a>
+                <button type="submit">Save My Choices</button>
+                <a href="#recent" class="cancel">Decide Later</a>
             </form>
         </section>
     </main>

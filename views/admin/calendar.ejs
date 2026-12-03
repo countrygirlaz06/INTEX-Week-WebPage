@@ -6,13 +6,13 @@
   <section class="card admin-panel">
     <div class="cal-toolbar">
       <nav class="cal-nav" aria-label="Appointment dates">
-        <a class="btn ghost" href="<%= calendarUrl(view, prev) %>">← Previous 2 weeks</a>
+        <a class="btn ghost" href="<%= calendarUrl(view, prev) %>">← Previous 2 Weeks</a>
         <% if (start !== currentStart) { %><a class="btn ghost" href="<%= calendarUrl(view) %>">Today</a><% } %>
-        <a class="btn ghost" href="<%= calendarUrl(view, next) %>">Next 2 weeks →</a>
+        <a class="btn ghost" href="<%= calendarUrl(view, next) %>">Next 2 Weeks →</a>
       </nav>
       <nav class="cal-nav" aria-label="Appointment view">
-        <a class="btn <%= view === 'list' ? '' : 'ghost' %>" href="<%= calendarUrl('list', start) %>" <%- view === 'list' ? 'aria-current="page"' : '' %>>List view</a>
-        <a class="btn <%= view === 'calendar' ? '' : 'ghost' %>" href="<%= calendarUrl('calendar', start) %>" <%- view === 'calendar' ? 'aria-current="page"' : '' %>>Calendar view</a>
+        <a class="btn <%= view === 'list' ? '' : 'ghost' %>" href="<%= calendarUrl('list', start) %>" <%- view === 'list' ? 'aria-current="page"' : '' %>>List View</a>
+        <a class="btn <%= view === 'calendar' ? '' : 'ghost' %>" href="<%= calendarUrl('calendar', start) %>" <%- view === 'calendar' ? 'aria-current="page"' : '' %>>Calendar View</a>
       </nav>
     </div>
     <p class="hint cal-note">Solomon Islands time. Select a name to open the inquiry.</p>
@@ -37,7 +37,7 @@
     <% } else { %>
     <% days.forEach(function (day) { %>
     <div class="cal-day<%= day.hours === 'Closed' && !day.calls.length ? ' closed' : '' %>">
-      <h3><span><%= day.label %><%= day.date === today ? ' · Today' : '' %></span><small>Call hours: <%= day.hours %></small></h3>
+      <h3><span><%= day.label %><%= day.date === today ? ' · Today' : '' %></span><small>Call Hours: <%= day.hours %></small></h3>
       <%- include('_calendar-calls', { day }) %>
     </div>
     <% }) %>
@@ -45,7 +45,7 @@
   </section>
 
   <section class="card admin-panel" id="hours" style="margin-top:20px">
-    <h2>Weekly call hours</h2>
+    <h2>Weekly Call Hours</h2>
     <p class="hint" style="margin-bottom:12px">The inquiry form offers 30-minute times inside these hours, from one day ahead up to two weeks out. Changing hours does not move calls that are already booked.</p>
     <% if (canEdit) { %>
     <form method="post" action="/admin/calendar/hours" class="cal-hours">
@@ -57,7 +57,7 @@
         <label><span class="sr-only"><%= weekdays[i] %> end</span><input type="time" name="end_<%= h.weekday %>" value="<%= h.end_time %>" step="1800" required></label>
       </div>
       <% }) %>
-      <p style="margin:8px 0 0"><button class="btn" type="submit">Save hours</button></p>
+      <p style="margin:8px 0 0"><button class="btn" type="submit">Save Hours</button></p>
     </form>
     <% } else { %>
     <dl class="admin-details">

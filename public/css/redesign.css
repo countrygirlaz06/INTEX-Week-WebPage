@@ -202,3 +202,24 @@ html{scroll-behavior:smooth}
   .pv .pv-tint{padding:20px 18px 6px}
 }
 
+
+/* ---------- Founders page (views/founders.ejs) ---------- */
+.founders{padding-top:36px;padding-bottom:56px;display:grid;gap:40px}
+.founders h2{font-size:28px;margin:0 0 12px}
+.founders p{color:#33443f;line-height:1.7;font-size:16px;margin:0 0 14px}
+.founders img{width:100%;height:auto;border-radius:var(--r-card);object-fit:cover}
+.founders-intro{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(24px,4vw,48px);align-items:center}
+.founders-people{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.founders-people article{background:var(--sage);border:1px solid var(--sage-line);border-radius:var(--r-card);padding:22px 24px}
+.founders-people h3{font-size:22px;margin:0 0 8px;color:var(--brand)}
+.founders-people p{margin:0;font-size:15.5px}
+.founders-why{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:clamp(24px,4vw,48px);align-items:center}
+.founders-why img{aspect-ratio:3/4;max-height:520px;object-position:center 60%}
+.founders-links{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;margin-top:20px!important}
+@media (max-width:760px){.founders-intro,.founders-people,.founders-why{grid-template-columns:1fr}.founders-why img{max-height:420px}}
+
+/* Photo crops: centred left to right, nudged toward the top so faces in tall photos are not cut off */
+.project-view img,.project-profile-image,.project-photos img,.pillar-overview img,.card.pillar img{object-position:center 30%}
+/* Tall photos where the people stand near the bottom of the frame */
+img[src*="wash-station.jpg"]{object-position:center 62%}
+img[src*="water-tank-family.jpg"]{object-position:center 80%}

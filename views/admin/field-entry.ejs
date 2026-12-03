@@ -1,6 +1,6 @@
 <%- include('../partials/head', { page: 'admin' }) %>
 <div class="admin-shell"><%- include('_side') %><div class="admin-content">
-  <a href="/admin/field-entries#entry-<%= entry.id %>">← Back to field entries</a>
+  <a href="/admin/field-entries#entry-<%= entry.id %>">← Back to Field Entries</a>
   <p class="admin-eyebrow user-manage-eyebrow">SR&amp;C / Field entry #<%= entry.id %></p>
   <div class="admin-heading"><div><h1><%= projectName(entry) %></h1><p class="lead"><%= label[entry.entry_type] || entry.entry_type %> · <%= entry.recorded_by %></p></div><span class="admin-badge <%= entry.status === 'Pending review' ? 'attention' : '' %>"><%= entry.status %></span></div>
   <% if (canReview) { %>
@@ -11,7 +11,7 @@
     <div class="field-review-actions">
       <% if (entry.status !== 'Approved') { %><button class="btn" type="submit" name="decision" value="approve">Approve</button><% } %>
       <% if (entry.status !== 'Rejected') { %><button class="btn ghost" type="submit" name="decision" value="reject">Reject</button><% } %>
-      <% if (entry.status !== 'Pending review') { %><button class="btn ghost" type="submit" name="decision" value="reopen">Move back to Pending review</button><% } %>
+      <% if (entry.status !== 'Pending review') { %><button class="btn ghost" type="submit" name="decision" value="reopen">Move Back to Pending Review</button><% } %>
     </div>
   </form>
   <% } %>

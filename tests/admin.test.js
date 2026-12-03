@@ -169,9 +169,9 @@ test('inquiry drafts are admin-only and use minimal inquiry context', async () =
 test('only admins can send to the current recipient and a duplicate POST is blocked', async () => {
   const fields = { reply_key: randomUUID(), recipient: 'contact@example.test', subject: 'Reviewed subject', body: 'Reviewed reply.' };
   const detail = await (await request(`/admin/inquiries/${contactId}`)).text();
-  assert.match(detail, /Generate AI draft/);
-  assert.match(detail, /Send reply/);
-  assert.doesNotMatch(await (await request(`/admin/inquiries/${contactId}`, 'viewer')).text(), /Generate AI draft/);
+  assert.match(detail, /Generate AI Draft/);
+  assert.match(detail, /Send Reply/);
+  assert.doesNotMatch(await (await request(`/admin/inquiries/${contactId}`, 'viewer')).text(), /Generate AI Draft/);
   assert.equal((await replyRequest(fields, 'editor')).status, 403);
   assert.equal((await replyRequest({ ...fields, _csrf: 'wrong' })).status, 403);
   assert.equal((await replyRequest({ ...fields, subject: 'First\nSecond' })).status, 422);
@@ -551,7 +551,7 @@ test('Create account has its own page, validates there, and returns to the filte
     const page = await request('/admin/users/new?sort=oldest');
     assert.equal(page.status, 200);
     const html = await page.text();
-    assert.ok(html.includes('<h1>Create account</h1>'));
+    assert.ok(html.includes('<h1>Create Account</h1>'));
     assert.ok(html.includes('name="first_name"'));
     assert.ok(html.includes('name="middle_name"'));
     assert.ok(html.includes('name="last_name"'));
@@ -568,7 +568,7 @@ test('Create account has its own page, validates there, and returns to the filte
     const invalid = await post({ first_name: 'Mary', middle_name: 'Jane', last_name: 'van der Berg', phone: '+677 12345', email: 'bad-email' });
     assert.equal(invalid.status, 422);
     const invalidHtml = await invalid.text();
-    assert.ok(invalidHtml.includes('<h1>Create account</h1>'));
+    assert.ok(invalidHtml.includes('<h1>Create Account</h1>'));
     assert.ok(invalidHtml.includes('value="Mary"'));
     assert.ok(invalidHtml.includes('value="van der Berg"'));
     const saved = await post({ first_name: 'Mary', middle_name: 'Jane', last_name: 'van der Berg', phone: '+677 12345', email: 'mary-jane@example.test', send_email: 'no' });

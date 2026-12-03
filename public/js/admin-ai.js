@@ -65,7 +65,7 @@
       if (!search) {
         const matches = panel.querySelector('[data-ai-matches]');
         matches.hidden = result.total === 0; matches.open = false;
-        panel.querySelector('[data-ai-result-heading]').textContent = `Source records (${result.sampled})`;
+        panel.querySelector('[data-ai-result-heading]').textContent = `Source Records (${result.sampled})`;
         summaryLoaded = true;
       }
       output.hidden = false; status.textContent = search ? 'Search complete.' : result.total ? 'Summary ready.' : 'No records to summarize.';
