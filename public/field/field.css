@@ -122,6 +122,15 @@ input, select, textarea {
     border: 2px solid var(--line);
     border-radius: 0;
 }
+/* iPhone Safari gives date fields their own minimum width, so they stick
+   out past the card. drop the native styling and let it shrink to fit. */
+input[type="date"] {
+    -webkit-appearance: none; appearance: none;
+    min-width: 0; max-width: 100%;
+    min-height: 3rem;
+}
+input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+#date-pick { display: block; min-width: 0; }
 input[type="number"], input[type="date"] { font-family: var(--mono); }
 input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible {
     outline: 3px solid var(--warn);
