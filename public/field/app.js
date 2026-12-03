@@ -96,7 +96,7 @@
             $("#view-title").textContent = "Recent & sync";
             drawRecent();
         } else {
-            $("#view-title").textContent = "Choose a version";
+            $("#view-title").textContent = "Choose a Version";
             drawResolve(id);
         }
     }
@@ -228,7 +228,7 @@
         $("#edit-info").textContent = "Recorded by " + entry.recorded_by + " on " + entry.entry_date + "." +
             (entry.synced_at ? " Saving sends it back for review." : "");
         $("#edit-info").hidden = false;
-        $("#save").textContent = "Save changes";
+        $("#save").textContent = "Save Changes";
         $("#edit-cancel").hidden = false;
         showError("");
     }
@@ -241,7 +241,7 @@
         $("#new-only").hidden = false;
         $("#mini-sync").hidden = false;
         $("#edit-info").hidden = true;
-        $("#save").textContent = "Save on this phone";
+        $("#save").textContent = "Save on This Phone";
         $("#edit-cancel").hidden = true;
         showType();
     }

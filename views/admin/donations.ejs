@@ -11,9 +11,8 @@
   <p class="admin-eyebrow">SR&amp;C / Giving</p>
   <h1>Donations</h1>
   <p class="lead" style="margin-bottom:20px">
-    Gifts made on the <a href="/donate">Donate</a> page, newest first. <strong>Received</strong> means Stripe confirmed the payment
-    (updated automatically); <strong>Pending</strong> means the donor started but has not paid yet, or online payment is not connected,
-    so follow up with them and mark it Received once the money arrives.
+    Gifts from the <a href="/donate">Donate</a> page, newest first. Stripe updates online payments automatically.
+    Use <strong>Update</strong> to record a status for gifts handled outside Stripe.
     <%= rows.length %> total<% if (pending.length) { %>, <strong><%= pending.length %> pending (<%= money(pendingCents) %>)</strong><% } %>.
   </p>
   <div class="card"><div class="tblwrap" tabindex="0" role="region" aria-label="Donations table"><table>
@@ -40,17 +39,25 @@
         <td style="white-space:nowrap"><b><%= money(r.amount_cents) %></b><%= r.frequency === 'monthly' ? ' / month' : '' %></td>
         <td><%= r.pillar || 'Where needed most' %></td>
         <td><%= r.country || '—' %></td>
-        <td style="white-space:nowrap">
-          <% if (canEdit) { %>
-            <form class="inline" method="post" action="/admin/donations/<%= r.pledge_id %>/status">
-              <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
-              <select name="status" aria-label="Status for <%= r.name %>" style="width:auto;margin:0">
-                <% statuses.forEach(function (s) { %><option <%= r.status === s ? 'selected' : '' %>><%= s %></option><% }) %>
-              </select>
-              <button class="linkbtn" type="submit">Save</button>
-            </form>
+        <td class="donation-status">
+          <% if (canEdit && r.payment_reference == null) { %>
+            <details>
+              <summary class="disclosure-button donation-status-summary" aria-label="Update status for <%= r.name %> (<%= r.status %>)">
+                <span class="<%= statusClass(r.status) %>"><%= r.status %></span>
+                <span class="btn ghost user-manage">Update</span>
+              </summary>
+              <form class="donation-status-form" method="post" action="/admin/donations/<%= r.pledge_id %>/status">
+                <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+                <input type="hidden" name="expected_status" value="<%= r.status %>">
+                <select name="status" aria-label="Status for <%= r.name %>">
+                  <% statuses.forEach(function (s) { %><option <%= r.status === s ? 'selected' : '' %>><%= s %></option><% }) %>
+                </select>
+                <button class="btn user-manage" type="submit">Save</button>
+              </form>
+            </details>
           <% } else { %>
             <span class="<%= statusClass(r.status) %>"><%= r.status %></span>
+            <% if (r.payment_reference != null) { %><small class="admin-subtext">Synced payment</small><% } %>
           <% } %>
         </td>
       </tr>

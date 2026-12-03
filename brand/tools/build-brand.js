@@ -287,7 +287,7 @@ ${PAIRS.map(([n, fg, bg]) => { const r = contrast(fg, bg); return `<tr><td><span
 <div class="type"><p style="font:700 34px/1.1 Lora,Georgia,serif;color:${COLORS.green};margin:0 0 8px">Lora</p><p><b>Headings and the logo name.</b> Bold (700) for titles, Semibold (600) for smaller headings. Fallback: Georgia, serif.</p><p style="font:700 22px Lora,Georgia,serif;color:${COLORS.green}">Rising Together, Caring Forever</p></div>
 <div class="type"><p style="font:600 34px/1.1 Inter,sans-serif;color:${COLORS.green};margin:0 0 8px">Inter</p><p><b>Body text, buttons, forms and the Field app.</b> Regular (400) for reading, Semibold (600) for labels and buttons. Fallback: Arial, system-ui, sans-serif.</p><p>Body text 15–17&nbsp;px on screen, 10–11&nbsp;pt in print, line height about 1.6.</p></div>
 </div>
-<ul><li>Use sentence case for headings and buttons (“Explore our work”), except proper names such as Our Three Pillars.</li><li>Use capitals with wide letter spacing only for short labels, like “ASSOCIATION” in the logo.</li></ul>
+<ul><li>Use Title Case for headings, buttons, menu tabs and link labels (“Explore Our Work”, “Our Three Pillars”): capitalise every main word, and keep short words such as “and”, “of”, “to” and “the” lowercase unless they come first or last.</li><li>Write paragraphs, captions and messages in sentence case with full punctuation.</li><li>Use capitals with wide letter spacing only for short labels, like “ASSOCIATION” in the logo.</li></ul>
 
 <h2>4. Photo style</h2>
 <div class="photos">${['village.jpg', 'crew.jpg', 'water.jpg'].map((f) => `<img src="${photo(f)}" alt="">`).join('')}</div>

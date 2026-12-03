@@ -1,23 +1,23 @@
 <%- include('partials/head') %>
 <%- include('partials/pagehead', { heading: project.name, lead: project.summary, parentLink: pillar ? { href: '/our-work/' + pillar.key, label: pillar.label } : { href: '/our-work', label: 'Our work' } }) %>
 <section class="sec project-profile" aria-labelledby="project-overview">
-  <img class="project-profile-image" src="/assets/images/<%= project.image %>" alt="">
+  <img class="project-profile-image" src="/assets/images/<%= detailImage.src %>" alt="<%= detailImage.alt %>">
   <div>
-    <h2 id="project-overview">What this project does</h2>
+    <h2 id="project-overview">What This Project Does</h2>
     <p><%= project.body %></p>
     <% if (location) { %>
       <dl class="project-location"><dt>Project area</dt><dd><%= location.label %></dd></dl>
-      <p><a href="/impact-map?area=<%= location.region %>#project-locations">Find this area on the impact map <%- icon('arrow', 16) %></a></p>
+      <p><a href="/impact-map?area=<%= location.region %>#project-locations">Find This Area on the Impact Map <%- icon('arrow', 16) %></a></p>
     <% } %>
-    <a class="btn ghost" href="/donate<%= pillar ? '?for=' + pillar.key : '' %>#give">Give to <%= pillar ? pillar.label.toLowerCase() : 'this work' %> <%- icon('arrow', 16) %></a>
+    <a class="btn ghost" href="/donate<%= pillar ? '?for=' + pillar.key : '' %>#give">Give to <%= pillar ? pillar.label : 'This Work' %> <%- icon('arrow', 16) %></a>
   </div>
 </section>
 <% if (project.slug === 'water-shelter') { %>
 <section class="sec work-section" aria-labelledby="field-photos-heading">
-  <h2 id="field-photos-heading">Water tanks in the community</h2>
+  <h2 id="field-photos-heading">Home Repairs: Before and After</h2>
   <div class="g2 project-photos">
-    <img src="/assets/images/tank-lift.jpg" alt="Crew members carrying a water tank up a hillside" loading="lazy">
-    <img src="/assets/images/family-tank.jpg" alt="A family standing around a blue water tank" loading="lazy">
+    <img src="/assets/images/home-repair-before.jpg" alt="A family's damaged tin shelter before SR&amp;C repairs" loading="lazy">
+    <img src="/assets/images/home-repair-after.jpg" alt="The same family's rebuilt home after SR&amp;C repairs" loading="lazy">
   </div>
 </section>
 <% } %>

@@ -16,7 +16,7 @@
           <button class="sn-lnk sn-dd-btn" type="button" aria-expanded="false" aria-controls="sn-work" data-match="/our-work /impact-map">Our Work <%- chev %></button>
           <div class="sn-panel" id="sn-work"><ul class="sn-card">
             <% pillars.forEach(function (p) { %><li><a href="/our-work/<%= p.key %>"><%= p.label %></a></li>
-            <% }) %><li><a href="/impact-map">Impact map</a></li>
+            <% }) %><li><a href="/impact-map">Impact Map</a></li>
           </ul></div>
         </li>
 
@@ -24,8 +24,9 @@
           <button class="sn-lnk sn-dd-btn" type="button" aria-expanded="false" aria-controls="sn-about" data-match="/about /accountability /privacy">About <%- chev %></button>
           <div class="sn-panel" id="sn-about"><ul class="sn-card">
             <li><a href="/about">About SR&amp;C</a></li>
+            <li><a href="/about/founders">Our Founders</a></li>
             <li><a href="/accountability">Accountability</a></li>
-            <li><a href="/privacy">Privacy policy</a></li>
+            <li><a href="/privacy">Privacy Policy</a></li>
           </ul></div>
         </li>
 
@@ -34,16 +35,16 @@
 
         <% if (user) { %>
         <li class="sn-dd right">
-          <button class="sn-lnk sn-dd-btn" type="button" aria-expanded="false" aria-controls="sn-account"<% if (roleTabs.length) { %> data-match="<%= roleTabs.map(t => t.href).join(' ') %>"<% } %>>My account <%- chev %></button>
+          <button class="sn-lnk sn-dd-btn" type="button" aria-expanded="false" aria-controls="sn-account"<% if (roleTabs.length) { %> data-match="<%= roleTabs.map(t => t.href).join(' ') %>"<% } %>>My Account <%- chev %></button>
           <div class="sn-panel" id="sn-account"><ul class="sn-card">
             <li class="sn-who"><%= user.role_label %>: <%= user.full_name %></li>
             <% roleTabs.forEach(function (t) { %><li><a href="<%= t.href %>"<% if (page === t.key) { %> class="on" aria-current="page"<% } %>><%= t.label %></a></li>
-            <% }) %><li><form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken() %>"><button type="submit">Log out</button></form></li>
+            <% }) %><li><form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken() %>"><button type="submit">Log Out</button></form></li>
           </ul></div>
         </li>
         <% } %>
       </ul>
-      <% if (!user) { %><div class="sn-cta"><a class="btn line" href="/login">Log in</a></div><% } %>
+      <% if (!user) { %><div class="sn-cta"><a class="btn line" href="/login">Log In</a></div><% } %>
     </nav>
   </div>
 </header>

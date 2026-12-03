@@ -1,7 +1,7 @@
 <%- include('partials/head', { page: 'admin' }) %>
 <div class="admin-shell"><%- include('admin/_side') %><div class="admin-content">
   <p class="admin-eyebrow">SR&amp;C / Field work</p>
-  <div class="admin-heading"><div><h1>Field entries</h1><p class="lead"><%= canReview ? 'Approve or reject straight from the list. Choose More for photos, notes and the full entry.' : 'Review the essentials, then choose More for photos, notes and the full entry.' %></p></div><div class="admin-heading-actions"><%- include('admin/_ai-button') %><a class="btn ghost" href="/admin/field-entries">Refresh entries</a></div></div>
+  <div class="admin-heading"><div><h1>Field Entries</h1><p class="lead"><%= canReview ? 'Approve or reject straight from the list. Choose More for photos, notes and the full entry.' : 'Review the essentials, then choose More for photos, notes and the full entry.' %></p></div><div class="admin-heading-actions"><%- include('admin/_ai-button') %><a class="btn ghost" href="/admin/field-entries">Refresh Entries</a></div></div>
   <%- include('admin/_ai-panel', { aiPage: 'field-entries' }) %>
 
   <%# quick review result + Undo, announced to screen readers %>
@@ -11,7 +11,7 @@
   </div>
 
   <section id="pending-review" class="card admin-panel field-section field-pending" aria-labelledby="pending-heading">
-    <div class="admin-heading"><h2 id="pending-heading">Pending review <span class="field-count attention"><%= pending.length %></span></h2></div>
+    <div class="admin-heading"><h2 id="pending-heading">Pending Review <span class="field-count attention"><%= pending.length %></span></h2></div>
     <p class="hint">Awaiting review · Oldest received first</p>
     <p class="admin-empty" data-pending-empty <%= pending.length ? 'hidden' : '' %>>No entries are pending review.</p>
     <% if (pending.length) { %>
@@ -29,7 +29,7 @@
 
   <% if (rejected.length) { %>
   <details id="rejected-entries" class="card admin-panel field-section field-rejected">
-    <summary>Rejected entries <span class="field-count"><%= rejected.length %></span></summary>
+    <summary>Rejected Entries <span class="field-count"><%= rejected.length %></span></summary>
     <p class="hint">Most recently received first</p>
     <%- include('admin/_field-entry-table', { rows: rejected, groupName: 'Rejected' }) %>
   </details><% } %>

@@ -1,12 +1,12 @@
 <%- include('partials/head') %>
 <%- include('partials/pagehead', { heading: pillar.label, lead: pillar.text, parentLink: { href: '/our-work', label: 'Our work' } }) %>
 <section class="sec pillar-overview" aria-labelledby="results-heading">
-  <img src="/assets/images/<%= pillar.image %>" alt="<%= pillar.alt %>">
-  <div><h2 id="results-heading"><%= pillar.label %> in numbers</h2><%- include('partials/work-metrics', { pillar }) %>
-    <p style="margin:18px 0 0"><a class="btn" href="/donate?for=<%= pillar.key %>#give">Give to <%= pillar.label.toLowerCase() %> <%- icon('arrow', 16) %></a></p></div>
+  <img src="/assets/images/<%= pillar.pageImage %>" alt="<%= pillar.pageAlt %>">
+  <div><h2 id="results-heading"><%= pillar.label %> in Numbers</h2><%- include('partials/work-metrics', { pillar }) %>
+    <p style="margin:18px 0 0"><a class="btn" href="/donate?for=<%= pillar.key %>#give">Give to <%= pillar.label %> <%- icon('arrow', 16) %></a></p></div>
 </section>
 <section class="sec work-section" aria-labelledby="projects-heading">
-  <div class="public-section-heading"><h2 id="projects-heading"><%= pillar.label %> projects</h2><a href="/impact-map">Find projects on the map <%- icon('arrow', 16) %></a></div>
+  <div class="public-section-heading"><h2 id="projects-heading"><%= pillar.label %> Projects</h2><a href="/impact-map">Find Projects on the Map <%- icon('arrow', 16) %></a></div>
   <%- include('partials/project-explorer', { pillar }) %>
 </section>
 <script src="/assets/js/public-views.js" defer></script>

@@ -16,13 +16,13 @@
           <% if (project.body && project.body !== project.summary) { %><p><%= project.body %></p><% } %>
           <% if (project.location) { %>
             <dl class="project-location"><dt>Project area</dt><dd><%= project.location.label %></dd></dl>
-            <p><a href="/impact-map?area=<%= project.location.region %>#project-locations">Find this area on the impact map <%- icon('arrow', 16) %></a></p>
+            <p><a href="/impact-map?area=<%= project.location.region %>#project-locations">Find This Area on the Impact Map <%- icon('arrow', 16) %></a></p>
           <% } %>
         </div>
         <% if (project.slug === 'water-shelter') { %>
           <div class="g2 project-photos project-view-photos">
-            <img src="/assets/images/tank-lift.jpg" alt="Crew members carrying a water tank up a hillside" loading="lazy">
-            <img src="/assets/images/family-tank.jpg" alt="A family standing around a blue water tank" loading="lazy">
+            <img src="/assets/images/tank-lift-crew.jpg" alt="An SR&amp;C crew carrying a new water tank up a hillside" loading="lazy">
+            <img src="/assets/images/water-tank-children.jpg" alt="Children and families gathered around a new water tank" loading="lazy">
           </div>
         <% } %>
       </article>

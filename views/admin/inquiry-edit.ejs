@@ -6,9 +6,9 @@
   const star = (hidden) => `<span class="req" aria-hidden="true"${hidden ? ' hidden' : ''}>*</span>`;
 %>
 <div class="admin-shell"><%- include('_side') %><div class="admin-content">
-  <a href="/admin/inquiries/<%= inquiryId %>">← Back to inquiry</a>
+  <a href="/admin/inquiries/<%= inquiryId %>">← Back to Inquiry</a>
   <p class="admin-eyebrow user-manage-eyebrow">Inquiry #<%= inquiryId %></p>
-  <div class="admin-heading"><h1>Edit inquiry details</h1></div>
+  <div class="admin-heading"><h1>Edit Inquiry Details</h1></div>
   <p class="lead">Correct what was submitted on the inquiry form. Owner and status are changed on the inquiry page.</p>
 
   <form class="card admin-inquiry-edit" id="inquiry-form" method="post" action="/admin/inquiries/<%= inquiryId %>/edit" novalidate data-regions="<%= JSON.stringify(regions) %>" data-org-types="<%= organizationRequiredTypes.join(' ') %>">
@@ -22,7 +22,7 @@
       <label><input type="checkbox" name="newsletter" value="yes" <%= values.newsletter ? 'checked' : '' %>> Send them occasional SR&amp;C updates</label>
     </div>
     <p style="margin:22px 0 0;display:flex;gap:10px;flex-wrap:wrap">
-      <button class="btn" type="submit">Save changes</button>
+      <button class="btn" type="submit">Save Changes</button>
       <a class="btn ghost" href="/admin/inquiries/<%= inquiryId %>">Cancel</a>
     </p>
   </form>

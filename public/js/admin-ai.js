@@ -5,25 +5,21 @@
   toggle.hidden = false;
   const form = panel.querySelector('form');
   let busy = false, summaryLoaded = false;
-  function position() {
-    if (panel.hidden) return;
-    const anchor = toggle.getBoundingClientRect();
-    const top = Math.max(12, Math.min(anchor.bottom + 8, innerHeight - 120));
-    panel.style.left = Math.max(12, Math.min(anchor.right - panel.offsetWidth, innerWidth - panel.offsetWidth - 12)) + 'px';
-    panel.style.top = top + 'px';
-    panel.style.maxHeight = Math.max(100, Math.min(520, innerHeight - top - 12)) + 'px';
+  function open(value) {
+    panel.hidden = !value;
+    toggle.setAttribute('aria-expanded', String(value));
   }
-  function open(value) { panel.hidden = !value; toggle.setAttribute('aria-expanded', String(value)); if (value) position(); }
   toggle.addEventListener('click', () => {
     open(panel.hidden);
     if (!panel.hidden) { panel.focus({ preventScroll: true }); if (!summaryLoaded && !busy) run('summary'); }
   });
   panel.querySelector('[data-ai-close]').addEventListener('click', () => { open(false); toggle.focus(); });
-  document.addEventListener('pointerdown', event => { if (!panel.hidden && !panel.contains(event.target) && !toggle.contains(event.target)) open(false); });
-  document.addEventListener('focusin', event => { if (!panel.hidden && !panel.contains(event.target) && !toggle.contains(event.target)) open(false); });
-  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !panel.hidden) { event.preventDefault(); open(false); toggle.focus(); } });
-  window.addEventListener('resize', position);
-  window.addEventListener('scroll', position, { passive: true, capture: true });
+  panel.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    open(false);
+    toggle.focus();
+  });
   const when = (value) => new Date(value).toLocaleString('en-GB', { timeZone: 'Pacific/Guadalcanal', dateStyle: 'medium', timeStyle: 'short' });
   function element(tag, value, className) { const el = document.createElement(tag); el.textContent = value; if (className) el.className = className; return el; }
   function sourceLink(record, label) { const a = element('a', label); a.href = record.href; return a; }
@@ -69,13 +65,13 @@
       if (!search) {
         const matches = panel.querySelector('[data-ai-matches]');
         matches.hidden = result.total === 0; matches.open = false;
-        panel.querySelector('[data-ai-result-heading]').textContent = `Source records (${result.sampled})`;
+        panel.querySelector('[data-ai-result-heading]').textContent = `Source Records (${result.sampled})`;
         summaryLoaded = true;
       }
       output.hidden = false; status.textContent = search ? 'Search complete.' : result.total ? 'Summary ready.' : 'No records to summarize.';
       status.classList.toggle('sr-only', !search && result.total > 0);
     } catch (failure) { status.textContent = 'Request not completed.'; error.textContent = failure.message; error.hidden = false; }
-    finally { busy = false; panel.removeAttribute('aria-busy'); panel.querySelectorAll('form button, [data-ai-generate]').forEach(button => { button.disabled = false; }); position(); }
+    finally { busy = false; panel.removeAttribute('aria-busy'); panel.querySelectorAll('form button, [data-ai-generate]').forEach(button => { button.disabled = false; }); }
   }
   form.addEventListener('submit', event => { event.preventDefault(); run('search'); });
   panel.querySelector('[data-ai-generate]').addEventListener('click', () => run('summary'));

@@ -1,9 +1,61 @@
 <%- include('partials/head', { page: 'accountability' }) %>
-<%- include('partials/pagehead', { heading: 'Accountability', lead: 'Donors and funders should be able to see how their money is used. This is how SR&C earns that trust.' }) %>
-<div class="sec" style="padding-top:28px"><div class="g3">
-  <div class="card"><div class="ico" style="width:42px;height:42px;border-radius:50%;background:#e3eee4;color:#123f35;display:flex;align-items:center;justify-content:center"><%- icon('check', 20) %></div><h2 style="margin:12px 0 6px;font-size:20px">Field-verified results</h2><p style="margin:0;color:#33443f">Impact figures come from entries recorded in the field and approved by SR&amp;C staff before they are counted on this site.</p></div>
-  <div class="card"><div class="ico" style="width:42px;height:42px;border-radius:50%;background:#e1ecf5;color:#123f35;display:flex;align-items:center;justify-content:center"><%- icon('file', 20) %></div><h2 style="margin:12px 0 6px;font-size:20px">Registered charity</h2><p style="margin:0;color:#33443f"><%= org.legal %>.</p></div>
-  <div class="card"><div class="ico" style="width:42px;height:42px;border-radius:50%;background:#fbe9d9;color:#123f35;display:flex;align-items:center;justify-content:center"><%- icon('lock', 20) %></div><h2 style="margin:12px 0 6px;font-size:20px">Your giving, visible to you</h2><p style="margin:0;color:#33443f">Partners and funders can log in to see every payment they made and the projects it supported.</p></div>
-</div></div>
-<div class="sec" style="padding-top:0"><div class="card"><h2 style="font-size:20px;margin-bottom:8px">Ask for our governance documents</h2><p style="margin:0 0 14px;color:#33443f">Funders and partners can request board, reporting and financial documents from the SR&amp;C team.</p><a class="btn" href="/inquiry?type=funder&amp;source=about">Request Documents <%- icon('arrow', 16) %></a></div></div>
+<%- include('partials/pagehead', { heading: 'Accountability', parentLink: { href: '/about', label: 'About SR&C' }, lead: 'Donors and funders should be able to see exactly how their support is used. These are the commitments SR&C makes to earn and keep that trust.' }) %>
+
+<section class="sec acct" aria-labelledby="acct-commitments">
+  <h2 id="acct-commitments">Our Commitments</h2>
+  <ol class="acct-commit">
+    <li>
+      <span class="acct-num">01</span>
+      <h3><%- icon('check', 20) %> Field-Verified Results</h3>
+      <p>Every impact figure on this site comes from an entry recorded in the field and approved by SR&amp;C staff before it is counted.</p>
+    </li>
+    <li>
+      <span class="acct-num">02</span>
+      <h3><%- icon('file', 20) %> Registered Charity</h3>
+      <p>SR&amp;C is a charitable trust registered in the Solomon Islands under the Charitable Trust Act, CT 134 of 2026.</p>
+    </li>
+    <li>
+      <span class="acct-num">03</span>
+      <h3><%- icon('lock', 20) %> Giving You Can See</h3>
+      <p>Partners and funders can log in to view every payment they have made and the projects each one supported.</p>
+    </li>
+  </ol>
+</section>
+
+<section class="sec acct acct-split">
+  <div>
+    <h2 id="acct-process">How a Result Is Counted</h2>
+    <ol class="acct-steps" aria-labelledby="acct-process">
+      <li><strong>Recorded in the Field</strong><span>SR&amp;C field officers log each project activity in the SR&amp;C Field App, including what was done and where it happened.</span></li>
+      <li><strong>Reviewed by Staff</strong><span>SR&amp;C staff check each entry for accuracy, then approve it or reject it.</span></li>
+      <li><strong>Published on This Site</strong><span>Only approved entries are added to the totals shown on our program pages and impact map.</span></li>
+    </ol>
+  </div>
+  <aside class="acct-facts" aria-labelledby="acct-details">
+    <h2 id="acct-details">Organization Details</h2>
+    <dl>
+      <dt>Legal Name</dt><dd><%= org.name %></dd>
+      <dt>Registration</dt><dd>Charitable Trust Act, CT 134 of 2026</dd>
+      <dt>Founded</dt><dd>2025, Honiara, Solomon Islands</dd>
+      <dt>Office</dt><dd><%= org.address[0] %><br><%= org.address[1] %></dd>
+      <dt>Mailing Address</dt><dd><%= org.address[2] %>, Honiara</dd>
+      <dt>Email</dt><dd><a href="mailto:<%= org.email %>"><%= org.email %></a></dd>
+    </dl>
+  </aside>
+</section>
+
+<section class="sec acct" aria-labelledby="acct-docs">
+  <div class="acct-docs">
+    <div>
+      <h2 id="acct-docs">Request Our Governance Documents</h2>
+      <p>Funders and partners can request the following documents from the SR&amp;C team:</p>
+      <ul>
+        <li><%- icon('file', 18) %> Board and governance documents</li>
+        <li><%- icon('file', 18) %> Annual and program reports</li>
+        <li><%- icon('file', 18) %> Financial statements</li>
+      </ul>
+    </div>
+    <a class="btn" href="/inquiry?type=funder&amp;source=about">Request Documents <%- icon('arrow', 16) %></a>
+  </div>
+</section>
 <%- include('partials/footer') %>

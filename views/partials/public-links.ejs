@@ -1,9 +1,9 @@
 <details class="site-nav-group">
   <summary<% if (page === 'work' || page === 'impact-map') { %> class="on"<% } %>>Our Work</summary>
   <div class="site-nav-options">
-    <a href="/our-work">All programs and projects</a>
+    <a href="/our-work">All Programs and Projects</a>
     <% pillars.forEach(pillar => { %><a href="/our-work/<%= pillar.key %>"><%= pillar.label %></a><% }) %>
-    <a href="/impact-map">Impact map</a>
+    <a href="/impact-map">Impact Map</a>
   </div>
 </details>
 <details class="site-nav-group">
@@ -11,18 +11,18 @@
   <div class="site-nav-options">
     <a href="/about">About SR&amp;C</a>
     <a href="/accountability">Accountability</a>
-    <a href="/privacy">Privacy policy</a>
+    <a href="/privacy">Privacy Policy</a>
   </div>
 </details>
 <details class="site-nav-group">
   <summary<% if (page === 'inquiry') { %> class="on"<% } %>>Get Involved</summary>
   <div class="site-nav-options">
-    <a href="/inquiry?type=funder">Discuss funding</a>
-    <a href="/inquiry?type=partner">Propose a partnership</a>
-    <a href="/inquiry?type=university">Plan a university project</a>
+    <a href="/inquiry?type=funder">Discuss Funding</a>
+    <a href="/inquiry?type=partner">Propose a Partnership</a>
+    <a href="/inquiry?type=university">Plan a University Project</a>
     <a href="/inquiry">Contact SR&amp;C</a>
   </div>
 </details>
 <% roleTabs.forEach(function (t) { %><a href="<%= t.href %>" class="role <%= page === t.key ? 'on' : '' %>"><%= t.label %></a><% }) %>
 <a class="donate" href="/donate">Donate</a>
-<% if (user) { %><span class="who"><%= user.role_label %>: <%= user.full_name %></span><form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken() %>"><button class="out" type="submit">Log out</button></form><% } else { %><a class="login" href="/login">Log in</a><% } %>
+<% if (user) { %><span class="who"><%= user.role_label %>: <%= user.full_name %></span><form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken() %>"><button class="out" type="submit">Log Out</button></form><% } else { %><a class="login" href="/login">Log In</a><% } %>

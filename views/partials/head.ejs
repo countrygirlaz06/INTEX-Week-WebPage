@@ -30,16 +30,16 @@
 <link rel="icon" href="/assets/images/favicon.svg?v=3" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico?v=3" sizes="16x16 32x32 48x48">
 <link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png?v=3">
-<link rel="stylesheet" href="/assets/css/site.css?v=8">
+<link rel="stylesheet" href="/assets/css/site.css?v=10">
 <link rel="stylesheet" href="/assets/css/public-work.css?v=3">
 <%# Bump the asset version when a stylesheet or script changes so browsers skip its cached copy. %>
-<link rel="stylesheet" href="/assets/css/redesign.css?v=31">
+<link rel="stylesheet" href="/assets/css/redesign.css?v=44">
 <script src="/assets/js/site-nav.js?v=3" defer></script>
 </head>
 <body class="<%= page === 'home' ? 'public-home' : '' %>">
-<a class="skip" href="#main">Skip to main content</a>
+<a class="skip" href="#main">Skip to Main Content</a>
 <div class="page">
 <%- include('nav') %>
-<% if (page === 'admin' || (user && ['admin', 'editor', 'viewer'].includes(user.role_key))) { %><dialog id="staff-menu" class="mobile-drawer" aria-labelledby="staff-menu-title"><div class="drawer-heading"><h2 id="staff-menu-title">Staff navigation</h2><button type="button" data-close-drawer aria-label="Close staff navigation"><%- icon('close', 22) %></button></div><nav class="drawer-links" aria-label="Staff pages"><%- include('../admin/_staff-links', { section: typeof section === 'undefined' ? '' : section }) %></nav></dialog><% } %>
+<% if (page === 'admin' || (user && ['admin', 'editor', 'viewer'].includes(user.role_key))) { %><dialog id="staff-menu" class="mobile-drawer" aria-labelledby="staff-menu-title"><div class="drawer-heading"><h2 id="staff-menu-title">Staff Navigation</h2><button type="button" data-close-drawer aria-label="Close staff navigation"><%- icon('close', 22) %></button></div><nav class="drawer-links" aria-label="Staff pages"><%- include('../admin/_staff-links', { section: typeof section === 'undefined' ? '' : section }) %></nav></dialog><% } %>
 <% if (flash) { %><div class="flash <%= flash.type === 'ok' ? 'ok' : '' %>" role="status"><%= flash.text %></div><% } %>
 <main id="main" tabindex="-1">

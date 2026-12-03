@@ -1,8 +1,8 @@
 <%- include('../partials/head', { page: 'admin' }) %>
 <div class="admin-shell"><%- include('_side') %><div class="admin-content">
-  <a href="/admin/users<%= listQuery %>">← Back to users</a>
+  <a href="/admin/users<%= listQuery %>">← Back to Users</a>
   <p class="admin-eyebrow user-manage-eyebrow">SR&amp;C / Accounts</p>
-  <h1>Create account</h1><p class="lead">Add a person and choose their account type.</p>
+  <h1>Create Account</h1><p class="lead">Add a person and choose their account type.</p>
   <section class="card user-record"><form method="post" action="/admin/users" class="user-edit-form create-account-form">
     <input type="hidden" name="_csrf" value="<%= csrfToken() %>"><%- include('_user-filter-fields') %>
     <% if (formError) { %><p class="err-text user-edit-error" role="alert"><%= formError %></p><% } %>
@@ -18,6 +18,6 @@
     <label for="ar">Account type</label><select id="ar" name="role_key"><% roleKeys.forEach(function (k) { %><option value="<%= k %>" <%= form.role_key === k ? 'selected' : '' %>><%= ROLE_INFO[k].label %></option><% }) %></select>
     <label for="ap">Temporary password (leave blank to generate one)</label><input id="ap" name="temp_password" type="text" autocomplete="off" placeholder="e.g. Coral-Reef-4821">
     <label class="user-check"><input type="checkbox" name="send_email" value="yes" checked> Email an invitation to set a password</label>
-    <div class="user-form-actions"><button class="btn" type="submit">Create account <%- icon('plus', 16) %></button><a class="btn ghost" href="/admin/users<%= listQuery %>">Cancel</a></div>
+    <div class="user-form-actions"><button class="btn" type="submit">Create Account <%- icon('plus', 16) %></button><a class="btn ghost" href="/admin/users<%= listQuery %>">Cancel</a></div>
   </form></section>
 </div></div><script src="/assets/js/admin.js" defer></script><%- include('../partials/footer') %>

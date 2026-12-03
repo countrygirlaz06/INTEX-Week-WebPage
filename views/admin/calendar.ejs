@@ -1,60 +1,76 @@
 <%- include('../partials/head', { page: 'admin' }) %>
 <div class="admin-shell"><%- include('_side') %><div class="admin-content">
   <p class="admin-eyebrow">SR&amp;C / Conversations</p>
-  <div class="admin-heading"><h1>Calendar</h1></div>
-  <p class="lead">Calls that people booked from the public inquiry form, in Solomon Islands time. Open a name to see their inquiry.</p>
+  <div class="admin-heading">
+    <h1>Calendar</h1>
+    <nav class="cal-nav admin-heading-actions" aria-label="Appointment view">
+      <a class="btn <%= view === 'list' ? '' : 'ghost' %>" href="<%= calendarUrl('list', start) %>" <%- view === 'list' ? 'aria-current="page"' : '' %>>List View</a>
+      <a class="btn <%= view === 'calendar' ? '' : 'ghost' %>" href="<%= calendarUrl('calendar', start) %>" <%- view === 'calendar' ? 'aria-current="page"' : '' %>>Calendar View</a>
+    </nav>
+  </div>
 
   <section class="card admin-panel">
-    <div class="cal-nav">
-      <a class="btn ghost" href="/admin/calendar?start=<%= prev %>">← Previous 2 weeks</a>
-      <% if (start !== today) { %><a class="btn ghost" href="/admin/calendar">Today</a><% } %>
-      <a class="btn ghost" href="/admin/calendar?start=<%= next %>">Next 2 weeks →</a>
-    </div>
-    <% days.forEach(function (day) { %>
-    <div class="cal-day<%= day.hours === 'Closed' && !day.calls.length ? ' closed' : '' %>">
-      <h3><span><%= day.label %><%= day.date === today ? ' · Today' : '' %></span><small>Call hours: <%= day.hours %></small></h3>
-      <% if (!day.calls.length) { %><p class="hint">No calls booked.</p><% } else { %>
-      <ul class="cal-calls">
-        <% day.calls.forEach(function (call) { %>
-        <li class="<%= call.status === 'Cancelled' ? 'cancelled' : '' %>">
-          <span class="cal-time"><%= call.time %></span>
-          <a href="/admin/inquiries/<%= call.inquiry_id %>"><%= call.contact_name %></a>
-          <span class="hint" style="margin:0"><%= call.inquiry_type %><%= call.organization ? ' · ' + call.organization : '' %><%= call.status === 'Cancelled' ? ' · Cancelled' : '' %></span>
-          <% if (canEdit && call.status === 'Booked') { %>
-          <form method="post" action="/admin/calendar/<%= call.appointment_id %>/cancel" data-confirm="Cancel the call with <%= call.contact_name %> at <%= call.time %>? The time opens up again on the inquiry form.">
-            <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+    <div class="cal-toolbar">
+      <nav class="cal-nav" aria-label="Appointment dates">
+        <a class="btn ghost" href="<%= calendarUrl(view, prev) %>">← Previous 2 Weeks</a>
+        <% if (start !== currentStart) { %><a class="btn ghost" href="<%= calendarUrl(view) %>">Today</a><% } %>
+        <a class="btn ghost" href="<%= calendarUrl(view, next) %>">Next 2 Weeks →</a>
+      </nav>
+      <details class="cal-hours-disclosure" id="hours" <%= editHours ? 'open' : '' %>>
+        <summary class="btn ghost disclosure-button"><%= canEdit ? 'Update Call Hours' : 'View Call Hours' %></summary>
+        <div class="cal-hours-content">
+          <p class="hint" style="margin-bottom:12px">Visitors can book 30-minute calls during these hours.</p>
+          <% if (canEdit) { %>
+          <form method="post" action="/admin/calendar/hours" class="cal-hours" data-calendar-hours-form>
+            <input type="hidden" name="view" value="<%= view %>">
             <input type="hidden" name="start" value="<%= start %>">
-            <button class="linkbtn" type="submit">Cancel call</button>
+            <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+            <% hours.forEach(function (h, i) { %>
+            <div class="cal-hours-row">
+              <label><input type="checkbox" name="open_<%= h.weekday %>" value="yes" <%= h.is_open ? 'checked' : '' %>> <%= weekdays[i] %></label>
+              <label><span class="sr-only"><%= weekdays[i] %> start</span><input type="time" name="start_<%= h.weekday %>" value="<%= h.start_time %>" step="1800" required></label>
+              <label><span class="sr-only"><%= weekdays[i] %> end</span><input type="time" name="end_<%= h.weekday %>" value="<%= h.end_time %>" step="1800" required></label>
+            </div>
+            <% }) %>
+            <p role="status" class="hint cal-hours-status" data-hours-status hidden></p>
+            <p style="margin:8px 0 0"><button class="btn" type="submit">Save Hours</button></p>
           </form>
+          <% } else { %>
+          <dl class="admin-details">
+            <% hours.forEach(function (h, i) { %><dt><%= weekdays[i] %></dt><dd><%= h.is_open ? h.start_time + ' – ' + h.end_time : 'Closed' %></dd><% }) %>
+          </dl>
+          <p class="hint">Only admins can change call hours or cancel calls.</p>
           <% } %>
-        </li>
-        <% }) %>
-      </ul>
-      <% } %>
+        </div>
+      </details>
+    </div>
+    <p class="hint cal-note">Solomon Islands time. Select a name to open the inquiry.</p>
+    <% if (view === 'calendar') { %>
+    <div class="tblwrap" tabindex="0" role="region" aria-label="Two-week appointment calendar">
+      <table class="cal-grid">
+        <thead><tr><% weekdays.forEach(function (weekday) { %><th scope="col"><%= weekday %></th><% }) %></tr></thead>
+        <tbody>
+          <% for (let i = 0; i < days.length; i += 7) { %>
+          <tr>
+            <% days.slice(i, i + 7).forEach(function (day) { %>
+            <td class="<%= day.date === today ? 'cal-today' : '' %>">
+              <h3><time datetime="<%= day.date %>"><%= day.label.slice(day.label.indexOf(' ') + 1) %></time><% if (day.date === today) { %> · Today<% } %></h3>
+              <%- include('_calendar-calls', { day }) %>
+            </td>
+            <% }) %>
+          </tr>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+    <% } else { %>
+    <% days.forEach(function (day) { %>
+    <div data-calendar-weekday="<%= day.weekday %>" class="cal-day<%= day.hours === 'Closed' && !day.calls.length ? ' closed' : '' %>">
+      <h3><span><%= day.label %><%= day.date === today ? ' · Today' : '' %></span><small>Call Hours: <span data-call-hours><%= day.hours %></span></small></h3>
+      <%- include('_calendar-calls', { day }) %>
     </div>
     <% }) %>
-  </section>
-
-  <section class="card admin-panel" id="hours" style="margin-top:20px">
-    <h2>Weekly call hours</h2>
-    <p class="hint" style="margin-bottom:12px">The inquiry form offers 30-minute times inside these hours, from one day ahead up to two weeks out. Changing hours does not move calls that are already booked.</p>
-    <% if (canEdit) { %>
-    <form method="post" action="/admin/calendar/hours" class="cal-hours">
-      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
-      <% hours.forEach(function (h, i) { %>
-      <div class="cal-hours-row">
-        <label><input type="checkbox" name="open_<%= h.weekday %>" value="yes" <%= h.is_open ? 'checked' : '' %>> <%= weekdays[i] %></label>
-        <label><span class="sr-only"><%= weekdays[i] %> start</span><input type="time" name="start_<%= h.weekday %>" value="<%= h.start_time %>" step="1800" required></label>
-        <label><span class="sr-only"><%= weekdays[i] %> end</span><input type="time" name="end_<%= h.weekday %>" value="<%= h.end_time %>" step="1800" required></label>
-      </div>
-      <% }) %>
-      <p style="margin:8px 0 0"><button class="btn" type="submit">Save hours</button></p>
-    </form>
-    <% } else { %>
-    <dl class="admin-details">
-      <% hours.forEach(function (h, i) { %><dt><%= weekdays[i] %></dt><dd><%= h.is_open ? h.start_time + ' – ' + h.end_time : 'Closed' %></dd><% }) %>
-    </dl>
-    <p class="hint">Only admins can change call hours or cancel calls.</p>
     <% } %>
   </section>
-</div></div><script src="/assets/js/calendar.js" defer></script><%- include('../partials/footer') %>
+
+</div></div><script src="/assets/js/calendar.js?v=2" defer></script><%- include('../partials/footer') %>

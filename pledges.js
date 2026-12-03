@@ -5,7 +5,7 @@ const { pillars } = require('./site-content');
 const { countries } = require('./inquiries');
 
 const presetAmounts = [50, 100, 250, 500];          // dollars, shown as buttons
-const frequencies = { 'one-time': 'One time', monthly: 'Monthly' };
+const frequencies = { 'one-time': 'One Time', monthly: 'Monthly' };
 const designations = [...pillars.map(({ key, label }) => ({ key, label })), { key: 'needed-most', label: 'Where it’s needed most' }];
 const MIN_CENTS = 100;            // $1
 const MAX_CENTS = 10_000_000;     // $100,000: larger gifts go through the inquiry form
