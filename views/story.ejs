@@ -1,7 +1,7 @@
 <%- include('partials/head') %>
 <%- include('partials/pagehead', { heading: story.title, lead: story.summary }) %>
 <article class="sec article-body" aria-label="<%= story.title %>">
-  <% if (story.photo) { %><figure class="article-photo"><img src="<%= imageSrc(story.photo) %>" alt="<%= story.photo_alt %>" style="<%= photoStyle(story.photo_frame) %>"></figure><% } %>
+  <% if (story.photo) { %><figure class="article-photo<%= photoStyle(story.photo_frame) ? ' framed' : '' %>"><img src="<%= imageSrc(story.photo) %>" alt="<%= story.photo_alt %>" style="<%= photoStyle(story.photo_frame) %>"></figure><% } %>
   <div class="article-text">
     <% paragraphs(story.body).forEach(function (para) { %><p><%= para %></p><% }) %>
     <% if (story.person_name) { %><p class="article-byline">— <%= story.person_name %></p><% } %>

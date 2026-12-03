@@ -39,7 +39,7 @@
     <% const alt = values[`${f.name}_alt`] || ''; const altErr = errors[`${f.name}_alt`]; %>
     <%# Story and news photos (f.adjust): the small preview is the card shape; drag it to move the
         photo and use the slider under it to zoom. Saved as "<name>_frame" (lib/format.js photoStyle). %>
-    <% const adj = Boolean(f.adjust); const frame = adj ? (values[`${f.name}_frame`] || '') : ''; const zoom = Number(frame.split(' ')[2]) || 100; %>
+    <% const adj = Boolean(f.adjust); const frame = adj ? (values[`${f.name}_frame`] || '') : ''; const zoom = Number(frame.split(' ')[3]) || 100; %>
     <div class="site-image" data-image-field>
       <div class="site-image-col">
         <div class="site-image-frame<%= v ? '' : ' empty' %><%= adj ? ' adjustable' : '' %><%= adj && !editable ? ' locked' : '' %>" data-image-frame<% if (adj) { %> data-adjust-frame<% if (editable) { %> tabindex="0" aria-label="Photo position. Drag the photo, or use the arrow keys."<% } %><% } %>>
@@ -51,7 +51,7 @@
         <div class="site-adjust" data-adjust <%= v ? '' : 'hidden' %>>
           <input type="hidden" name="<%= f.name %>_frame" value="<%= frame %>" data-frame-input>
           <label for="<%= id %>-zoom">Zoom</label>
-          <input type="range" id="<%= id %>-zoom" min="100" max="250" step="5" value="<%= zoom %>" data-adjust-zoom <%= editable ? '' : 'disabled' %>>
+          <input type="range" id="<%= id %>-zoom" min="60" max="300" step="1" value="<%= zoom %>" data-adjust-zoom <%= editable ? '' : 'disabled' %>>
           <% if (editable) { %><button type="button" class="site-adjust-reset" data-adjust-reset title="Centre the photo and zoom out">Reset</button><% } %>
         </div>
         <% } %>

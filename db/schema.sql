@@ -232,9 +232,11 @@ CREATE TABLE IF NOT EXISTS field_photos (
   UNIQUE (entry_id, photo_num),
   CHECK (NOT shows_children OR guardian_consent)   -- children in the photo: a guardian must have agreed
 );
--- The photo itself is kept in the database: the server's disk is wiped on every deploy.
--- (Photos received before this column existed have no bytes and can't be shown.)
-ALTER TABLE field_photos ADD COLUMN IF NOT EXISTS bytes BYTEA;
+-- Legacy photo bytes remain readable after adding S3 storage.
+ALTER TABLE field_photos
+  ADD COLUMN IF NOT EXISTS bytes BYTEA,
+  ADD COLUMN IF NOT EXISTS s3_key TEXT,
+  ADD COLUMN IF NOT EXISTS s3_byte_size INTEGER CHECK (s3_byte_size > 0);
 
 -- ---------------------------------------------------------------------
 -- INQUIRIES & LITE CRM
@@ -447,8 +449,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS appointments_booked_slot_idx
 -- draft_rev goes up on every save, so two people editing at once can't
 -- silently overwrite each other.
 
--- Photos uploaded from Site Content. Stored in the database (not on the
--- server's disk, which Beanstalk wipes on every deploy). The browser
+-- Photos uploaded from Site Content. PostgreSQL keeps metadata and legacy bytes. The browser
 -- shrinks each photo before upload; 1.5 MB is the hard ceiling. Photos of
 -- people record who consented and when; children need a guardian's consent.
 -- Withdrawing takes the photo off the public site at once.
@@ -456,7 +457,7 @@ CREATE TABLE IF NOT EXISTS site_media (
   media_id          BIGSERIAL PRIMARY KEY,
   file_name         VARCHAR(160) NOT NULL,            -- uploader's file name, for search only
   mime_type         TEXT NOT NULL CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/webp')),
-  bytes             BYTEA NOT NULL,
+  bytes             BYTEA,
   byte_size         INTEGER NOT NULL CHECK (byte_size BETWEEN 1 AND 1572864),
   width             INTEGER CHECK (width > 0),
   height            INTEGER CHECK (height > 0),
@@ -473,6 +474,10 @@ CREATE TABLE IF NOT EXISTS site_media (
   CHECK (NOT shows_people OR (consent_by IS NOT NULL AND consent_on IS NOT NULL)),
   CHECK (NOT shows_children OR (shows_people AND guardian_consent))
 );
+
+ALTER TABLE site_media
+  ADD COLUMN IF NOT EXISTS s3_key TEXT,
+  ALTER COLUMN bytes DROP NOT NULL;
 
 CREATE TABLE IF NOT EXISTS site_content (
   content_id          BIGSERIAL PRIMARY KEY,
