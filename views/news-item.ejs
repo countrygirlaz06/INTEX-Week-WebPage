@@ -1,7 +1,7 @@
 <%- include('partials/head') %>
 <%- include('partials/pagehead', { heading: update.title, lead: update.summary }) %>
 <article class="sec article-body" aria-label="<%= update.title %>">
-  <% if (update.image) { %><figure class="article-photo"><img src="<%= imageSrc(update.image) %>" alt="<%= update.image_alt %>"></figure><% } %>
+  <% if (update.image) { %><figure class="article-photo"><img src="<%= imageSrc(update.image) %>" alt="<%= update.image_alt %>" style="<%= photoStyle(update.image_frame) %>"></figure><% } %>
   <div class="article-text">
     <p class="article-meta"><time datetime="<%= new Date(update.published).toISOString().slice(0, 10) %>"><%= dateLong(update.published) %></time><% if (pillar) { %> · <%= pillar.label %><% } %></p>
     <% paragraphs(update.body).forEach(function (para) { %><p><%= para %></p><% }) %>

@@ -79,6 +79,78 @@
     });
   });
 
+  // ---- photo framing (stories, news): drag the preview to move, slider to zoom ------------------
+  // Saved as "x y zoom" in a hidden field; the public pages apply it with object-position + scale.
+  form.querySelectorAll('[data-adjust]').forEach((panel) => {
+    const field = panel.closest('[data-image-field]');
+    const input = panel.querySelector('[data-frame-input]');
+    const box = field.querySelector('[data-adjust-frame]');
+    const img = field.querySelector('[data-image-preview]');
+    const zoomInput = panel.querySelector('[data-adjust-zoom]');
+    let shown = img.getAttribute('src') || '';
+    const CENTRE = { x: 50, y: 50, zoom: 100 };
+    const parts = (input.value || '').split(' ').map(Number);
+    let fr = parts.length === 3 && parts.every(Number.isFinite) ? { x: parts[0], y: parts[1], zoom: parts[2] } : { ...CENTRE };
+    const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, Math.round(n)));
+
+    function paint(announce) {
+      const at = `${fr.x}% ${fr.y}%`;
+      img.style.objectPosition = at;
+      img.style.transformOrigin = at;
+      img.style.transform = fr.zoom > 100 ? `scale(${fr.zoom / 100})` : '';
+      zoomInput.value = fr.zoom;
+      const plain = fr.x === 50 && fr.y === 50 && fr.zoom === 100;
+      input.value = plain ? '' : `${fr.x} ${fr.y} ${fr.zoom}`;
+      if (announce) input.dispatchEvent(new Event('change', { bubbles: true })); // autosave
+    }
+    paint(false);
+
+    // a different photo starts centred again
+    field.querySelector('[data-image-select]').addEventListener('change', (event) => {
+      const opt = event.target.selectedOptions[0];
+      const src = opt && opt.dataset.src;
+      panel.hidden = !src;
+      if (src && src !== shown) { shown = src; fr = { ...CENTRE }; paint(true); }
+    });
+    if (!editable) return;
+
+    // How far the photo can move inside the frame, in pixels, at the current zoom.
+    function overflow() {
+      const r = box.getBoundingClientRect();
+      const s = fr.zoom / 100;
+      const ia = (img.naturalWidth / img.naturalHeight) || (r.width / r.height);
+      const wide = ia > r.width / r.height;
+      return { x: (wide ? r.height * ia : r.width) * s - r.width, y: (wide ? r.height : r.width / ia) * s - r.height };
+    }
+    let drag = null;
+    box.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      drag = { x: e.clientX, y: e.clientY, fx: fr.x, fy: fr.y, room: overflow() };
+      try { box.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+      box.classList.add('dragging');
+    });
+    box.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      // dragging the photo right brings its left side into view
+      if (drag.room.x > 1) fr.x = clamp(drag.fx - ((e.clientX - drag.x) / drag.room.x) * 100, 0, 100);
+      if (drag.room.y > 1) fr.y = clamp(drag.fy - ((e.clientY - drag.y) / drag.room.y) * 100, 0, 100);
+      paint(false);
+    });
+    const end = () => { if (!drag) return; drag = null; box.classList.remove('dragging'); paint(true); };
+    box.addEventListener('pointerup', end);
+    box.addEventListener('pointercancel', end);
+    box.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 10 : 3;
+      const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+      if (!move) return;
+      e.preventDefault();
+      fr.x = clamp(fr.x + move[0], 0, 100); fr.y = clamp(fr.y + move[1], 0, 100);
+      paint(true);
+    });
+    zoomInput.addEventListener('input', () => { fr.zoom = clamp(Number(zoomInput.value), 100, 250); paint(false); });
+    panel.querySelector('[data-adjust-reset]').addEventListener('click', () => { fr = { ...CENTRE }; paint(true); });
+  });
+
   if (!editable) return;
 
   // ---- autosave ---------------------------------------------------------------------------------

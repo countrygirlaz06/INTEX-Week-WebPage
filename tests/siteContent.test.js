@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const site = require('../lib/siteContent');
 const types = require('../lib/siteTypes');
-const { imageSrc, paragraphs } = require('../lib/format');
+const { imageSrc, paragraphs, photoStyle } = require('../lib/format');
 
 const storyFields = types.fieldsFor('story');
 const storyBody = {
@@ -98,4 +98,21 @@ test('new page fields start from today’s wording; contact emails and partner w
   const { org, contact: person } = site.orgDetails({ pages: { contact: site.withDefaults(contact, {}) } });
   const content = require('../site-content');
   assert.deepEqual([org.address, org.phones, org.email, org.legal, person.email], [content.org.address, content.org.phones, content.org.email, content.org.legal, content.contact.email]);
+});
+
+test('photo framing is kept only when valid, and dropped with the photo', () => {
+  const read = (extra) => site.readForm(storyFields, { ...storyBody, photo: 'girls.jpg', photo_alt: 'Two girls', ...extra }, { projects: [] }).values;
+  assert.equal(read({ photo_frame: '20 70 150' }).photo_frame, '20 70 150');
+  assert.equal(read({ photo_frame: '50 50 100' }).photo_frame, ''); // centred, no zoom = nothing to store
+  assert.equal(read({ photo_frame: '120 50 100' }).photo_frame, ''); // off the photo
+  assert.equal(read({ photo_frame: '20 70 900' }).photo_frame, ''); // too much zoom
+  assert.equal(read({ photo_frame: 'x;color:red' }).photo_frame, '');
+  assert.equal(read({ photo: '', photo_alt: '', photo_frame: '20 70 150' }).photo_frame, '');
+  assert.equal(photoStyle('20 70 150'), 'object-position:20% 70%;transform:scale(1.5);transform-origin:20% 70%');
+  assert.equal(photoStyle('20 70 100'), 'object-position:20% 70%');
+  assert.equal(photoStyle(''), '');
+  const rows = site.compare(storyFields, { photo_frame: '' }, { photo_frame: '20 70 150' });
+  const row = rows.find((r) => r.field === 'photo_frame');
+  assert.ok(row.changed);
+  assert.equal(row.afterText, 'Focus 20% across, 70% down, zoomed to 150%');
 });

@@ -1,0 +1,21 @@
+<%# Phones only (<=760px, redesign.css .admin-picker): the admin side menu becomes this bar under the
+    header. It shows the page you're on; tapping it drops down the same links as the side menu.
+    A plain <details>, so it works without JavaScript; admin-picker.js closes it on an outside tap. %>
+<%
+  const pickerSection = typeof section === 'undefined' ? '' : section;
+  const pickerNames = {
+    overview: ['grid', 'Overview'], inquiries: ['mail', 'Inquiry CRM'], site: ['globe', 'Site Content'],
+    calendar: ['cal', 'Calendar'], 'donor-update': ['sparkles', 'Donor Update'], donations: ['heart', 'Donations'],
+    'field-entries': ['book', 'Field Entries'], users: ['users', 'Users & Roles'], activity: ['file', 'Activity Log'],
+  };
+  const here = pickerNames[pickerSection] || ['grid', 'Staff Pages'];
+%>
+<details class="admin-picker" data-admin-picker>
+  <summary>
+    <span class="admin-picker-tag">Admin</span>
+    <span class="admin-picker-here"><%- icon(here[0], 18) %><%= here[1] %></span>
+    <span class="sr-only">: switch staff page</span>
+    <svg class="admin-picker-chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </summary>
+  <nav class="admin-picker-menu" aria-label="Staff pages"><%- include('_staff-links', { section: pickerSection }) %></nav>
+</details>

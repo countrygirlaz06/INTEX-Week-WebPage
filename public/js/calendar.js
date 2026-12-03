@@ -13,6 +13,8 @@ document.querySelectorAll('form[data-confirm]').forEach(function (form) {
     if (call.open) calls.forEach(other => { if (other !== call) other.open = false; });
   }));
   document.addEventListener('click', event => {
+    const close = event.target.closest('[data-pop-close]');
+    if (close) { const call = close.closest('.calx-call'); call.open = false; call.querySelector('summary').focus(); return; }
     if (!event.target.closest('.calx-call')) calls.forEach(call => { call.open = false; });
   });
   document.addEventListener('keydown', event => {

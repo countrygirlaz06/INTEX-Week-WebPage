@@ -2,7 +2,7 @@
 <div class="story-grid">
 <% items.forEach(function (u) { %>
   <article class="story-card">
-    <% if (u.image) { %><img src="<%= imageSrc(u.image) %>" alt="<%= u.image_alt %>" loading="lazy"><% } else { %><div class="story-card-plain" aria-hidden="true"><%- icon('mail', 28) %></div><% } %>
+    <% if (u.image) { %><span class="story-card-photo"><img src="<%= imageSrc(u.image) %>" alt="<%= u.image_alt %>" loading="lazy" style="<%= photoStyle(u.image_frame) %>"></span><% } else { %><div class="story-card-plain" aria-hidden="true"><%- icon('mail', 28) %></div><% } %>
     <div class="story-card-bd">
       <p class="story-card-meta"><time datetime="<%= new Date(u.published).toISOString().slice(0, 10) %>"><%= dateLong(u.published) %></time></p>
       <h3><a href="/news/<%= u.slug %>"><%= u.title %></a></h3>

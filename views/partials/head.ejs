@@ -33,16 +33,17 @@
 <link rel="stylesheet" href="/assets/css/site.css?v=13">
 <link rel="stylesheet" href="/assets/css/public-work.css?v=5">
 <%# Bump the asset version when a stylesheet or script changes so browsers skip its cached copy. %>
-<link rel="stylesheet" href="/assets/css/redesign.css?v=68">
-<link rel="stylesheet" href="/assets/css/site-content.css?v=3">
+<link rel="stylesheet" href="/assets/css/redesign.css?v=69">
+<link rel="stylesheet" href="/assets/css/site-content.css?v=4">
 <script src="/assets/js/site-nav.js?v=4" defer></script>
-<script src="/assets/js/back-link.js?v=1" defer></script>
+<script src="/assets/js/back-link.js?v=2" defer></script>
+<% if (page === 'admin') { %><script src="/assets/js/admin-picker.js?v=1" defer></script><% } %>
 </head>
 <body class="<%= page === 'home' ? 'public-home' : '' %>">
 <a class="skip" href="#main">Skip to Main Content</a>
 <div class="page">
 <%- include('nav') %>
-<% if (page === 'admin' || (user && ['admin', 'editor', 'viewer'].includes(user.role_key))) { %><dialog id="staff-menu" class="mobile-drawer" aria-labelledby="staff-menu-title"><div class="drawer-heading"><h2 id="staff-menu-title">Staff Navigation</h2><button type="button" data-close-drawer aria-label="Close staff navigation"><%- icon('close', 22) %></button></div><nav class="drawer-links" aria-label="Staff pages"><%- include('../admin/_staff-links', { section: typeof section === 'undefined' ? '' : section }) %></nav></dialog><% } %>
+<% if (page === 'admin') { %><%- include('../admin/_picker', { section: typeof section === 'undefined' ? '' : section }) %><% } %>
 <% if (typeof preview !== 'undefined' && preview) { %><div class="preview-bar" role="status"><span><strong>Preview</strong> · <%= preview.label %>. Only staff can see this page.</span><a href="<%= preview.back %>">Back to editing</a></div><% } %>
 <% if (flash && !flash.toast) { %><div class="flash <%= flash.type === 'ok' ? 'ok' : '' %>" role="status"><%= flash.text %></div><% } %>
 <main id="main" tabindex="-1">
