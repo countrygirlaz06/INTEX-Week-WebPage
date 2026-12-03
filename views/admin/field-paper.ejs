@@ -1,0 +1,82 @@
+<%# Add Paper Records (/admin/field-entries/paper, rendered by field.js): type in results SR&C kept
+    on paper before the field app. Same fields as a field-app entry, plus who wrote the original
+    sheet and where it's filed; no location; the date must be before today. Photos are optional
+    (public/js/field-paper.js turns them into small JPEGs before they're sent). -%>
+<%- include('../partials/head', { page: 'admin' }) %>
+<% const f = form; const types = [['visit', 'Project visit'], ['people_served', 'People served'], ['business', 'Business numbers'], ['story', 'Story']]; %>
+<div class="admin-shell"><%- include('_side') %><div class="admin-content">
+  <a href="/admin/field-entries">← Back to Field Entries</a>
+  <p class="admin-eyebrow user-manage-eyebrow">SR&amp;C / Field work</p>
+  <h1>Add Paper Records</h1>
+  <p class="lead">Type in results that were written down on paper. They go to Pending review like any field entry, and only count once approved.</p>
+
+  <section class="card user-record paper-form">
+  <form method="post" action="/admin/field-entries/paper" enctype="multipart/form-data" class="user-edit-form" data-paper-form>
+    <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+
+    <% if (errors.length) { %><div class="err-text user-edit-error" role="alert"><% if (errors.length === 1) { %><%= errors[0] %><% } else { %><ul><% errors.forEach(function (e) { %><li><%= e %></li><% }) %></ul><% } %><% if (typeof form !== 'undefined') { %> Choose any photos again before saving.<% } %></div><% } %>
+    <% if (similar.length) { %>
+    <div class="paper-similar" role="alert">
+      <p><strong>This looks like it's already been entered.</strong> Same project, type, date and numbers as
+        <% similar.forEach(function (id, i) { %><%= i ? ', ' : '' %><a href="/admin/field-entries/<%= id %>" target="_blank" rel="noopener">entry #<%= id %></a><% }) %>.</p>
+      <label class="user-check"><input type="checkbox" name="add_anyway" value="yes"> It's a different record. Add it anyway.</label>
+      <p class="hint">Choose any photos again before saving.</p>
+    </div>
+    <% } %>
+
+    <fieldset class="paper-types">
+      <legend>What does the paper record show?</legend>
+      <% types.forEach(function (t) { %><label class="user-check"><input type="radio" name="entry_type" value="<%= t[0] %>" <%= f.entry_type === t[0] ? 'checked' : '' %> data-paper-type> <%= t[1] %></label><% }) %>
+    </fieldset>
+
+    <div class="row3">
+      <div><label for="pp-project">Project or business</label>
+        <select id="pp-project" name="project" required><option value="">Choose…</option><% options.projects.forEach(function (p) { %><option value="<%= p.id %>" data-business="<%= p.business ? 'yes' : 'no' %>" <%= f.project === p.id ? 'selected' : '' %>><%= p.name %></option><% }) %></select></div>
+      <div><label for="pp-date">Date on the record</label>
+        <input id="pp-date" name="entry_date" type="date" required min="<%= minDate %>" max="<%= maxDate %>" value="<%= f.entry_date %>" aria-describedby="pp-date-hint">
+        <small class="hint" id="pp-date-hint">Before today. Today's work goes in the field app.</small></div>
+      <div><label for="pp-by">Originally recorded by (optional)</label>
+        <input id="pp-by" name="paper_recorded_by" type="text" maxlength="100" value="<%= f.paper_recorded_by %>" placeholder="Who wrote the sheet" autocomplete="off"></div>
+    </div>
+    <label for="pp-ref">Paper reference (optional)</label>
+    <input id="pp-ref" name="paper_ref" type="text" maxlength="100" value="<%= f.paper_ref %>" placeholder="e.g. Notebook 3, page 12" autocomplete="off">
+
+    <div data-show="visit people_served">
+      <label for="pp-people">Number of people served<span data-show="visit"> (optional)</span></label>
+      <input id="pp-people" name="people_served" type="number" min="0" max="1000000" step="1" inputmode="numeric" value="<%= f.people_served %>" data-required-for="people_served">
+    </div>
+    <div class="row3" data-show="business">
+      <div><label for="pp-emp">Employees</label><input id="pp-emp" name="employees" type="number" min="0" max="1000000" step="1" value="<%= f.employees %>" data-required-for="business"></div>
+      <div><label for="pp-hours">Hours worked that month (all staff)</label><input id="pp-hours" name="hours_worked" type="number" min="0" step="0.5" value="<%= f.hours_worked %>" data-required-for="business"></div>
+      <div><label for="pp-rev">Revenue that month (SBD)</label><input id="pp-rev" name="monthly_revenue_sbd" type="number" min="0" step="0.01" value="<%= f.monthly_revenue_sbd %>" data-required-for="business"></div>
+    </div>
+    <div data-show="story">
+      <label for="pp-story">Story</label>
+      <textarea id="pp-story" name="story" maxlength="3000" rows="6" data-required-for="story"><%= f.story %></textarea>
+    </div>
+
+    <label for="pp-photos">Photos (optional, up to <%= maxPhotos %>)</label>
+    <input id="pp-photos" name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple data-paper-photos aria-describedby="pp-photos-hint">
+    <small class="hint" id="pp-photos-hint" data-paper-photo-status role="status" aria-live="polite">Photos saved on this computer. They're made smaller before sending.</small>
+
+    <fieldset class="paper-consent" data-paper-consent>
+      <legend>Consent (needed for a story or photos)</legend>
+      <label for="pp-consent">Who gave consent?</label>
+      <input id="pp-consent" name="consent_by" type="text" maxlength="100" value="<%= f.consent_by %>" placeholder="Name of the person, or guardian" autocomplete="off">
+      <label class="user-check"><input type="checkbox" name="consent_ok" value="yes" <%= f.consent_ok ? 'checked' : '' %>> The paper record shows everyone shown or quoted agreed to SR&amp;C using this</label>
+      <label class="user-check"><input type="checkbox" name="shows_children" value="yes" <%= f.shows_children ? 'checked' : '' %> data-paper-children> Includes children</label>
+      <label class="user-check" data-paper-guardian><input type="checkbox" name="guardian_consent" value="yes" <%= f.guardian_consent ? 'checked' : '' %>> A parent or guardian agreed</label>
+      <small class="hint">Consent is dated to the record's date.</small>
+    </fieldset>
+
+    <label for="pp-note">Note (optional)</label>
+    <textarea id="pp-note" name="note" maxlength="500" rows="3" aria-describedby="pp-note-hint"><%= f.note %></textarea>
+    <small class="hint" id="pp-note-hint">Don't include names or personal details of the people served. No location is saved for paper records.</small>
+
+    <div class="user-form-actions">
+      <button class="btn" type="submit" name="next" value="another">Save &amp; Add Another</button>
+      <button class="btn ghost" type="submit" name="next" value="done">Save</button>
+      <a class="btn ghost" href="/admin/field-entries">Cancel</a>
+    </div>
+  </form></section>
+</div></div><script src="/assets/js/field-paper.js" defer></script><%- include('../partials/footer') %>

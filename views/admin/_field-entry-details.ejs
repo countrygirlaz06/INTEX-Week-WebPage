@@ -1,11 +1,17 @@
 <%# All of one field entry's details: what was recorded, by whom and when, GPS, consent, photos,
     and (when allowed) consent-withdrawal buttons. Used inline on the list and on the entry's own page. -%>
+<% if (entry.similar && entry.similar.length) { %><p class="paper-similar">Possible duplicate: same project, type, date and numbers as <% entry.similar.forEach(function (id, i) { %><%= i ? ', ' : '' %><a href="/admin/field-entries/<%= id %>">entry #<%= id %></a><% }) %>. Check before approving.</p><% } %>
 <div class="field-details-grid">
   <section><h3>Entry Details</h3><dl class="admin-details">
     <dt>Project / business</dt><dd><%= projectName(entry) %></dd>
     <dt>Entry type</dt><dd><%= label[entry.entry_type] || entry.entry_type %></dd>
     <dt>Pillar</dt><dd><%= entry.pillar_label || label[entry.pillar] || entry.pillar %></dd>
-    <dt>Recorded by</dt><dd><%= entry.recorded_by %></dd>
+    <% if (entry.source === 'paper') { %>
+    <dt>Source</dt><dd>Paper record, typed in later</dd>
+    <dt>Originally recorded by</dt><dd><%= entry.paper_recorded_by || 'Not recorded' %></dd>
+    <% if (entry.paper_ref) { %><dt>Paper reference</dt><dd><%= entry.paper_ref %></dd><% } %>
+    <dt>Typed in by</dt><dd><%= entry.recorded_by %></dd>
+    <% } else { %><dt>Recorded by</dt><dd><%= entry.recorded_by %></dd><% } %>
     <dt>Field work date</dt><dd><%= dateLong(entry.entry_date) %></dd>
     <dt>Received</dt><dd><%= fieldWhen(entry.received_at) %></dd>
     <% if (entry.reviewed_at) { %><dt>Reviewed</dt><dd><%= fieldWhen(entry.reviewed_at) %><%= entry.reviewed_by ? ' · ' + entry.reviewed_by : '' %></dd><% } %>
@@ -33,7 +39,7 @@
     <% if (entry.latitude != null && entry.longitude != null && Number.isFinite(Number(entry.latitude)) && Number.isFinite(Number(entry.longitude))) { %>
       <p><a href="https://www.openstreetmap.org/?mlat=<%= Number(entry.latitude) %>&amp;mlon=<%= Number(entry.longitude) %>#map=14/<%= Number(entry.latitude) %>/<%= Number(entry.longitude) %>" target="_blank" rel="noopener noreferrer">View Location on Map ↗</a></p>
       <p class="hint"><%= Number(entry.latitude).toFixed(5) %>, <%= Number(entry.longitude).toFixed(5) %><% if (entry.gps_accuracy_m != null) { %> · GPS accuracy ±<%= entry.gps_accuracy_m %> m<% } %></p>
-    <% } else { %><p class="hint">No location recorded.</p><% } %>
+    <% } else { %><p class="hint"><%= entry.source === 'paper' ? 'Paper record: no location.' : 'No location recorded.' %></p><% } %>
   </section>
 
   <section><h3>Note</h3><p class="field-text"><%= entry.note || 'No note provided.' %></p></section>

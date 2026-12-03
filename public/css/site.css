@@ -530,3 +530,18 @@ body.drawer-open{overflow:hidden}
 .doc-table table{border-collapse:collapse;width:100%;font-size:.94rem}
 .doc-table th,.doc-table td{border:1px solid #e2d9c6;padding:8px 10px;text-align:left;vertical-align:top}
 .doc-table th{background:#f3eee2}
+/* Add Paper Records */
+.paper-tag{display:inline-block;padding:0 6px;border-radius:999px;background:#e7efe9;color:#123f35;font-weight:600}
+.paper-tag.warn{background:#fbeccb;color:#6b4300}
+.paper-similar{background:#fbeccb;border:1px solid #e3c47c;border-radius:10px;padding:12px 14px;margin:0 0 16px;color:#3d2a00}
+.paper-similar a{color:#123f35;font-weight:600}
+.paper-types{border:0;padding:0;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:6px 18px}
+.paper-types legend{font-weight:600;margin-bottom:6px}
+.paper-consent{border:1px solid #d9e2dc;border-radius:10px;padding:12px 16px;margin:16px 0}
+.paper-consent legend{font-weight:600;padding:0 4px}
+.paper-form .hint{display:block}
+.paper-form [hidden]{display:none!important}
+.paper-form input[type=number],.paper-form input[type=date]{width:100%;max-width:280px;box-sizing:border-box;padding:12px;border:1px solid #7d8a85;border-radius:10px;font:inherit;font-size:14px;background:#fff}
+.paper-form .row3 input[type=number],.paper-form .row3 input[type=date]{max-width:none}
+.paper-form input[type=file]{display:block;margin:4px 0;font:inherit;font-size:14px}
+.paper-form .user-edit-error{margin-bottom:16px}

@@ -218,6 +218,16 @@ CREATE TABLE IF NOT EXISTS field_entries (
 -- person's approved entries (recorded_by, status).
 CREATE INDEX IF NOT EXISTS field_entries_updated_idx ON field_entries (updated_at);
 CREATE INDEX IF NOT EXISTS field_entries_recorded_by_idx ON field_entries (recorded_by, status);
+-- Paper records: results SR&C kept on paper before the field app, typed in later from the
+-- field app ("Add a Paper Record") or the admin site. They have no GPS (the phone's location
+-- would be where the typing happened, not the visit), say who wrote the original sheet, and
+-- where it is filed. Same review as any entry: nothing counts until it's approved.
+ALTER TABLE field_entries ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'app';
+ALTER TABLE field_entries ADD COLUMN IF NOT EXISTS paper_recorded_by VARCHAR(100);
+ALTER TABLE field_entries ADD COLUMN IF NOT EXISTS paper_ref VARCHAR(100);
+ALTER TABLE field_entries DROP CONSTRAINT IF EXISTS field_entries_source_check;
+ALTER TABLE field_entries ADD CONSTRAINT field_entries_source_check
+  CHECK (source IN ('app', 'paper') AND (source = 'app' OR latitude IS NULL));
 
 -- One row per photo, each with its own consent (brief: who and when;
 -- a guardian for children; can be withdrawn).

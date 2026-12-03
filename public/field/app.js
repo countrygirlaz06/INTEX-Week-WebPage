@@ -3,6 +3,8 @@
 // =====================================================================
 // Screens (picked from the ☰ menu or by tapping things):
 //   #new           the entry form (fields follow the brief's table)
+//   #paper         the same form, to type in a record kept on paper before
+//                  the app: a past date, who wrote it, no location
 //   #recent        last 30 days, "just mine" or "all entries", each with
 //                  its sync and review status, plus a big SYNC button
 //   #edit/<id>     the same form, filled in, to change an entry
@@ -22,6 +24,7 @@
     let syncing = false;
     let justSaved = null;     // client_id to highlight on Recent
     let editing = null;       // the entry being edited (#edit/<id>), or null
+    let paper = false;        // #paper: typing in an old paper record
 
     // ---------- helpers ----------
     // build elements with textContent (never innerHTML with user text,
@@ -74,11 +77,12 @@
         setMenu(false);
 
         const [view, id] = (location.hash.slice(1) || "new").split("/");
-        const screen = { new: "new", edit: "new", recent: "recent", today: "recent", resolve: "resolve" }[view] || "new";
+        const screen = { new: "new", paper: "new", edit: "new", recent: "recent", today: "recent", resolve: "resolve" }[view] || "new";
         ["new", "recent", "resolve"].forEach(v => { $("#view-" + v).hidden = !name || v !== screen; });
         scrollTo(0, 0);
         if (!name) return;
 
+        if ((view === "paper") !== paper) setPaper(view === "paper");
         if (view === "edit") {
             const entry = (await FieldSync.listEntries()).find(e => e.client_id === id);
             if (!entry) { location.hash = "#recent"; return; }
@@ -88,10 +92,10 @@
         }
 
         if (screen === "new") {
-            $("#view-title").textContent = editing ? "Edit entry" : "New entry";
+            $("#view-title").textContent = editing ? "Edit entry" : paper ? "Paper record" : "New entry";
             $("#recent-saved").hidden = true;
             justSaved = null;
-            if (!editing && !gps) findLocation();
+            if (!editing && !paper && !gps) findLocation();
         } else if (screen === "recent") {
             $("#view-title").textContent = "Recent & sync";
             drawRecent();
@@ -210,6 +214,36 @@
         showDate();
     }
 
+    // ---------- paper records ----------
+    // results written on paper before the app, typed in later. the date
+    // must be before today (and not before SR&C began, 2025), and there's
+    // no location: the phone's position now isn't where the visit was.
+    const PAPER_MIN = "2025-01-01";
+    function yesterday() {
+        const d = new Date();
+        d.setDate(d.getDate() - 1);
+        return localDay(d);
+    }
+    function setPaper(on) {
+        paper = on;
+        $("#paper-fields").hidden = !on;
+        $("#paper-info").hidden = !on;
+        $("#paper-saved").hidden = true;
+        $(".gps-line").hidden = on;
+        form.entry_date.min = on ? PAPER_MIN : "";
+        form.entry_date.max = on ? yesterday() : "";
+        if (on) {
+            form.entry_date.value = "";
+            $("#date-pick").hidden = false;
+            $(".date-line").hidden = true;
+        } else {
+            form.paper_recorded_by.value = "";
+            form.paper_ref.value = "";
+            resetDate();
+        }
+        $("#save").textContent = on ? "Save Paper Record" : "Save on This Phone";
+    }
+
     // consent is needed for photos or a story (brief); not when editing,
     // since consent stays as recorded
     function showConsent() {
@@ -226,6 +260,9 @@
         showType();
         FieldSync.EDITABLE.filter(f => f !== "pillar").forEach(f => { form[f].value = entry[f] === null || entry[f] === undefined ? "" : entry[f]; });
         showDate();
+        // a paper record keeps a past date
+        form.entry_date.min = entry.source === "paper" ? PAPER_MIN : "";
+        form.entry_date.max = entry.source === "paper" ? yesterday() : "";
         $("#new-only").hidden = true;
         $("#consent").hidden = true;
         $("#mini-sync").hidden = true;
@@ -242,6 +279,8 @@
         editing = null;
         form.querySelectorAll("[name=entry_type]").forEach(r => { r.disabled = false; });
         FieldSync.EDITABLE.filter(f => !["project", "pillar", "entry_date"].includes(f)).forEach(f => { form[f].value = ""; });
+        form.entry_date.min = "";
+        form.entry_date.max = "";
         resetDate();
         $("#new-only").hidden = false;
         $("#mini-sync").hidden = false;
@@ -363,7 +402,11 @@
             }
         }
 
+        if (paper && !(form.entry_date.value < localDay())) return showError("A paper record needs the date written on it, before today.");
+
         const now = new Date().toISOString();
+        // a paper record's consent was given when the record was made
+        const consentAt = paper ? new Date(form.entry_date.value + "T12:00:00").toISOString() : now;
         const consent = {
             consent_by: form.consent_by.value.trim(),
             children: form.shows_children.checked,
@@ -375,12 +418,15 @@
             entry_type: type,
             ...readFields(type),
             consent_by: isStory ? consent.consent_by : null,
-            consent_at: isStory ? now : null,
+            consent_at: isStory ? consentAt : null,
             involves_children: isStory && consent.children,
             guardian_consent: isStory && consent.guardian,
-            latitude: gps ? gps.latitude : null,
-            longitude: gps ? gps.longitude : null,
-            gps_accuracy_m: gps ? gps.gps_accuracy_m : null,
+            latitude: !paper && gps ? gps.latitude : null,
+            longitude: !paper && gps ? gps.longitude : null,
+            gps_accuracy_m: !paper && gps ? gps.gps_accuracy_m : null,
+            source: paper ? "paper" : "app",
+            paper_recorded_by: paper ? form.paper_recorded_by.value.trim() : "",
+            paper_ref: paper ? form.paper_ref.value.trim() : "",
             recorded_by: me(),
             recorded_at: now
         };
@@ -390,7 +436,7 @@
             blob: p.blob,
             thumb: p.thumb,
             consent_by: consent.consent_by,
-            consent_at: now,
+            consent_at: consentAt,
             shows_children: consent.children,
             guardian_consent: consent.guardian
         }));
@@ -413,9 +459,22 @@
             .forEach(n => { form[n].value = ""; });
         ["consent_ok", "shows_children", "guardian_consent"].forEach(n => { form[n].checked = false; });
         $("#guardian-row").hidden = true;
-        resetDate();
         pendingPhotos = [];
         drawPreviews();
+
+        // paper: stay on the form with the type, project, date and writer
+        // kept, ready for the next sheet in the pile
+        if (paper) {
+            form.paper_ref.value = "";
+            showConsent();
+            $("#paper-saved").textContent = "✓ Paper record saved on this phone" + (photos.length ? " with " + plural(photos.length, "photo", "photos") : "") +
+                ". Type in the next one, or open Recent & Sync.";
+            $("#paper-saved").hidden = false;
+            scrollTo(0, 0);
+            requestSync();
+            return;
+        }
+        resetDate();
         gps = null;
         findLocation();   // fresh fix for the next entry
 
@@ -468,6 +527,7 @@
         if (e.people_served !== null && e.people_served !== undefined && e.people_served !== "") details += " · " + e.people_served + " people";
         if (e.entry_type === "business") details += " · " + e.employees + " staff · " + e.hours_worked + " hrs · SBD " + e.monthly_revenue_sbd;
         const hasLocation = e.has_location !== undefined ? e.has_location : e.latitude !== null && e.latitude !== undefined;
+        const where = e.source === "paper" ? " · 📄 paper record" : hasLocation ? " · 📍" : " · no location";
 
         const top = el("div", { className: "entry-top" },
             el("strong", { textContent: nameOf("projects", e.project) }),
@@ -476,7 +536,7 @@
         if (!isMine(e)) meta.push("by " + e.recorded_by);
         const li = el("li", { className: "entry " + s.cls },
             top,
-            el("div", { className: "small", textContent: meta.join(" · ") + " · " + details + (hasLocation ? " · 📍" : " · no location") }));
+            el("div", { className: "small", textContent: meta.join(" · ") + " · " + details + where }));
 
         // review status from the office (only once the server has it)
         if (e.synced_at && e.status) {

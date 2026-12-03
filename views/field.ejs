@@ -17,12 +17,15 @@
         <h1 id="view-title" class="view-title">New entry</h1>
         <span id="net" class="pill">…</span>
 
-        <%# screens: #new, #recent, #edit/<id>, #resolve/<id>. hash links
+        <%# screens: #new, #paper (the same form, for typing in an old paper record), #recent, #edit/<id>, #resolve/<id>. hash links
             mean the phone's back button works and there are no extra pages
             to cache. %>
         <nav id="menu" class="menu" hidden>
             <a href="#new">
                 <span class="menu-icon" aria-hidden="true">＋</span> New Entry
+            </a>
+            <a href="#paper">
+                <span class="menu-icon" aria-hidden="true">📄</span> Add a Paper Record
             </a>
             <a href="#recent">
                 <span class="menu-icon" aria-hidden="true">⟳</span> Recent &amp; Sync
@@ -64,6 +67,10 @@
                 consent and GPS stay as recorded; the rest can change %>
             <form id="entry" class="card">
                 <p id="edit-info" class="edit-info" hidden></p>
+                <%# #paper: typing in a record that was written on paper before the app. the
+                    date must be before today and no location is saved (see field.js) %>
+                <p id="paper-saved" class="saved-banner" role="status" hidden></p>
+                <p id="paper-info" class="edit-info" hidden>Typing in a record from paper. Use the date written on it. No location is saved, and it goes to the office for review like any entry. Recent only shows the last 30 days, so older records leave this list once they sync; the office sees them in Field Entries.</p>
 
                 <fieldset class="choice">
                     <legend>What are you recording?</legend>
@@ -86,6 +93,14 @@
                 <label id="date-pick" hidden>Date
                     <input type="date" name="entry_date" id="entry-date" required>
                 </label>
+                <div id="paper-fields" hidden>
+                    <label>Originally recorded by <span class="opt">(optional)</span>
+                        <input name="paper_recorded_by" maxlength="100" placeholder="Who wrote the paper record">
+                    </label>
+                    <label>Paper reference <span class="opt">(optional)</span>
+                        <input name="paper_ref" maxlength="100" placeholder="e.g. Notebook 3, page 12">
+                    </label>
+                </div>
 
                 <div data-show="visit people_served">
                     <label>Number of people served <span class="opt" data-show="visit">(optional)</span>

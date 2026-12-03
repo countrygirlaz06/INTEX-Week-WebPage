@@ -121,6 +121,9 @@ function createFieldStore(pool) {
         story_consent_by: row.consent_by,
         story_consent_at: row.consent_at,
         note: row.note,
+        source: row.source || 'app',
+        paper_recorded_by: row.paper_recorded_by || null,
+        paper_ref: row.paper_ref || null,
         recorded_at: row.recorded_at,
         updated_by: recordedBy,
       };
@@ -184,6 +187,30 @@ function createFieldStore(pool) {
     cols.forEach((c) => { e[c] = fields[c]; });
     Object.assign(e, { version: e.version + 1, updated_at: new Date(), updated_by: updatedBy?.name ?? updatedBy, last_edit_id: editId, status: 'Pending review' });
     return { ok: true, entry: await getEntry(clientId) };
+  }
+
+  // Entries that look like the same record typed in twice: same project, type and date, and the
+  // same numbers or story. Paper backlogs make this easy to do, so the admin form asks first and
+  // the review page says "possible duplicate". Returns entry ids (newest first), never this one.
+  async function similarEntries(e) {
+    const same = [e.people_served, e.employees, e.hours_worked, e.monthly_revenue_sbd].map((v) => (v === null || v === undefined || v === '' ? null : Number(v)));
+    const story = e.story || null;
+    if (pool) {
+      const { rows } = await pool.query(
+        `SELECT e.entry_id::text AS id FROM srca.field_entries e JOIN srca.projects p USING (project_id)
+          WHERE p.slug = $1 AND e.entry_type = $2 AND e.entry_date = $3::date AND e.client_id::text <> $4
+            AND e.people_served IS NOT DISTINCT FROM $5::int AND e.employees IS NOT DISTINCT FROM $6::int
+            AND e.hours_worked IS NOT DISTINCT FROM $7::numeric AND e.monthly_revenue_sbd IS NOT DISTINCT FROM $8::numeric
+            AND e.story IS NOT DISTINCT FROM $9::text
+          ORDER BY e.entry_id DESC LIMIT 5`,
+        [e.project, e.entry_type, e.entry_date, String(e.client_id || ''), ...same, story],
+      );
+      return rows.map((r) => r.id);
+    }
+    const n = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
+    return mem.entries.filter((x) => x.project === e.project && x.entry_type === e.entry_type && x.entry_date === e.entry_date
+      && x.client_id !== e.client_id && [x.people_served, x.employees, x.hours_worked, x.monthly_revenue_sbd].map(n).every((v, i) => v === same[i])
+      && (x.story || null) === story).map((x) => String(x.id)).reverse().slice(0, 5);
   }
 
   // entries changed since a phone last pulled (or all of them, first
@@ -365,7 +392,7 @@ function createFieldStore(pool) {
 
   return {
     reviewEntry, withdrawStory, withdrawPhoto, photoWithdrawn, photoBytes,
-    getEntry, addEntry, updateEntry, listChanged, entryExists, photoExists, addPhoto, listEntries, getAdminEntry, mode,
+    getEntry, addEntry, updateEntry, similarEntries, listChanged, entryExists, photoExists, addPhoto, listEntries, getAdminEntry, mode,
   };
 }
 

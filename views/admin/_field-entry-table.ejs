@@ -6,7 +6,7 @@
   <thead><tr><th scope="col">Project / business</th><th scope="col">Recorded by</th><th scope="col">Received</th><% if (reviewHeading) { %><th scope="col"><%= reviewHeading %></th><% } %><th scope="col">Summary</th><th scope="col"><%= typeof canReview !== 'undefined' && canReview ? 'Review' : 'Details' %></th></tr></thead>
   <tbody><% rows.forEach(function (entry) { %>
     <tr id="entry-<%= entry.id %>" class="field-entry-row">
-      <th scope="row"><%= projectName(entry) %><small class="admin-subtext"><%= label[entry.entry_type] || entry.entry_type %> · #<%= entry.id %></small></th>
+      <th scope="row"><%= projectName(entry) %><small class="admin-subtext"><%= label[entry.entry_type] || entry.entry_type %> · #<%= entry.id %><% if (entry.source === 'paper') { %> · <span class="paper-tag">Paper record</span><% } %><% if (entry.similar && entry.similar.length) { %> · <span class="paper-tag warn">Possible duplicate</span><% } %></small></th>
       <td data-label="Recorded by"><%= entry.recorded_by %></td>
       <td data-label="Received"><%= fieldWhen(entry.received_at) %></td>
       <% if (reviewHeading) { %><td data-label="<%= reviewHeading %>"><%= entry.reviewed_by || 'Unknown' %><% if (entry.reviewed_at) { %><small class="admin-subtext"><%= fieldWhen(entry.reviewed_at) %></small><% } %></td><% } %>

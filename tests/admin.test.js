@@ -1378,3 +1378,77 @@ test('Accountability and Founders pages: today’s text by default, published ed
     assert.ok((await (await request(`/admin/site/${founders}/preview`, 'viewer')).text()).includes('Why We Serve'));
   } finally { await db.query('ROLLBACK TO SAVEPOINT site_pages'); siteLib.invalidate(); }
 });
+
+test('paper records: past dates only, no location, duplicates caught, photos need consent; same rules from the field app', async () => {
+  await db.query('SAVEPOINT paper_records');
+  try {
+    await db.query(`INSERT INTO srca.projects (project_id, pillar_id, slug, name, kind, summary, body, image)
+      SELECT 2, pillar_id, 'education-support', 'Education Support', 'project', '', '', '' FROM srca.pillars WHERE pillar_key = 'education'`);
+    assert.equal((await request('/admin/field-entries/paper', 'viewer')).status, 403);
+    assert.equal((await request('/admin/field-entries/paper', 'editor')).status, 200);
+    assert.ok((await (await request('/admin/field-entries', 'editor')).text()).includes('Add Paper Records'));
+    assert.ok(!(await (await request('/admin/field-entries', 'viewer')).text()).includes('Add Paper Records'));
+
+    const post = (fields, photos = []) => {
+      const form = new FormData();
+      Object.entries(fields).forEach(([k, v]) => form.append(k, v));
+      photos.forEach((bytes, i) => form.append('photos', new Blob([bytes], { type: 'image/jpeg' }), `p${i}.jpg`));
+      return request('/admin/field-entries/paper', 'editor', { method: 'POST', body: form });
+    };
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Guadalcanal' }).format(new Date());
+    const base = { _csrf: 'test-session-token', entry_type: 'people_served', project: 'education-support', entry_date: '2025-06-14',
+      people_served: '37', paper_recorded_by: 'Mary <b>Tome</b>', paper_ref: 'Notebook 3, p. 12', next: 'done' };
+
+    let response = await post({ ...base, entry_date: today });
+    assert.equal(response.status, 422);
+    assert.match(await response.text(), /before today/);
+    assert.equal((await post({ ...base, entry_date: '2024-12-31' })).status, 422);
+
+    response = await post(base);
+    assert.equal(response.status, 303);
+    const { rows: [saved] } = await db.query("SELECT * FROM srca.field_entries WHERE paper_ref = 'Notebook 3, p. 12'");
+    assert.equal(saved.source, 'paper');
+    assert.equal(saved.latitude, null);
+    assert.equal(saved.status, 'Pending review');
+    assert.equal(saved.people_served, 37);
+    assert.equal(String(saved.recorded_by), '1');
+
+    // the same sheet again: asks first, then saves when told it's different
+    response = await post(base);
+    assert.equal(response.status, 409);
+    assert.ok((await response.text()).includes(`entry #${saved.entry_id}`));
+    assert.equal((await post({ ...base, add_anyway: 'yes' })).status, 303);
+    const html = await (await request(`/admin/field-entries/${saved.entry_id}`)).text();
+    for (const text of ['Paper record, typed in later', 'Mary &lt;b&gt;Tome&lt;/b&gt;', 'Possible duplicate', 'Paper record: no location.']) assert.ok(html.includes(text), text);
+    assert.ok(!html.includes('<b>Tome</b>'));
+
+    // photos: consent required, and only real JPEGs
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+    const photoBase = { ...base, entry_type: 'visit', people_served: '', paper_ref: 'Photo sheet' };
+    assert.match(await (await post(photoBase, [jpeg])).text(), /who gave consent/);
+    assert.match(await (await post({ ...photoBase, consent_by: 'Village chief', consent_ok: 'yes' }, [Buffer.from('\x89PNG')])).text(), /must be JPEG/);
+    assert.equal((await post({ ...photoBase, consent_by: 'Village chief', consent_ok: 'yes' }, [jpeg, jpeg])).status, 303);
+    const { rows: photos } = await db.query(`SELECT f.consent_by, f.consent_at FROM srca.field_photos f JOIN srca.field_entries e USING (entry_id)
+      WHERE e.paper_ref = 'Photo sheet'`);
+    assert.equal(photos.length, 2);
+    assert.equal(photos[0].consent_by, 'Village chief');
+
+    // the field app: a paper record drops any GPS and needs a past date
+    const token = 'paper-test-device-key-0123456789abcdef';
+    await db.query(`INSERT INTO srca.auth_tokens (user_id, purpose, token_hash, expires_at) VALUES (2, 'field_device', $1, now() + interval '1 day')`,
+      [require('../lib/passwords').hashToken(token)]);
+    const phone = (body) => request('/api/field-entries', 'none', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ client_id: randomUUID(), entry_type: 'visit', project: 'education-support', pillar: 'education',
+        source: 'paper', latitude: -9.43, longitude: 159.95, recorded_at: new Date().toISOString(), ...body }) });
+    response = await phone({ entry_date: today });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /before today/);
+    response = await phone({ entry_date: '2025-07-01', paper_recorded_by: 'John' });
+    assert.equal(response.status, 200);
+    const { entry } = await response.json();
+    assert.equal(entry.source, 'paper');
+    assert.equal(entry.has_location, false);
+    assert.equal(entry.paper_recorded_by, 'John');
+  } finally { await db.query('ROLLBACK TO SAVEPOINT paper_records'); }
+});
