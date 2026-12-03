@@ -6,7 +6,7 @@ const { readInquiry, validateInquiry, regions } = require('../inquiries');
 const { readPledge, validatePledge, presetAmounts, frequencies, designations } = require('../pledges');
 const express = require('express');
 const payments = require('../lib/stripe');
-const { listProjects, getProject } = require('../lib/projects');
+const { listProjects, getProject, DETAIL_IMAGES } = require('../lib/projects');
 const { LOCATIONS, publishedImpact, buildPillars, mapRegions } = require('../lib/publicWork');
 const { organizationJsonLd } = require('../lib/seo');
 const schedule = require('../lib/schedule');
@@ -99,6 +99,7 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
     res.render('business', {
       page: 'work', title: `${project.name} | SR&C`, project, pillar,
       location: LOCATIONS[project.slug], description: project.summary, ogImage: project.image,
+      detailImage: DETAIL_IMAGES[project.slug] || { src: project.image, alt: '' },
     });
   });
 

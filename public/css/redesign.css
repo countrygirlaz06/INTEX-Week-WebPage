@@ -222,4 +222,51 @@ html{scroll-behavior:smooth}
 .project-view img,.project-profile-image,.project-photos img,.pillar-overview img,.card.pillar img{object-position:center 30%}
 /* Tall photos where the people stand near the bottom of the frame */
 img[src*="wash-station.jpg"]{object-position:center 62%}
-img[src*="water-tank-family.jpg"]{object-position:center 80%}
+img[src*="water-tank-family.jpg"]{object-position:center 65%}
+/* Home: Get Involved — heading on the page, options in an inset sand box */
+.gi-band{padding:56px var(--gut) 64px;border-top:1px solid #ded6c3}
+.gi-band h2{margin:0 0 20px}
+.gi-cols{display:grid;grid-template-columns:repeat(3,1fr);background:#fbf1d9;border:3px solid var(--brand);border-radius:var(--r-card);padding:28px 8px}
+.gi-col{padding:0 28px;display:flex;flex-direction:column;gap:10px;border-left:1px solid rgba(13,48,41,.14)}
+.gi-col:first-child{border-left:0}
+.gi-col h3{font-size:22px;margin:0;display:flex;align-items:center;gap:10px}
+.gi-ico{color:var(--brand);display:flex;flex:none}
+.gi-col p{margin:0;flex:1;font-size:14.5px;line-height:1.5;color:#3a3a2c}
+.gi-col .btn{align-self:flex-start;margin-top:4px}
+@media (max-width:900px){.gi-cols{grid-template-columns:1fr;padding:6px 22px}.gi-col{padding:20px 0;border-left:0;border-top:1px solid rgba(13,48,41,.2)}.gi-col:first-child{border-top:0}}
+/* Project cards on pillar pages: square main photo so tall photos keep more of the frame */
+.project-view>img{aspect-ratio:1/1}
+/* Home: soft transparent green fill on the Impact Map button */
+.maptx .btn.ghost{background:rgba(110,180,140,.14)}
+.maptx .btn.ghost:hover{background:rgba(110,180,140,.26)}
+/* Accountability page */
+.acct{border-top:1px solid #ded6c3}
+.public-page-heading+.acct{border-top:0}
+.acct h2{margin:0 0 22px}
+.acct-commit{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
+.acct-commit li{border-top:3px solid var(--brand);padding-top:18px;display:flex;flex-direction:column;gap:8px}
+.acct-num{font:600 14px/1 Lora,serif;letter-spacing:.08em;color:#b8892e}
+.acct-commit h3{font-size:21px;margin:0;display:flex;align-items:center;gap:9px}
+.acct-commit h3 svg{color:var(--brand);flex:none}
+.acct-commit p{margin:0;color:#33443f;font-size:15px;line-height:1.55}
+.acct-split{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:56px;align-items:start}
+.acct-steps{list-style:none;margin:0;padding:0;counter-reset:step}
+.acct-steps li{counter-increment:step;position:relative;padding:0 0 26px 58px;display:flex;flex-direction:column;gap:4px}
+.acct-steps li::before{content:counter(step);position:absolute;left:0;top:-2px;width:38px;height:38px;border-radius:50%;background:var(--brand);color:#fff;font:600 16px/38px Lora,serif;text-align:center}
+.acct-steps li:not(:last-child)::after{content:"";position:absolute;left:18px;top:42px;bottom:4px;width:2px;background:#d3cbb7}
+.acct-steps strong{font:600 19px Lora,serif;color:var(--ink)}
+.acct-steps span{color:#33443f;font-size:15px;line-height:1.55}
+.acct-facts{background:#fffdf7;border:1px solid #e4dccb;border-radius:var(--r-card);padding:28px 30px}
+.acct-facts h2{font-size:22px;margin-bottom:14px}
+.acct-facts dl{margin:0;display:grid;grid-template-columns:auto 1fr;column-gap:22px}
+.acct-facts dt,.acct-facts dd{padding:11px 0;border-top:1px solid #ece5d5;margin:0;font-size:14.5px}
+.acct-facts dt{font-weight:600;color:var(--ink)}
+.acct-facts dd{color:#33443f}
+.acct-facts dd a{color:var(--brand)}
+.acct-docs{display:flex;justify-content:space-between;align-items:center;gap:32px;flex-wrap:wrap;background:#fbf1d9;border:3px solid var(--brand);border-radius:var(--r-card);padding:30px 34px}
+.acct-docs h2{margin:0 0 8px;font-size:24px}
+.acct-docs p{margin:0 0 10px;color:#33443f}
+.acct-docs ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 26px}
+.acct-docs li{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--ink)}
+.acct-docs li svg{color:var(--brand)}
+@media (max-width:900px){.acct-commit,.acct-split{grid-template-columns:1fr}.acct-split{gap:36px}.acct-docs{padding:24px}}
