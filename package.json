@@ -34,6 +34,7 @@
     "express-rate-limit": "^8.7.5",
     "express-session": "^1.19.0",
     "knex": "^3.3.0",
+    "leaflet": "^1.9.4",
     "multer": "^2.5.0",
     "node.js": "^0.0.1-security",
     "nodemailer": "^10.6.2",

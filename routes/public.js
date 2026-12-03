@@ -10,7 +10,7 @@ const payments = require('../lib/stripe');
 const { listProjects } = require('../lib/projects');
 const siteContent = require('../lib/siteContent');
 const publicRenderers = require('../lib/publicRender');
-const { LOCATIONS, mapRegions } = require('../lib/publicWork');
+const { mapRegions, mapFeed, mapPhoto } = require('../lib/publicWork');
 const schedule = require('../lib/schedule');
 const mailer = require('../lib/mailer');
 const { money } = require('../lib/format');
@@ -104,14 +104,24 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
     return res.send(file.bytes);
   });
 
+  // Only approved field reports feed the map (lib/publicWork.js mapFeed).
   router.get('/impact-map', async (req, res) => {
-    const projects = await listProjects(pool);
+    const [projects, feed] = await Promise.all([listProjects(pool), mapFeed(pool)]);
+    const { regions, unplaced } = mapRegions(projects, feed);
     res.render('impact-map', {
       page: 'impact-map', title: 'Impact Map | SR&C',
-      description: 'Explore published project areas in the Solomon Islands.',
-      regions: mapRegions(projects), selectedArea: req.query.area,
-      unplaced: projects.filter(project => !LOCATIONS[project.slug]),
+      description: 'See SR&C projects and businesses across the Solomon Islands, with photos and results from approved field reports.',
+      regions, unplaced, selectedArea: req.query.area,
     });
+  });
+
+  // Photos on the map: approved reports only, with consent still in place (otherwise 404).
+  router.get('/impact-map/photos/:id', async (req, res) => {
+    if (!/^[1-9]\d{0,17}$/.test(req.params.id)) return notFound(res);
+    const bytes = await mapPhoto(pool, req.params.id).catch(() => null);
+    if (!bytes) return res.status(404).type('text').send('Not found');
+    res.set({ 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' });
+    return res.type('image/jpeg').send(bytes);
   });
 
   // ---- Inquiry form (unchanged behaviour from the original index.js) ----
