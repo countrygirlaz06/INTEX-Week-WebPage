@@ -91,6 +91,8 @@ The suite refuses databases with an existing `srca` schema. It creates the schem
 
 The public inquiry form has an optional **Schedule a call** button. It lists open 30-minute times in Solomon Islands time (each also shown in the visitor's own time zone), from one day ahead up to two weeks out. The chosen time is saved with the inquiry in one transaction; a unique index on booked times means two people cannot book the same slot, and the second person is asked to pick again. The thank-you screen confirms the booked time.
 
+**Spam protection and rate limits on the inquiry form.** A hidden *website* field catches bots that fill in every box. Each visitor (by IP; `trust proxy` makes this the real visitor behind CloudFront and the load balancer) can send at most 5 inquiries an hour (`INQUIRY_HOURLY_LIMIT`; a form returned with errors doesn't count) and 30 tries of any kind per 15 minutes. Past that, the form comes back with a 429, a polite message and their answers kept. Tested by `npm run test:inquiry` (no database needed).
+
 `/admin/calendar` shows booked calls two weeks at a time. Use **List View** or **Calendar View** and select a name to open the inquiry. Admins open **Update Call Hours** within either view and can save on the current page. Editors and viewers can see both views. Booked calls also appear on the inquiry page and in the sidebar notifications.
 
 This uses two tables in `db/schema.sql`, `schedule_hours` and `appointments`. Re-run `db/schema.sql` on an existing database before deploying this version; it only adds what is missing and keeps edited hours.

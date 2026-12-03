@@ -5,6 +5,7 @@ const content = require('../site-content');
 const { readInquiry, validateInquiry, regions } = require('../inquiries');
 const { readPledge, validatePledge, presetAmounts, frequencies, designations } = require('../pledges');
 const express = require('express');
+const { rateLimit } = require('express-rate-limit');
 const payments = require('../lib/stripe');
 const { listProjects, getProject, DETAIL_IMAGES } = require('../lib/projects');
 const { LOCATIONS, publishedImpact, buildPillars, mapRegions } = require('../lib/publicWork');
@@ -149,7 +150,23 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
     return renderInquiry(res, { values: readInquiry({ type: req.query.type, source: req.query.source }) });
   });
 
-  router.post('/inquiry', async (req, res) => {
+  // Rate limits on the inquiry form (brief: spam protection and rate limiting), per visitor IP
+  // (trust proxy is set in index.js, so this is the visitor, not CloudFront or the load balancer).
+  // Two layers: at most INQUIRY_HOURLY_LIMIT inquiries actually received per hour (default 5;
+  // a mistyped form that comes back with errors doesn't count), and at most 30 tries of any kind
+  // per 15 minutes so a script can't hammer the form. A blocked visitor keeps what they typed.
+  const inquiryTooMany = (req, res) => renderInquiry(res, {
+    status: 429, values: readInquiry(req.body || {}),
+    submissionKey: /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(req.body?.submissionKey) ? req.body.submissionKey : undefined,
+    errors: { form: 'We’ve received several inquiries from you in a short time. Please wait a while and try again, or email us directly.' },
+  });
+  const inquiryLimits = [
+    rateLimit({ windowMs: 60 * 60 * 1000, limit: Number(process.env.INQUIRY_HOURLY_LIMIT) || 5, skipFailedRequests: true,
+      standardHeaders: 'draft-8', legacyHeaders: false, handler: inquiryTooMany }),
+    rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, handler: inquiryTooMany }),
+  ];
+
+  router.post('/inquiry', inquiryLimits, async (req, res) => {
     const values = readInquiry(req.body || {});
     const errors = validateInquiry(values);
     const submittedKey = req.body?.submissionKey;
