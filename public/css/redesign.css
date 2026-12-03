@@ -33,8 +33,9 @@ html{scroll-behavior:smooth}
 .sn-in{display:flex;align-items:center;gap:24px;min-height:var(--nav-h);padding-inline:var(--gut)}
 .sn-brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:#fff;flex:none}
 .sn-brand svg{width:32px;height:32px}
-.sn-brand b{display:block;font:700 21px/1 Lora,Georgia,serif;color:#fff}
-.sn-brand small{display:block;font-size:9.5px;letter-spacing:.05em;color:rgba(255,255,255,.78);margin-top:3px}
+.sn-brand-name{font:700 clamp(21px,2.1vw,28px)/1.08 Lora,Georgia,serif;color:#fff;white-space:nowrap}
+.footer-wordmark{display:flex;gap:10px;align-items:center;margin-bottom:10px;font:700 22px/1.15 Lora,Georgia,serif;color:#fff}
+.footer-wordmark svg{flex:none}
 .sn-menu{display:flex;align-items:center;flex:1;justify-content:flex-end;gap:20px;min-width:0}
 .sn-links{display:flex;align-items:center;gap:10px;flex:none}
 .sn-links>li{position:relative;flex:none}
@@ -63,7 +64,7 @@ html{scroll-behavior:smooth}
 .sn .mobile-staff-toggle{order:-1}
 
 @media (max-width:1180px) and (min-width:701px){
-  .sn-in{gap:14px}.sn-brand small{display:none}
+  .sn-in{gap:14px}
   .sn-lnk{padding:7px 10px;font-size:13.5px;gap:4px}.sn-links{gap:2px}.sn-menu{gap:12px}
   .sn-cta .btn{min-height:34px;padding:6px 14px;font-size:13.5px}
 }
@@ -78,9 +79,16 @@ html{scroll-behavior:smooth}
   .sn-dd.right .sn-card{margin-left:auto}
 }
 @media (max-width:700px){
-  .sn-brand small{display:none}.sn-brand b{font-size:22px}.sn-brand svg{width:34px;height:34px}
+  .sn-brand-name span{display:block}
+  .sn-brand svg{width:30px;height:30px}
   .sn-lnk{padding:6px 7px;font-size:13px}
   .sn-cta .btn{min-height:32px;padding:5px 11px;font-size:13px}
+}
+@media (max-width:420px){
+  .sn-in{column-gap:8px}
+  .sn-brand{gap:6px}
+  .sn-cta{gap:5px}
+  .sn-cta .btn{padding-inline:8px}
 }
 
 /* ---------- Home hero ---------- */
