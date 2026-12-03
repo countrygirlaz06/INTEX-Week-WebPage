@@ -5,14 +5,12 @@
   <div class="sn-in">
     <% if (isStaff) { %><button class="mobile-staff-toggle" type="button" data-open-drawer="staff-menu" aria-label="Open staff navigation" aria-controls="staff-menu" aria-expanded="false" hidden><%- icon('menu', 22) %></button><% } %>
     <a class="sn-brand" href="/">
-      <%- logo(32, '#ffffff', '#f2c879') %>
-      <span class="sn-brand-name">Solomon Rise <span>and Care</span></span>
+      <%- logo(40) %>
+      <span class="sn-brand-name">Solomon Rise <span>&amp; Care</span></span>
     </a>
     <nav class="sn-menu" aria-label="Main">
       <ul class="sn-links">
         <li><a class="sn-lnk" href="/" data-match="/">Home</a></li>
-        <li><a class="sn-lnk" href="/inquiry" data-match="/inquiry">Inquire</a></li>
-        <li><a class="sn-lnk" href="/donate" data-match="/donate">Donate</a></li>
 
         <li class="sn-dd">
           <button class="sn-lnk sn-dd-btn" type="button" aria-expanded="false" aria-controls="sn-work" data-match="/our-work /impact-map">Our Work <%- chev %></button>
@@ -30,6 +28,9 @@
             <li><a href="/privacy">Privacy policy</a></li>
           </ul></div>
         </li>
+
+        <li><a class="sn-lnk sn-gold" href="/inquiry" data-match="/inquiry">Inquire</a></li>
+        <li><a class="sn-lnk sn-donate" href="/donate" data-match="/donate">Donate</a></li>
 
         <% if (user) { %>
         <li class="sn-dd right">

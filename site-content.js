@@ -40,7 +40,7 @@ const supportTypes = {
 
 // Footer details taken from the SR&C company profile.
 const org = {
-  name: 'Solomon Rise and Care Association',
+  name: 'Solomon Rise & Care Association',
   tagline: 'Rising Together, Caring Forever',
   address: ['Unit F, Ace Compound, Kukum Highway', 'Honiara, Solomon Islands', 'PO Box 739'],
   phones: '+677 715 0132 or +677 756 6868',

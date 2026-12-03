@@ -8,7 +8,7 @@
 :root {
     /* SR&C web palette (site.css / redesign.css), kept high contrast for reading in sun */
     --ink: #1b2a26;       /* text, borders */
-    --bar: #1d4a42;       /* header: SR&C green */
+    --bar: #123f35;       /* header: SR&C green */
     --bg: #f8f4e8;        /* page: site sand */
     --panel: #fff;
     --line: #7d8f86;      /* input / card borders */
