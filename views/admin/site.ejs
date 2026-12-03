@@ -27,6 +27,28 @@
     <a class="site-waiting" href="/admin/site?state=waiting"><span class="site-dot" aria-hidden="true"></span><strong><%= counts.waiting %> <%= counts.waiting === 1 ? 'item has' : 'items have' %> changes waiting to be published</strong><span>Review them <%- icon('arrow', 14) %></span></a>
   <% } %>
 
+  <% if (fieldReady.length) { %>
+  <section class="card site-field-ready" aria-labelledby="field-ready-heading">
+    <div class="site-field-ready-head">
+      <h2 id="field-ready-heading"><%- icon('heart', 18) %> Ready to Share from the Field <span class="field-count"><%= fieldReady.length %></span></h2>
+      <% if (fieldReady.length > 3) { %><a href="/admin/site/new/story">See all <%- icon('arrow', 14) %></a><% } %>
+    </div>
+    <p class="hint">Approved stories from the field app. Their consent record and first photo carry over to a draft; nothing goes live until it's published.</p>
+    <ul class="site-field-stories">
+      <% fieldReady.slice(0, 3).forEach(function (e) { %>
+        <li>
+          <div><p class="site-field-story-text">“<%= e.story.length > 140 ? e.story.slice(0, 137) + '…' : e.story %>”</p>
+            <small><%= e.project %> · <%= dateLong(e.entry_date) %> · consent: <%= e.story_consent_by %><%= e.photos ? ` · ${e.photos} photo${e.photos === 1 ? '' : 's'}` : '' %></small></div>
+          <form method="post" action="/admin/site/new/story">
+            <input type="hidden" name="_csrf" value="<%= csrfToken() %>"><input type="hidden" name="entry_id" value="<%= e.entry_id %>">
+            <button class="btn ghost sm" type="submit">Use This Story</button>
+          </form>
+        </li>
+      <% }) %>
+    </ul>
+  </section>
+  <% } %>
+
   <div class="site-layout">
     <nav class="site-types" aria-label="Kinds of content">
       <a href="/admin/site<%= qs({ type: '' }) %>" class="<%= !filters.type ? 'on' : '' %>" <%- !filters.type ? 'aria-current="true"' : '' %>><span>All content</span><small><%= counts.all %></small></a>

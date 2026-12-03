@@ -223,19 +223,19 @@ function createFieldStore(pool) {
     if (pool) {
       const { rowCount } = await pool.query(
         `INSERT INTO srca.field_photos
-           (client_id, entry_id, photo_num, file_name, consent_by, consent_at, shows_children, guardian_consent)
+           (client_id, entry_id, photo_num, file_name, consent_by, consent_at, shows_children, guardian_consent, bytes)
          SELECT $1, e.entry_id,
                 COALESCE((SELECT max(f.photo_num) FROM srca.field_photos f WHERE f.entry_id = e.entry_id), 0) + 1,
-                $3, $4, $5, $6, $7
+                $3, $4, $5, $6, $7, $8
            FROM srca.field_entries e WHERE e.client_id = $2
          ON CONFLICT (client_id) DO NOTHING`,
         [row.client_id, row.entry_client_id, row.file_name, row.consent_by, row.consent_at,
-          row.shows_children, row.guardian_consent],
+          row.shows_children, row.guardian_consent, row.bytes],
       );
       return { duplicate: rowCount === 0 };
     }
     if (mem.photos.some((p) => p.client_id === row.client_id)) return { duplicate: true };
-    mem.photos.push({ id: mem.nextPhoto++, ...row, received_at: new Date() });
+    mem.photos.push({ id: mem.nextPhoto++, ...row, has_file: Boolean(row.bytes), received_at: new Date() });
     return { duplicate: false };
   }
 
@@ -246,7 +246,8 @@ function createFieldStore(pool) {
     if (pool) {
       entries = (await pool.query(`${ENTRY_SELECT} ORDER BY e.received_at DESC`)).rows;
       photos = (await pool.query(
-        `SELECT f.*, f.photo_id AS id, e.client_id AS entry_client_id
+        `SELECT f.photo_id, f.client_id, f.entry_id, f.photo_num, f.file_name, f.consent_by, f.consent_at, f.shows_children,
+                  f.guardian_consent, f.withdrawn_at, f.received_at, f.bytes IS NOT NULL AS has_file, f.photo_id AS id, e.client_id AS entry_client_id
            FROM srca.field_photos f JOIN srca.field_entries e USING (entry_id)
           ORDER BY f.entry_id, f.photo_num`,
       )).rows;
@@ -262,7 +263,8 @@ function createFieldStore(pool) {
     if (pool) {
       const entry = (await pool.query(`${ENTRY_SELECT} WHERE e.entry_id = $1`, [id])).rows[0];
       if (!entry) return null;
-      const photos = (await pool.query(`SELECT f.*, f.photo_id AS id FROM srca.field_photos f
+      const photos = (await pool.query(`SELECT f.photo_id, f.client_id, f.entry_id, f.photo_num, f.file_name, f.consent_by, f.consent_at, f.shows_children,
+                  f.guardian_consent, f.withdrawn_at, f.received_at, f.bytes IS NOT NULL AS has_file, f.photo_id AS id FROM srca.field_photos f
         WHERE f.entry_id = $1 ORDER BY f.photo_num`, [id])).rows;
       return { ...entry, photos };
     }
@@ -326,8 +328,20 @@ function createFieldStore(pool) {
     return Boolean(mem.photos.find((p) => p.file_name === fileName)?.withdrawn_at);
   }
 
+  // The JPEG for /admin/photos/<file>, or null (unknown, withdrawn, or received before photos
+  // were kept in the database).
+  async function photoBytes(fileName) {
+    if (pool) {
+      const { rows } = await pool.query(
+        'SELECT bytes FROM srca.field_photos WHERE file_name = $1 AND withdrawn_at IS NULL', [fileName]);
+      return rows[0]?.bytes || null;
+    }
+    const photo = mem.photos.find((p) => p.file_name === fileName && !p.withdrawn_at);
+    return photo?.bytes || null;
+  }
+
   return {
-    reviewEntry, withdrawStory, withdrawPhoto, photoWithdrawn,
+    reviewEntry, withdrawStory, withdrawPhoto, photoWithdrawn, photoBytes,
     getEntry, addEntry, updateEntry, listChanged, entryExists, photoExists, addPhoto, listEntries, getAdminEntry, mode,
   };
 }

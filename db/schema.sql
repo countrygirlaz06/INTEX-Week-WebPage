@@ -228,6 +228,9 @@ CREATE TABLE IF NOT EXISTS field_photos (
   UNIQUE (entry_id, photo_num),
   CHECK (NOT shows_children OR guardian_consent)   -- children in the photo: a guardian must have agreed
 );
+-- The photo itself is kept in the database: the server's disk is wiped on every deploy.
+-- (Photos received before this column existed have no bytes and can't be shown.)
+ALTER TABLE field_photos ADD COLUMN IF NOT EXISTS bytes BYTEA;
 
 -- ---------------------------------------------------------------------
 -- INQUIRIES & LITE CRM

@@ -23,6 +23,6 @@
     <div class="field-review-actions"><button class="btn" type="submit"><%- icon('heart', 16) %> Make a Public Story</button></div>
   </form>
   <% } %>
-  <div class="card admin-panel field-single-entry"><%- include('_field-entry-details') %></div>
+  <div class="card admin-panel field-single-entry"><%- include('_field-entry-details', { fullPage: true }) %></div>
   <p class="hint admin-footnote">Times shown in Solomon Islands time.</p>
 </div></div><% if (typeof canWithdraw !== 'undefined' && canWithdraw) { %><script src="/assets/js/confirm-submit.js" defer></script><% } %><%- include('../partials/footer') %>

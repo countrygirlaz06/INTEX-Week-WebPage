@@ -28,7 +28,6 @@
 // =====================================================================
 
 const path = require('node:path');
-const fs = require('node:fs');
 const express = require('express');
 const multer = require('multer');
 const { createFieldStore, FIELD_ROLES } = require('./db/field-store');
@@ -69,11 +68,6 @@ function fieldApp({ pool, auth, csrf, production }) {
   if (store.mode === 'memory') {
     console.warn('[field] no DATABASE_URL: synced field entries are kept in MEMORY only (wiped on restart).');
   }
-
-  // photos land here. NOTE: Beanstalk's disk is wiped on every deploy,
-  // so before launch this moves to S3. fine for the draft.
-  const photoDir = path.join(__dirname, 'uploads', 'field');
-  fs.mkdirSync(photoDir, { recursive: true });
 
   // in production, never pretend to save into memory
   function storeReady(res) {
@@ -438,9 +432,10 @@ self.addEventListener('activate', (e) => e.waitUntil(
       }
 
       const fileName = photoId + '.jpg'; // our name, never the phone's
-      fs.writeFileSync(path.join(photoDir, fileName), buf);
 
+      // saved in the database with its consent record (the server's disk is wiped on every deploy)
       const { duplicate } = await store.addPhoto({
+        bytes: buf,
         client_id: photoId,
         entry_client_id: entryId,
         file_name: fileName,
@@ -469,16 +464,18 @@ self.addEventListener('activate', (e) => e.waitUntil(
     res.set('Cache-Control', 'no-store');
     next();
   });
-  // A photo whose consent was withdrawn is never served, even from an old link.
-  router.use('/admin/photos', staffOnly, async (req, res, next) => {
+  // Photos come from the database. A photo whose consent was withdrawn is never served, even
+  // from an old link. Photos received before they were kept in the database are gone (404).
+  router.get('/admin/photos/:file', staffOnly, async (req, res) => {
     try {
-      const fileName = decodeURIComponent(req.path.replace(/^\//, ''));
-      if (fileName && await store.photoWithdrawn(fileName)) return res.status(404).send('Not found');
+      const bytes = await store.photoBytes(req.params.file);
+      if (!bytes) return res.status(404).send('Not found');
+      return res.type('image/jpeg').send(bytes);
     } catch (error) {
-      return res.status(400).send('Bad request');
+      console.error('[field] photo read failed', error.code || error.name);
+      return res.status(500).send('Could not load the photo.');
     }
-    return next();
-  }, express.static(photoDir));
+  });
 
   router.get('/admin/field-entries', staffOnly, async (req, res) => {
     try {

@@ -13,11 +13,9 @@
         <div>
           <h3><%= project.name %></h3>
           <p class="project-view-summary"><%= project.summary %></p>
-          <% if (project.body && project.body !== project.summary) { paragraphs(project.body).forEach(function (para) { %><p><%= para %></p><% }) } %>
-          <% if (project.location) { %>
-            <dl class="project-location"><dt>Project area</dt><dd><%= project.location.label %></dd></dl>
-            <p><a href="/impact-map?area=<%= project.location.region %>#project-locations">Find This Area on the Impact Map <%- icon('arrow', 16) %></a></p>
-          <% } %>
+          <%# The full description and project area live on the project's own page, so this page and that one aren't near-copies (search engines index only one of two duplicates). %>
+          <% if (project.location) { %><dl class="project-location"><dt>Project area</dt><dd><%= project.location.label %></dd></dl><% } %>
+          <p><a class="btn ghost" href="/our-work/projects/<%= encodeURIComponent(project.slug) %>">More About <%= project.name %> <%- icon('arrow', 16) %></a></p>
         </div>
         <% if (project.slug === 'water-shelter') { %>
           <div class="g2 project-photos project-view-photos">

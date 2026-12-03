@@ -1,7 +1,6 @@
 // Site Content (/admin/site): staff edit the public site without a developer (brief: "Site
 // management"). Admins and editors edit and publish; viewers can look, preview and read history.
 // Model and decisions: lib/siteContent.js. Content types and fields: lib/siteTypes.js.
-const path = require('node:path');
 const { Router } = require('express');
 const multer = require('multer');
 const { audit } = require('../lib/audit');
@@ -11,7 +10,6 @@ const publicRenderers = require('../lib/publicRender');
 const { STATS } = require('../lib/results');
 
 const ID_RE = /^[1-9]\d{0,17}$/;
-const FIELD_PHOTOS = path.join(__dirname, '..', 'uploads', 'field');
 
 module.exports = function siteRoutes({ pool, auth, csrf }) {
   const router = Router();
@@ -67,8 +65,10 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
     const state = ['waiting', ...site.LIST_STATES].includes(req.query.state) ? req.query.state : '';
     const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 80) : '';
     const { items, counts } = await site.listItems(pool, { type, state, q });
+    // Approved field stories nobody has turned into a public story yet (editors and admins only).
+    const fieldReady = canEdit(req.user) && !type && !state && !q ? await site.fieldStories(pool) : [];
     res.render('admin/site', {
-      page: 'admin', section: 'site', title: 'Site Content | SR&C Admin', items, counts, filters: { type, state, q },
+      page: 'admin', section: 'site', title: 'Site Content | SR&C Admin', items, counts, filters: { type, state, q }, fieldReady,
       types: types.TYPES, typeOrder: types.TYPE_ORDER, canEdit: canEdit(req.user), tab: 'content',
     });
   });
@@ -133,7 +133,7 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
     if (!creatable(type)) return notFound(res);
     const entryId = String(req.body.entry_id || '');
     if (type === 'story' && ID_RE.test(entryId)) {
-      const made = await site.storyFromEntry(pool, entryId, req.user.user_id, FIELD_PHOTOS);
+      const made = await site.storyFromEntry(pool, entryId, req.user.user_id);
       if (!made) {
         req.session.flash = { type: 'err', text: 'That field story is no longer available (not approved, or consent was withdrawn).' };
         return res.redirect(303, '/admin/site/new/story');

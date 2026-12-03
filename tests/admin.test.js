@@ -120,6 +120,7 @@ before(async () => {
     },
   });
   app.use(require('../routes/adminAi')({ pool, auth: makeAuth(db), csrf, assistant }));
+  app.use(require('../routes/site')({ pool, auth: makeAuth(db), csrf }));
   app.use(require('../field')({ pool, auth: makeAuth(db), production: false }));
   app.use((error, req, res, next) => res.status(500).send(error.stack));
   server = app.listen(0, '127.0.0.1');
@@ -667,6 +668,7 @@ test('field entries separate pending from approved and sort by received time', a
 });
 
 test('More details show type-specific data, escaped notes, photos and consent', async () => {
+  const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]);
   await db.query('SAVEPOINT field_details');
   try {
     const id = (await db.query(`INSERT INTO srca.field_entries
@@ -676,9 +678,9 @@ test('More details show type-specific data, escaped notes, photos and consent', 
         '<script>private note</script>', -9.43, 159.95, 8) RETURNING entry_id`, [randomUUID()])).rows[0].entry_id;
     for (const [name, withdrawn] of [['sample field.jpg', false], ['withdrawn.jpg', true]]) {
       await db.query(`INSERT INTO srca.field_photos
-        (client_id, entry_id, photo_num, file_name, consent_by, consent_at, withdrawn_at)
-        VALUES ($1, $2, $3, $4, 'Sample consent giver', now(), CASE WHEN $5 THEN now() ELSE NULL END)`,
-      [randomUUID(), id, withdrawn ? 2 : 1, name, withdrawn]);
+        (client_id, entry_id, photo_num, file_name, consent_by, consent_at, withdrawn_at, bytes)
+        VALUES ($1, $2, $3, $4, 'Sample consent giver', now(), CASE WHEN $5 THEN now() ELSE NULL END, $6)`,
+      [randomUUID(), id, withdrawn ? 2 : 1, name, withdrawn, JPEG]);
     }
     const store = createFieldStore(db);
     const entry = await store.getAdminEntry(id);
@@ -697,6 +699,11 @@ test('More details show type-specific data, escaped notes, photos and consent', 
     assert.ok(html.includes('Sample consent giver'));
     assert.ok(html.includes('Photo 2: consent withdrawn'));
     assert.ok(!html.includes('/admin/photos/withdrawn.jpg'));
+    const photo = await request('/admin/photos/sample%20field.jpg');
+    assert.equal(photo.status, 200);
+    assert.equal(photo.headers.get('content-type'), 'image/jpeg');
+    assert.deepEqual(Buffer.from(await photo.arrayBuffer()), JPEG);
+    assert.equal((await request('/admin/photos/withdrawn.jpg')).status, 404);
     assert.ok(html.includes('openstreetmap.org'));
     assert.ok(html.includes('GPS accuracy ±8 m'));
   } finally { await db.query('ROLLBACK TO SAVEPOINT field_details'); }
@@ -779,6 +786,22 @@ const postConsentForm = (url, body, role = 'admin') => request(url, role, {
   method: 'POST', body: new URLSearchParams({ _csrf: 'test-session-token', ...body }),
 });
 
+
+test('an approved field story can be shared from Field Entries and the Site Content dashboard', async () => {
+  await db.query('SAVEPOINT share_story');
+  try {
+    const { rows: [entry] } = await db.query(`INSERT INTO srca.field_entries
+      (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, status, story, story_consent_by, story_consent_at)
+      VALUES ($1, 1, 2, 'story', current_date, now(), 'Approved', 'A shareable story', 'Consent giver', now()) RETURNING entry_id`, [randomUUID()]);
+    const count = (html) => html.split('Make a Public Story').length - 1;
+    assert.equal(count(await (await request('/admin/field-entries', 'editor')).text()), 1);
+    assert.equal(count(await (await request(`/admin/field-entries/${entry.entry_id}`, 'admin')).text()), 1);
+    assert.equal(count(await (await request('/admin/field-entries', 'viewer')).text()), 0);
+    const dashboard = await (await request('/admin/site', 'editor')).text();
+    assert.ok(dashboard.includes('Ready to Share from the Field') && dashboard.includes('A shareable story'));
+    assert.ok(!(await (await request('/admin/site', 'viewer')).text()).includes('Ready to Share from the Field'));
+  } finally { await db.query('ROLLBACK TO SAVEPOINT share_story'); }
+});
 
 test('admins and editors can withdraw story and photo consent; viewers cannot', async () => {
   await db.query('SAVEPOINT withdraw_consent');

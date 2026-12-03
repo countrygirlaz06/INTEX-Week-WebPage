@@ -39,7 +39,7 @@
   <section class="field-photos-section"><h3>Photos &amp; Consent <span class="field-count"><%= entry.photos.length %></span></h3>
     <% if (!entry.photos.length) { %><p class="hint">No photos attached.</p><% } else { %><div class="field-photo-grid">
       <% entry.photos.forEach(function (photo, index) { %><figure>
-        <% if (photo.withdrawn_at) { %><p class="field-consent-warning">Photo <%= index + 1 %>: consent withdrawn <%= fieldWhen(photo.withdrawn_at) %>. Photo hidden.</p><% } else { %>
+        <% if (photo.withdrawn_at) { %><p class="field-consent-warning">Photo <%= index + 1 %>: consent withdrawn <%= fieldWhen(photo.withdrawn_at) %>. Photo hidden.</p><% } else if (photo.has_file === false) { %><p class="hint">Photo <%= index + 1 %> was received before photos were saved in the database and was lost in a server update.</p><% } else { %>
           <a href="/admin/photos/<%= encodeURIComponent(photo.file_name) %>" target="_blank" rel="noopener"><img src="/admin/photos/<%= encodeURIComponent(photo.file_name) %>" loading="lazy" alt="Photo <%= index + 1 %> for <%= projectName(entry) %>"></a>
         <% } %>
         <figcaption><strong>Photo <%= index + 1 %></strong><br>Consent: <%= photo.consent_by || 'Not recorded' %><br><%= fieldWhen(photo.consent_at) %><% if (photo.shows_children) { %><br>Includes children · Guardian consent: <%= photo.guardian_consent ? 'Yes' : 'Not recorded' %><% } %>
@@ -53,4 +53,13 @@
       </figure><% }) %>
     </div><% } %>
   </section>
+  <% if (typeof fullPage === 'undefined' && entry.entry_type === 'story' && entry.status === 'Approved' && !entry.story_withdrawn_at && user && ['admin', 'editor'].includes(user.role_key)) { %>
+  <section><h3>Share on the Website</h3>
+    <form method="post" action="/admin/site/new/story">
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>"><input type="hidden" name="entry_id" value="<%= entry.id %>">
+      <p class="hint">Start a draft public story from this entry in Site Content. Consent and the first photo carry over; nothing goes live until it's published.</p>
+      <button class="btn sm" type="submit"><%- icon('heart', 14) %> Make a Public Story</button>
+    </form>
+  </section>
+  <% } %>
 </div>
