@@ -42,8 +42,8 @@ function askPassword() {
       await client.end(); process.exit(1);
     }
   }
-  const { rows: [r] } = await client.query(`SELECT count(*)::int AS inquiries, count(contact_id)::int AS linked,
-    (SELECT count(*)::int FROM srca.contacts) AS contacts FROM srca.inquiries`);
-  console.log(`Check: ${r.inquiries} inquiries, ${r.linked} linked to ${r.contacts} contacts`, r.inquiries === r.linked ? '(all linked - done)' : '(NOT all linked)');
+  const { rows: [r] } = await client.query(`SELECT (SELECT count(*)::int FROM srca.inquiries) AS inquiries,
+    to_regclass('srca.inquiry_notes') IS NOT NULL AS notes, to_regclass('srca.inquiry_contacts') IS NOT NULL AS contacts`);
+  console.log(`Check: ${r.inquiries} inquiries; notes table ${r.notes ? 'ready' : 'MISSING'}; contacts table ${r.contacts ? 'ready' : 'MISSING'}`);
   await client.end();
 })().catch((error) => { console.error('Could not finish:', error.message); process.exit(1); });
