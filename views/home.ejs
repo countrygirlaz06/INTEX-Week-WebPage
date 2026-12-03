@@ -15,27 +15,33 @@
   </div>
 </section>
 
-<% if (typeof activity !== 'undefined' && activity) { %>
-<section class="sec field-pulse" aria-labelledby="pulse-title">
-  <div class="field-pulse-head">
-    <h2 id="pulse-title">From the Field, Last <%= activity.days %> Days</h2>
-    <p class="metric-source">Counted from field reports approved by SR&amp;C staff · as of <%= dateLong(activity.asOf) %></p>
-  </div>
-  <dl class="work-metrics field-pulse-metrics" aria-label="Field activity in the last <%= activity.days %> days">
-    <div><dt><%= activity.visits === 1 ? 'field visit recorded' : 'field visits recorded' %></dt><dd class="metric-number"><%= activity.visits.toLocaleString('en-US') %></dd></div>
-    <% if (activity.people > 0) { %><div><dt>people served at those visits</dt><dd class="metric-number"><%= activity.people.toLocaleString('en-US') %></dd></div><% } %>
-    <div><dt><%= activity.projects === 1 ? 'project with work underway' : 'projects with work underway' %></dt><dd class="metric-number"><%= activity.projects %></dd></div>
-  </dl>
-  <a class="textlink" href="/impact-map">See where on the Impact Map <%- icon('arrow', 16) %></a>
-</section>
-<% } %>
-
 <section id="what-we-do" class="sec mission-intro" aria-labelledby="mission-title">
   <p class="page-kicker">Solomon Rise &amp; Care Association</p>
   <h2 id="mission-title"><%= home.intro_heading %></h2>
   <p class="lead"><%= home.intro_text %></p>
   <a class="textlink" href="/about">Meet the Team in Honiara <%- icon('arrow', 16) %></a>
 </section>
+
+<% if (typeof activity !== 'undefined' && activity) { %>
+<%# One green panel. Counted from APPROVED field reports (lib/publicWork.js fieldActivity). %>
+<section class="pulse-band" aria-labelledby="pulse-title">
+  <div class="pulse-panel">
+    <div class="pulse-head">
+      <div>
+        <p class="pulse-kicker"><span class="pulse-live" aria-hidden="true"></span>Live Results · approved by SR&amp;C staff · as of <%= dateLong(activity.asOf) %></p>
+        <h2 id="pulse-title">From the Field, Last <%= activity.days %> Days</h2>
+      </div>
+      <a class="btn accent" href="/impact-map">See Where on the Impact Map <%- icon('arrow', 16) %></a>
+    </div>
+    <%# number first, label beside it (dd before dt visually; CSS order) %>
+    <dl class="pulse-cols">
+      <div><dt><%= activity.visits === 1 ? 'Field visit recorded' : 'Field visits recorded' %></dt><dd><span class="pulse-ico"><%- icon('globe', 18) %></span><span class="pulse-num"><%= activity.visits.toLocaleString('en-US') %></span></dd></div>
+      <% if (activity.people > 0) { %><div><dt>People served at those visits</dt><dd><span class="pulse-ico"><%- icon('users', 18) %></span><span class="pulse-num"><%= activity.people.toLocaleString('en-US') %></span></dd></div><% } %>
+      <div><dt><%= activity.projects === 1 ? 'Project with work underway' : 'Projects with work underway' %></dt><dd><span class="pulse-ico"><%- icon('briefcase', 18) %></span><span class="pulse-num"><%= activity.projects %></span></dd></div>
+    </dl>
+  </div>
+</section>
+<% } %>
 
 <section class="sec alt" id="pillars" aria-labelledby="pillar-title">
   <div class="public-section-heading">
