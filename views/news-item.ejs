@@ -1,9 +1,9 @@
 <%- include('partials/head') %>
-<%- include('partials/pagehead', { heading: update.title, lead: update.summary, parentLink: { href: '/news', label: 'News & Updates' } }) %>
+<%- include('partials/pagehead', { heading: update.title, lead: update.summary }) %>
 <article class="sec article-body" aria-label="<%= update.title %>">
   <% if (update.image) { %><figure class="article-photo"><img src="<%= imageSrc(update.image) %>" alt="<%= update.image_alt %>"></figure><% } %>
   <div class="article-text">
-    <p class="article-meta"><time datetime="<%= new Date(update.published).toISOString().slice(0, 10) %>"><%= dateLong(update.published) %></time><% if (pillar) { %> · <a href="/our-work/<%= pillar.key %>"><%= pillar.label %></a><% } %></p>
+    <p class="article-meta"><time datetime="<%= new Date(update.published).toISOString().slice(0, 10) %>"><%= dateLong(update.published) %></time><% if (pillar) { %> · <%= pillar.label %><% } %></p>
     <% paragraphs(update.body).forEach(function (para) { %><p><%= para %></p><% }) %>
   </div>
 </article>

@@ -5,6 +5,23 @@ document.querySelectorAll('form[data-confirm]').forEach(function (form) {
   });
 });
 
+// Week grid: one call's details open at a time; a click elsewhere or Escape closes them.
+(() => {
+  const calls = Array.from(document.querySelectorAll('.calx-call'));
+  if (!calls.length) return;
+  calls.forEach(call => call.addEventListener('toggle', () => {
+    if (call.open) calls.forEach(other => { if (other !== call) other.open = false; });
+  }));
+  document.addEventListener('click', event => {
+    if (!event.target.closest('.calx-call')) calls.forEach(call => { call.open = false; });
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    const open = calls.find(call => call.open);
+    if (open) { open.open = false; open.querySelector('summary').focus(); }
+  });
+})();
+
 (() => {
   const form = document.querySelector('[data-calendar-hours-form]');
   if (!form) return;
@@ -40,6 +57,8 @@ document.querySelectorAll('form[data-confirm]').forEach(function (form) {
         day.classList.toggle('closed', hours === 'Closed' && !day.querySelector('.cal-calls'));
       });
       setStatus(result.message);
+      // the week grid shades open hours on the server: redraw it with the new hours
+      if (document.querySelector('.calx-grid')) setTimeout(() => window.location.reload(), 500);
     } catch {
       setStatus('Could not save call hours. Please try again.', true);
     } finally {

@@ -1,5 +1,5 @@
 <%- include('partials/head') %>
-<%- include('partials/pagehead', { heading: project.name, lead: project.summary, parentLink: pillar ? { href: '/our-work/' + pillar.key, label: pillar.label } : undefined }) %>
+<%- include('partials/pagehead', { heading: project.name, lead: project.summary }) %>
 <section class="sec project-profile" aria-labelledby="project-overview">
   <img class="project-profile-image" src="<%= imageSrc(detailImage.src) %>" alt="<%= detailImage.alt %>">
   <div>

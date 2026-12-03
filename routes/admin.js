@@ -521,25 +521,48 @@ module.exports = function adminRoutes({
   const CAL_DAYS = 14;
   const validDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
     && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+  // view 'calendar' (the default): one week as a time grid. view 'list': two weeks as a list.
   const calendarUrl = (view, start, editHours = false) => {
     const params = new URLSearchParams();
-    if (view === 'calendar') params.set('view', view);
+    params.set('view', view === 'list' ? 'list' : 'calendar');
     if (validDate(start)) params.set('start', start);
     if (editHours) params.set('hours', 'edit');
-    return params.size ? `/admin/calendar?${params}` : '/admin/calendar';
+    return `/admin/calendar?${params}`;
   };
   router.get('/admin/calendar', viewers, async (req, res) => {
-    const today = schedule.localDate(new Date());
-    const view = req.query.view === 'calendar' ? 'calendar' : 'list';
+    const now = new Date();
+    const today = schedule.localDate(now);
+    const view = req.query.view === 'list' ? 'list' : 'calendar';
+    const span = view === 'calendar' ? 7 : CAL_DAYS;
     const requestedStart = validDate(req.query.start) ? req.query.start : today;
     const start = view === 'calendar' ? schedule.weekStart(requestedStart) : requestedStart;
     const currentStart = view === 'calendar' ? schedule.weekStart(today) : today;
-    const [days, hours] = await Promise.all([schedule.agenda(pool, start, CAL_DAYS), schedule.getHours(pool)]);
+    const [days, hours] = await Promise.all([schedule.agenda(pool, start, span), schedule.getHours(pool)]);
+
+    // Week grid: whole hours from the earliest open time (or call) to the latest, 30-minute rows.
+    let gridStart = Infinity, gridEnd = -Infinity;
+    for (const d of days) {
+      if (d.open) { gridStart = Math.min(gridStart, d.open.start); gridEnd = Math.max(gridEnd, d.open.end); }
+      for (const c of d.calls) { gridStart = Math.min(gridStart, c.mins); gridEnd = Math.max(gridEnd, c.mins + schedule.SLOT_MINUTES); }
+    }
+    if (!Number.isFinite(gridStart)) { gridStart = 9 * 60; gridEnd = 17 * 60; }
+    gridStart = Math.floor(gridStart / 60) * 60;
+    gridEnd = Math.ceil(gridEnd / 60) * 60;
+    const hourLabel = (mins) => schedule.timeLabel(schedule.toUtc(today, mins)).replace(':00', '');
+    const grid = {
+      start: gridStart, rows: (gridEnd - gridStart) / schedule.SLOT_MINUTES, slot: schedule.SLOT_MINUTES,
+      hours: Array.from({ length: (gridEnd - gridStart) / 60 }, (_, i) => ({ mins: gridStart + i * 60, label: hourLabel(gridStart + i * 60) })),
+      nowDate: today, nowMins: schedule.localMinutes(now),
+    };
+    const rangeLabel = `${schedule.dayLabel(schedule.toUtc(start, 720)).replace(/^\w+ /, '')} – ${schedule.dayLabel(schedule.toUtc(schedule.addDays(start, span - 1), 720)).replace(/^\w+ /, '')} ${start.slice(0, 4)}`;
+
     res.render('admin/calendar', {
       page: 'admin', section: 'calendar', title: 'Calendar | SR&C Admin',
-      days, hours, start, today, view, currentStart, calendarUrl, weekdays: schedule.WEEKDAYS,
+      days, hours, start, today, view, currentStart, calendarUrl, weekdays: schedule.WEEKDAYS, grid, rangeLabel,
+      hourText: (h) => schedule.callHoursLabel(today, h),
+      rules: { slot: schedule.SLOT_MINUTES, leadHours: schedule.LEAD_HOURS, daysAhead: schedule.DAYS_AHEAD },
       editHours: req.query.hours === 'edit',
-      prev: schedule.addDays(start, -CAL_DAYS), next: schedule.addDays(start, CAL_DAYS),
+      prev: schedule.addDays(start, -span), next: schedule.addDays(start, span),
       canEdit: req.user.role_key === 'admin',
     });
   });

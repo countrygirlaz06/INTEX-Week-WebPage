@@ -1,5 +1,6 @@
 const { pillars, inquiryTypes, supportTypes } = require('./site-content');
 const { regions } = require('./lib/regions');
+const { phoneError } = require('./lib/phone');
 
 const countries = ['Solomon Islands', 'United States', 'Australia', 'Canada', 'New Zealand', 'United Kingdom', 'Other'];
 const givingRanges = ['Under $1,000', '$1,000–$4,999', '$5,000–$24,999', '$25,000 or more', 'Prefer to discuss'];
@@ -56,6 +57,7 @@ function validateInquiry(inquiry) {
   if (!inquiry.firstName) errors.firstName = 'Enter your first name.';
   if (!inquiry.lastName) errors.lastName = 'Enter your last name.';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inquiry.email)) errors.email = 'Enter a valid email address.';
+  if (phoneError(inquiry.phone)) errors.phone = phoneError(inquiry.phone);
   if (!inquiry.country) errors.country = 'Choose your country.';
   if (inquiry.country && !inquiry.state) errors.state = 'Choose your state, province or region.';
   if (inquiry.country === 'Other' && !inquiry.otherCountry) errors.otherCountry = 'Enter your country.';

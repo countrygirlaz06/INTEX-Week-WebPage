@@ -32,7 +32,7 @@
     </div>
     <div class="field<%= bad('phone') %>" data-field="phone">
       <label for="phone">Phone (optional)</label>
-      <input id="phone" name="phone" <%- ad('phone') %> type="text" autocomplete="tel" maxlength="40" placeholder="Include your country code, like +1 555 123 4567" value="<%= values.phone %>">
+      <input id="phone" name="phone" <%- ad('phone') %> type="tel" inputmode="tel" data-phone-input autocomplete="tel" maxlength="40" placeholder="Include your country code, like +1 555 123 4567" value="<%= values.phone %>">
       <%- msg('phone') %>
     </div>
   </div>

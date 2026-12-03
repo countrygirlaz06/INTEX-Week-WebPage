@@ -67,7 +67,7 @@
   </div>
   <div class="row2">
     <div><label for="email">Email<span class="vh"> (required)</span></label><input id="email" aria-required="true" name="email"<% if (errors.email) { %> aria-invalid="true" aria-describedby="err-email"<% } %> type="email" autocomplete="email" maxlength="254" value="<%= values.email %>"><% if (errors.email) { %><p class="err-text" id="err-email" role="alert"><%= errors.email %></p><% } %></div>
-    <div><label for="phone">Phone (optional)</label><input id="phone" name="phone"<% if (errors.phone) { %> aria-invalid="true" aria-describedby="err-phone"<% } %> type="tel" autocomplete="tel" maxlength="40" value="<%= values.phone %>"><% if (errors.phone) { %><p class="err-text" id="err-phone" role="alert"><%= errors.phone %></p><% } %></div>
+    <div><label for="phone">Phone (optional)</label><input id="phone" name="phone"<% if (errors.phone) { %> aria-invalid="true" aria-describedby="err-phone"<% } %> type="tel" inputmode="tel" data-phone-input placeholder="Include your country code, like +1 555 123 4567" autocomplete="tel" maxlength="40" value="<%= values.phone %>"><% if (errors.phone) { %><p class="err-text" id="err-phone" role="alert"><%= errors.phone %></p><% } %></div>
   </div>
   <div class="row2">
     <div><label for="country">Country (optional)</label>
@@ -114,6 +114,7 @@
     </div>
   </div>
   <script src="/assets/js/quick-donate.js" defer></script>
+  <script src="/assets/js/phone-input.js" defer></script>
 <% } %>
 </div>
 <% if (!receipt) { %>
