@@ -13,7 +13,7 @@
 
 importScripts("/assets/field/sync.js");   // the same FieldSync the page uses
 
-const CACHE = "field-v10";
+const CACHE = "field-v19";
 const FILES = [
     "/field/app",
     "/assets/field/manifest.json",
@@ -30,7 +30,9 @@ const FILES = [
 
 // first visit: download and save everything the app needs
 self.addEventListener("install", (e) => {
-    e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
+    e.waitUntil(// cache: "reload" skips the browser's own 1-hour cache, so a new version
+    // never saves an old copy of a file
+    caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))));
     self.skipWaiting();   // start using the new version right away
 });
 

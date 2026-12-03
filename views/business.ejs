@@ -1,22 +1,42 @@
-<%- include('partials/head', { page: 'businesses' }) %>
-<div class="sec" style="padding-bottom:12px">
-  <p class="note" style="margin:0 0 10px"><a href="/businesses">Our Businesses</a> &rsaquo; <%= project.name %></p>
-  <h1 style="font-size:38px;margin-bottom:8px"><%= project.name %></h1>
-  <p class="lead"><%= project.summary %></p>
-  <img src="/assets/images/<%= project.image %>" alt="<%= project.name %>" style="width:100%;height:380px;object-fit:cover;border-radius:18px">
-</div>
-<div class="sec" style="padding-top:12px">
-  <div class="g2">
-    <div class="card">
-      <span class="tag"><%= project.kind === 'business' ? 'Business' : 'Program' %> · <%= PILLAR_LABEL[project.pillar] %></span>
-      <h2 style="font-size:22px;margin:10px 0 8px">What it does</h2>
-      <p style="margin:0;color:#33443f"><%= project.body %></p>
-      <p style="margin:18px 0 0"><a class="btn" href="/donate">Support This Project <%- icon('arrow', 16) %></a></p>
-    </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
-      <img src="/assets/images/tank-lift.jpg" alt="Crew members carrying a water tank up a steep hillside" style="width:100%;height:230px;object-fit:cover;border-radius:14px">
-      <img src="/assets/images/family-tank.jpg" alt="Children and two women standing around a blue water tank" style="width:100%;height:230px;object-fit:cover;border-radius:14px">
-    </div>
+<%- include('partials/head') %>
+<%- include('partials/pagehead', { heading: project.name, lead: project.summary }) %>
+<section class="sec project-profile" aria-labelledby="project-overview">
+  <img class="project-profile-image" src="<%= imageSrc(detailImage.src) %>" alt="<%= detailImage.alt %>">
+  <div>
+    <h2 id="project-overview">What This Project Does</h2>
+    <% paragraphs(project.body).forEach(function (para) { %><p><%= para %></p><% }) %>
+    <% const hasProfile = project.kind === 'business' && (project.started || project.employees != null || project.self_sustaining_pct != null); %>
+    <% if (hasProfile) { %>
+      <dl class="business-profile" aria-label="Business profile">
+        <% if (project.started) { %><div><dt>Started</dt><dd><%= project.started %></dd></div><% } %>
+        <% if (project.employees != null) { %><div><dt>People employed</dt><dd><%= Number(project.employees).toLocaleString('en-US') %></dd></div><% } %>
+        <% if (project.self_sustaining_pct != null) { %>
+          <div class="business-progress"><dt>Toward self-sustaining</dt><dd><%= project.self_sustaining_pct %>%
+            <span class="progress-track" aria-hidden="true"><span style="width:<%= Math.min(100, Math.max(0, Number(project.self_sustaining_pct))) %>%"></span></span></dd></div>
+        <% } %>
+      </dl>
+      <% if (project.progress_note) { %><p class="business-note"><%= project.progress_note %></p><% } %>
+    <% } %>
+    <% if (location) { %>
+      <dl class="project-location"><dt>Project area</dt><dd><%= location.label %></dd></dl>
+      <p><a href="/impact-map?area=<%= location.region %>#project-locations">Find This Area on the Impact Map <%- icon('arrow', 16) %></a></p>
+    <% } %>
+    <a class="btn ghost" href="/donate<%= pillar ? '?for=' + pillar.key : '' %>#give">Give to <%= pillar ? pillar.label : 'This Work' %> <%- icon('arrow', 16) %></a>
   </div>
-</div>
+</section>
+<% if (project.slug === 'water-shelter') { %>
+<section class="sec work-section" aria-labelledby="field-photos-heading">
+  <h2 id="field-photos-heading">Home Repairs: Before and After</h2>
+  <div class="g2 project-photos">
+    <img src="/assets/images/home-repair-before.jpg" alt="A family's damaged tin shelter before SR&amp;C repairs" loading="lazy">
+    <img src="/assets/images/home-repair-after.jpg" alt="The same family's rebuilt home after SR&amp;C repairs" loading="lazy">
+  </div>
+</section>
+<% } %>
+<% if (stories.length) { %>
+<section class="sec alt" aria-labelledby="project-stories">
+  <div class="public-section-heading"><h2 id="project-stories">Stories from <%= project.name %></h2><a href="/stories">All Stories <%- icon('arrow', 16) %></a></div>
+  <%- include('partials/story-cards', { items: stories }) %>
+</section>
+<% } %>
 <%- include('partials/footer') %>

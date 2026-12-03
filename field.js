@@ -6,35 +6,50 @@
 //   GET  /field                         download page (install only)
 //   GET  /field/app                     the app (runs only once installed)
 //   GET  /field/sw.js                   its service worker
+//   POST /api/field/link                link this installed app to the signed-in employee
 //   POST /api/field-entries             phone sends a new entry
 //   PUT  /api/field-entries/:id         phone sends an edit (version-checked)
 //   GET  /api/field-entries?since=      phone pulls what changed (last 30 days)
 //   POST /api/field-entries/:id/photos  phone sends one photo
 //   GET  /admin/field-entries           pending review, then approved entries (staff login)
 //   GET  /admin/field-entries/:id       full entry details (staff login)
+//   POST /admin/field-entries/:id/review approve / reject (admin login)
 //
 // The phone saves everything locally first and syncs when it has signal.
 // Every entry and photo carries an id the PHONE made (client_id). If we
 // already have that id we answer "OK" again without saving a second
 // copy, so retries after a dropped connection are always safe.
+//
+// Who recorded it: each installed app is linked ONCE to one employee
+// (POST /api/field/link, while they're signed in). The phone keeps a
+// device key and sends it with every sync. The server records entries
+// under the key's employee and ignores any name the phone sends, so the
+// app works offline for good and nobody can record as someone else.
 // =====================================================================
 
 const path = require('node:path');
-const fs = require('node:fs');
 const express = require('express');
 const multer = require('multer');
-const { createFieldStore } = require('./db/field-store');
+const { createFieldStore, FIELD_ROLES } = require('./db/field-store');
+const passwords = require('./lib/passwords');
 const fieldOptions = require('./public/field/options.json');
 const fieldView = require('./lib/adminFieldEntries');
+const { audit } = require('./lib/audit');
 
 const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
+
+// a device key stays valid while the phone keeps syncing: each use pushes
+// it a year ahead. a phone that sits unused for a year links again.
+const DEVICE_DAYS = 365;
+// the phone keys on this to show "link again" instead of rejecting entries
+const NOT_LINKED = 'This app is not linked to an active staff account.';
 
 // "" / undefined -> null, otherwise a number (NaN if junk, caught below)
 function num(v) {
   return v === undefined || v === null || v === '' ? null : Number(v);
 }
 
-function fieldApp({ pool, auth, production }) {
+function fieldApp({ pool, auth, csrf, production }) {
   const router = express.Router();
   const store = createFieldStore(pool);
 
@@ -54,11 +69,6 @@ function fieldApp({ pool, auth, production }) {
     console.warn('[field] no DATABASE_URL: synced field entries are kept in MEMORY only (wiped on restart).');
   }
 
-  // photos land here. NOTE: Beanstalk's disk is wiped on every deploy,
-  // so before launch this moves to S3. fine for the draft.
-  const photoDir = path.join(__dirname, 'uploads', 'field');
-  fs.mkdirSync(photoDir, { recursive: true });
-
   // in production, never pretend to save into memory
   function storeReady(res) {
     if (store.mode === 'memory' && production) {
@@ -74,7 +84,10 @@ function fieldApp({ pool, auth, production }) {
   // /field is ONLY a download page. the app is /field/app, and it sends
   // anyone using it in a plain browser tab back here (see views/field.ejs).
   // allowBrowser lets developers use /field/app?dev=1 on a laptop.
-  router.get('/field', (req, res) => res.render('field-install'));
+  const canRecord = (user) => !!user && FIELD_ROLES.includes(user.role_key) && !user.must_change_password;
+  router.get('/field', (req, res) => res.render('field-install', {
+    signedIn: !!req.user, linkName: canRecord(req.user) ? req.user.full_name : null,
+  }));
   router.get('/field/app', (req, res) => res.render('field', { allowBrowser: !production }));
 
   // the service worker lives under /field but needs to control the page
@@ -101,6 +114,76 @@ self.addEventListener('activate', (e) => e.waitUntil(
     .then((clients) => clients.forEach((c) => c.navigate(c.url)))
 ));`);
   });
+
+  // ---------------------------------------------------------------------
+  // LINK AN INSTALLED APP TO ITS EMPLOYEE
+  // ---------------------------------------------------------------------
+  // The app calls this on first launch. It uses the website login (the
+  // installed app shares it on Android; otherwise the app sends them to
+  // sign in once), and hands back a device key the phone keeps for good.
+  // JSON with a same-site session cookie: a cross-site page can't send the
+  // cookie with this POST (SameSite=Lax) or read the reply, and we check
+  // the Origin header too.
+  router.post('/api/field/link', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!pool) return res.json({ key: 'demo-device', name: 'Field demo', user_id: null }); // laptop demo, no accounts
+    const origin = req.get('origin');
+    let sameHost = true;
+    try { sameHost = !origin || new URL(origin).host === req.get('host'); } catch { sameHost = false; }
+    if (!sameHost) return res.status(403).json({ error: 'bad origin' });
+    if (!req.user) return res.status(401).json({ error: 'Sign in to link this app.', code: 'sign_in' });
+    if (!canRecord(req.user)) return res.status(403).json({ error: 'Your account type cannot record field entries.', code: 'not_field' });
+    try {
+      const { token, tokenHash } = passwords.newToken();
+      await pool.query(
+        `INSERT INTO srca.auth_tokens (user_id, purpose, token_hash, expires_at)
+         VALUES ($1, 'field_device', $2, now() + make_interval(days => $3))`,
+        [req.user.user_id, tokenHash, DEVICE_DAYS],
+      );
+      await audit(pool, req, 'field_app_linked', req.user.user_id, {});
+      return res.json({ key: token, name: req.user.full_name, user_id: String(req.user.user_id) });
+    } catch (error) {
+      console.error('[field] link failed', error.code || error.name);
+      return res.status(500).json({ error: 'server error, try again' });
+    }
+  });
+
+  // every sync request carries the device key. no key, a revoked or
+  // expired key, or a disabled account -> 401, and the phone keeps its
+  // entries and asks to be linked again (it never drops them).
+  async function deviceUser(req, res, next) {
+    if (!pool) { req.fieldUser = null; return next(); } // laptop demo: names come from the phone
+    const match = /^Bearer ([A-Za-z0-9_-]{32,128})$/.exec(req.get('authorization') || '');
+    try {
+      if (match) {
+        const { rows } = await pool.query(
+          `SELECT t.token_id, u.user_id, concat_ws(' ', u.first_name, u.middle_name, u.last_name) AS name
+             FROM srca.auth_tokens t
+             JOIN srca.users u ON u.user_id = t.user_id
+             JOIN srca.roles r ON r.role_id = u.role_id
+            WHERE t.token_hash = $1 AND t.purpose = 'field_device' AND t.used_at IS NULL AND t.expires_at > now()
+              AND u.status = 'active' AND r.role_key = ANY($2::text[])`,
+          [passwords.hashToken(match[1]), FIELD_ROLES],
+        );
+        if (rows[0]) {
+          // slide the expiry (at most one write a day per phone)
+          await pool.query(
+            `UPDATE srca.auth_tokens SET expires_at = now() + make_interval(days => $2)
+              WHERE token_id = $1 AND expires_at < now() + make_interval(days => $2 - 1)`,
+            [rows[0].token_id, DEVICE_DAYS],
+          );
+          req.fieldUser = { id: rows[0].user_id, name: rows[0].name };
+          return next();
+        }
+      }
+    } catch (error) {
+      console.error('[field] device check failed', error.code || error.name);
+      return res.status(500).json({ error: 'server error, try again' }); // phone retries later
+    }
+    res.set('Cache-Control', 'no-store');
+    return res.status(401).json({ error: NOT_LINKED, code: 'not_linked' });
+  }
+  router.use('/api/field-entries', deviceUser);
 
   // ---------------------------------------------------------------------
   // SYNC API
@@ -218,7 +301,8 @@ self.addEventListener('activate', (e) => e.waitUntil(
       if (Number.isNaN(consentAt.getTime())) errors.push('bad consent_at');
     }
 
-    const recordedBy = String(b.recorded_by || '').trim();
+    // who: the device key's employee. (laptop demo with no accounts: the phone's name)
+    const recordedBy = req.fieldUser ? req.fieldUser.name : String(b.recorded_by || '').trim();
     if (!recordedBy || recordedBy.length > 100) errors.push('recorded_by required');
     const recordedAt = new Date(b.recorded_at);
     if (Number.isNaN(recordedAt.getTime())) errors.push('bad recorded_at');
@@ -238,6 +322,7 @@ self.addEventListener('activate', (e) => e.waitUntil(
       longitude: hasGps ? lng : null,
       gps_accuracy_m: hasGps && Number.isFinite(acc) ? Math.round(acc) : null,
       recorded_by: recordedBy,
+      recorded_by_id: req.fieldUser ? req.fieldUser.id : undefined,
       recorded_at: recordedAt,
     };
     if (pool) row.updated_by = recordedBy;
@@ -265,10 +350,11 @@ self.addEventListener('activate', (e) => e.waitUntil(
     const b = req.body || {};
     const editId = String(b.edit_id || '').toLowerCase();
     const baseVersion = Number(b.base_version);
-    const updatedBy = String(b.updated_by || '').trim();
+    // who: the device key's employee. (laptop demo with no accounts: the phone's name)
+    const updatedBy = req.fieldUser || String(b.updated_by || '').trim();
     if (!UUID.test(entryId) || !UUID.test(editId)) return res.status(400).json({ error: 'bad id' });
     if (!Number.isInteger(baseVersion) || baseVersion < 1) return res.status(400).json({ error: 'bad base_version' });
-    if (!updatedBy || updatedBy.length > 100) return res.status(400).json({ error: 'updated_by required' });
+    if (!req.fieldUser && (!updatedBy || updatedBy.length > 100)) return res.status(400).json({ error: 'updated_by required' });
 
     try {
       const current = await store.getEntry(entryId);
@@ -294,8 +380,7 @@ self.addEventListener('activate', (e) => e.waitUntil(
   // the team's entries from the last 30 days, text only (no photos: too
   // much data), so staff see review status (approved / rejected) and can
   // edit each other's entries. ?since= is the server_time from last pull.
-  // !!! NO LOGIN YET: this returns staff notes and stories to anyone who
-  // asks. must go behind staff login before deploying. !!!
+  // linked field apps only (deviceUser above).
   router.get('/api/field-entries', async (req, res) => {
     if (!storeReady(res)) return;
     const since = req.query.since ? new Date(String(req.query.since)) : null;
@@ -347,9 +432,10 @@ self.addEventListener('activate', (e) => e.waitUntil(
       }
 
       const fileName = photoId + '.jpg'; // our name, never the phone's
-      fs.writeFileSync(path.join(photoDir, fileName), buf);
 
+      // saved in the database with its consent record (the server's disk is wiped on every deploy)
       const { duplicate } = await store.addPhoto({
+        bytes: buf,
         client_id: photoId,
         entry_client_id: entryId,
         file_name: fileName,
@@ -378,7 +464,18 @@ self.addEventListener('activate', (e) => e.waitUntil(
     res.set('Cache-Control', 'no-store');
     next();
   });
-  router.use('/admin/photos', staffOnly, express.static(photoDir));
+  // Photos come from the database. A photo whose consent was withdrawn is never served, even
+  // from an old link. Photos received before they were kept in the database are gone (404).
+  router.get('/admin/photos/:file', staffOnly, async (req, res) => {
+    try {
+      const bytes = await store.photoBytes(req.params.file);
+      if (!bytes) return res.status(404).send('Not found');
+      return res.type('image/jpeg').send(bytes);
+    } catch (error) {
+      console.error('[field] photo read failed', error.code || error.name);
+      return res.status(500).send('Could not load the photo.');
+    }
+  });
 
   router.get('/admin/field-entries', staffOnly, async (req, res) => {
     try {
@@ -386,6 +483,7 @@ self.addEventListener('activate', (e) => e.waitUntil(
       res.render('admin-field-entries', {
         page: 'admin', section: 'field-entries', title: 'Field Entries | SR&C Admin',
         ...fieldView, ...fieldView.groups(entries),
+        canReview: !pool || req.user?.role_key === 'admin',
       });
     } catch (error) {
       console.error('[field] list failed', error.code || error.name);
@@ -400,7 +498,67 @@ self.addEventListener('activate', (e) => e.waitUntil(
     });
     res.render('admin/field-entry', {
       page: 'admin', section: 'field-entries', title: 'Field Entry | SR&C Admin', entry, ...fieldView,
+      canReview: !pool || req.user?.role_key === 'admin',
+      canWithdraw: !pool || ['admin', 'editor'].includes(req.user?.role_key),
     });
+  });
+
+  // Admins approve or reject an entry. Only Approved entries count toward public results.
+  const adminOnly = pool && auth ? auth.requireRole('admin') : (req, res, next) => next();
+  const verifyCsrf = csrf ? csrf.verify : (req, res, next) => next();
+  const REVIEW = { approve: 'Approved', reject: 'Rejected', reopen: 'Pending review' };
+  // used from the full entry page AND straight from the list (from=list),
+  // so a reviewer can go down the pending list approving and rejecting.
+  // the list's script sends X-Requested-With: fetch and gets JSON back, so
+  // the page doesn't reload between decisions; without JavaScript it's a
+  // normal form post that comes back to the list.
+  // Withdraw consent for a story or one photo (admins and editors). It comes off the public site
+  // straight away; this can't be undone from the admin area, so the page asks first.
+  const editorsOnly = pool && auth ? auth.requireRole('admin', 'editor') : (req, res, next) => next();
+  router.post('/admin/field-entries/:id/withdraw', editorsOnly, verifyCsrf, async (req, res) => {
+    const id = req.params.id;
+    const photoId = String(req.body.photo_id || '');
+    if (!fieldView.validId(id) || (photoId && !fieldView.validId(photoId))) return res.redirect('/admin/field-entries');
+    try {
+      const changed = photoId ? await store.withdrawPhoto(id, photoId) : await store.withdrawStory(id);
+      if (changed && pool) {
+        await audit(pool, req, photoId ? 'photo_consent_withdrawn' : 'story_consent_withdrawn', null,
+          photoId ? { entry_id: id, photo_id: photoId } : { entry_id: id });
+      }
+      req.session.flash = { type: 'ok', text: !changed ? 'No change.' : photoId
+        ? 'Photo consent withdrawn. The photo is hidden and no longer used on the public site.'
+        : 'Story consent withdrawn. The story is hidden and no longer used on the public site.' };
+    } catch (error) {
+      console.error('[field] withdraw failed', error.code || error.name);
+      req.session.flash = { type: 'err', text: 'Could not withdraw consent. Try again.' };
+    }
+    return res.redirect(`/admin/field-entries/${id}`);
+  });
+
+  router.post('/admin/field-entries/:id/review', adminOnly, verifyCsrf, async (req, res) => {
+    const id = req.params.id;
+    const status = REVIEW[req.body.decision];
+    const fromList = req.body.from === 'list';
+    const quick = req.get('x-requested-with') === 'fetch';
+    const back = fromList ? `/admin/field-entries#${status === 'Pending review' ? 'pending-review' : 'entry-' + id}` : `/admin/field-entries/${id}`;
+    if (!fieldView.validId(id) || !status) {
+      return quick ? res.status(400).json({ error: 'bad request' }) : res.redirect('/admin/field-entries');
+    }
+    try {
+      const result = await store.reviewEntry(id, status, req.user?.user_id ?? null);
+      if (!result) return quick ? res.status(404).json({ error: 'That entry no longer exists.' }) : res.redirect('/admin/field-entries');
+      if (pool && result.old_status !== status) {
+        await audit(pool, req, 'field_entry_reviewed', null, { entry_id: id, status: { from: result.old_status, to: status } });
+      }
+      const text = result.old_status === status ? 'No change.' : `Entry #${id} marked ${status}.`;
+      if (quick) return res.json({ ok: true, id, status, old_status: result.old_status, message: text });
+      req.session.flash = { type: 'ok', text };
+    } catch (error) {
+      console.error('[field] review failed', error.code || error.name);
+      if (quick) return res.status(500).json({ error: 'Could not save the review. Try again.' });
+      req.session.flash = { type: 'err', text: 'Could not save the review. Try again.' };
+    }
+    return res.redirect(back);
   });
 
   return router;

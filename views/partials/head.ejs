@@ -10,7 +10,7 @@
   const metaDescription = (typeof description !== 'undefined' && description) ||
     'Solomon Rise & Care Association empowers Solomon Islands communities through education, basic human needs and job creation.';
   const metaTitle = title || 'Solomon Rise & Care Association';
-  const metaImage = baseUrl + '/assets/images/' + ((typeof ogImage !== 'undefined' && ogImage) || 'hero.jpg');
+  const metaImage = baseUrl + imageSrc((typeof ogImage !== 'undefined' && ogImage) || 'hero.jpg');
 %>
 <meta name="description" content="<%= metaDescription %>">
 <% if (noindex) { %><meta name="robots" content="noindex, nofollow">
@@ -26,21 +26,24 @@
 <% } %>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Lora:wght@600;700&display=swap" rel="stylesheet">
-<link rel="icon" href="/assets/images/favicon.svg" type="image/svg+xml">
-<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
-<link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
-<link rel="stylesheet" href="/assets/css/site.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Lora:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="/assets/images/favicon.svg?v=3" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico?v=3" sizes="16x16 32x32 48x48">
+<link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png?v=3">
+<link rel="stylesheet" href="/assets/css/site.css?v=11">
+<link rel="stylesheet" href="/assets/css/public-work.css?v=5">
+<%# Bump the asset version when a stylesheet or script changes so browsers skip its cached copy. %>
+<link rel="stylesheet" href="/assets/css/redesign.css?v=56">
+<link rel="stylesheet" href="/assets/css/site-content.css?v=2">
+<script src="/assets/js/site-nav.js?v=4" defer></script>
+<script src="/assets/js/back-link.js?v=1" defer></script>
 </head>
-<body>
-<a class="skip" href="#main">Skip to main content</a>
+<body class="<%= page === 'home' ? 'public-home' : '' %>">
+<a class="skip" href="#main">Skip to Main Content</a>
 <div class="page">
-<nav class="nav" aria-label="Main">
-  <a class="brand" href="/" data-open-drawer="site-menu"><%- logo(40, '#ffffff', '#f2c879') %><span><b>SR&amp;C</b><small>Solomon Rise &amp; Care</small></span></a>
-  <div class="nav-links"><%- include('public-links') %></div>
-  <% if (page === 'admin' || (user && ['admin', 'editor', 'viewer'].includes(user.role_key))) { %><button class="mobile-staff-toggle" type="button" data-open-drawer="staff-menu" aria-label="Open staff navigation" aria-controls="staff-menu" aria-expanded="false" hidden><%- icon('menu', 26) %></button><% } %>
-</nav>
-<dialog id="site-menu" class="mobile-drawer" aria-labelledby="site-menu-title"><div class="drawer-heading"><h2 id="site-menu-title">SR&amp;C website</h2><button type="button" data-close-drawer aria-label="Close website navigation"><%- icon('close', 22) %></button></div><nav class="drawer-links" aria-label="Website pages"><%- include('public-links') %></nav></dialog>
-<% if (page === 'admin' || (user && ['admin', 'editor', 'viewer'].includes(user.role_key))) { %><dialog id="staff-menu" class="mobile-drawer" aria-labelledby="staff-menu-title"><div class="drawer-heading"><h2 id="staff-menu-title">Staff navigation</h2><button type="button" data-close-drawer aria-label="Close staff navigation"><%- icon('close', 22) %></button></div><nav class="drawer-links" aria-label="Staff pages"><%- include('../admin/_staff-links', { section: typeof section === 'undefined' ? '' : section }) %></nav></dialog><% } %>
-<% if (flash) { %><div class="flash <%= flash.type === 'ok' ? 'ok' : '' %>" role="status"><%= flash.text %></div><% } %>
-<main id="main">
+<%- include('nav') %>
+<% if (page === 'admin' || (user && ['admin', 'editor', 'viewer'].includes(user.role_key))) { %><dialog id="staff-menu" class="mobile-drawer" aria-labelledby="staff-menu-title"><div class="drawer-heading"><h2 id="staff-menu-title">Staff Navigation</h2><button type="button" data-close-drawer aria-label="Close staff navigation"><%- icon('close', 22) %></button></div><nav class="drawer-links" aria-label="Staff pages"><%- include('../admin/_staff-links', { section: typeof section === 'undefined' ? '' : section }) %></nav></dialog><% } %>
+<% if (typeof preview !== 'undefined' && preview) { %><div class="preview-bar" role="status"><span><strong>Preview</strong> · <%= preview.label %>. Only staff can see this page.</span><a href="<%= preview.back %>">Back to editing</a></div><% } %>
+<% if (flash && !flash.toast) { %><div class="flash <%= flash.type === 'ok' ? 'ok' : '' %>" role="status"><%= flash.text %></div><% } %>
+<main id="main" tabindex="-1">
+<div class="back-slot" data-back-slot hidden></div>

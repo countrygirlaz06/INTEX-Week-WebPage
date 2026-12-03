@@ -1,6 +1,7 @@
 -- =====================================================================
--- SR&C database: the 13 tables in the IS 402 ERD (db/erd.png),
--- plus the login session table express-session needs.
+-- SR&C database: the 22 tables below (ERD: db/erd.png; the CRM notes/contacts and site management tables are newer), including
+-- online gifts and call scheduling, plus the login session table
+-- express-session needs.
 -- =====================================================================
 -- Run once against your database (safe to re-run: IF NOT EXISTS /
 -- ON CONFLICT DO NOTHING everywhere):
@@ -13,7 +14,11 @@
 --   accounts/security  users, auth_tokens, audit_log
 --   projects/donations projects, donations
 --   field data         field_entries, field_photos
---   inquiries / CRM    inquiries, inquiry_pillars, inquiry_support_types
+--   inquiries / CRM    inquiries, inquiry_pillars, inquiry_support_types, inquiry_views,
+--                      inquiry_notes, inquiry_contacts
+--   online giving      donation_pledges
+--   scheduling         schedule_hours, appointments
+--   site management    site_media, site_content, site_versions
 -- =====================================================================
 
 
@@ -87,17 +92,26 @@ CREATE TABLE IF NOT EXISTS users (
 -- one account per email, whatever the capital letters
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_key ON users (lower(email));
 
--- Invitation links, password-reset links and emailed MFA codes (never
--- SMS). Only a hash of the token or code is stored.
+-- Invitation links, password-reset links, emailed MFA codes (never SMS)
+-- and field app device keys. Only a hash of the token or code is stored.
+-- field_device: the key an installed field app holds once it is linked to
+-- one employee. It signs every sync, so entries are always recorded under
+-- that employee and nobody can sync as someone else. It slides forward a
+-- year each time it is used; used_at set = revoked. Disabling the user
+-- stops it working too.
 CREATE TABLE IF NOT EXISTS auth_tokens (
   token_id    BIGSERIAL PRIMARY KEY,
   user_id     BIGINT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
-  purpose     TEXT NOT NULL CHECK (purpose IN ('invite', 'reset', 'mfa')),
+  purpose     TEXT NOT NULL CHECK (purpose IN ('invite', 'reset', 'mfa', 'field_device')),
   token_hash  TEXT NOT NULL UNIQUE,
   expires_at  TIMESTAMPTZ NOT NULL,
   used_at     TIMESTAMPTZ,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- databases created before field_device existed: widen the check (safe to re-run)
+ALTER TABLE auth_tokens DROP CONSTRAINT IF EXISTS auth_tokens_purpose_check;
+ALTER TABLE auth_tokens ADD CONSTRAINT auth_tokens_purpose_check
+  CHECK (purpose IN ('invite', 'reset', 'mfa', 'field_device'));
 
 -- Who changed or exported what (brief: security).
 CREATE TABLE IF NOT EXISTS audit_log (
@@ -129,6 +143,16 @@ CREATE TABLE IF NOT EXISTS projects (
   sort_order  INTEGER NOT NULL DEFAULT 100,
   published   BOOLEAN NOT NULL DEFAULT TRUE
 );
+-- Set from Site Content (admin). Photo descriptions, a second photo for the project's own page,
+-- and the business profile the brief asks for: when it started, people employed, and progress
+-- toward paying for itself.
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_alt VARCHAR(250);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS page_image TEXT;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS page_image_alt VARCHAR(250);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS started VARCHAR(40);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS employees INTEGER CHECK (employees >= 0);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS self_sustaining_pct SMALLINT CHECK (self_sustaining_pct BETWEEN 0 AND 100);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS progress_note VARCHAR(300);
 
 -- Donations RECORDED by staff (the site doesn't take payments).
 -- Amounts in integer cents.
@@ -204,6 +228,9 @@ CREATE TABLE IF NOT EXISTS field_photos (
   UNIQUE (entry_id, photo_num),
   CHECK (NOT shows_children OR guardian_consent)   -- children in the photo: a guardian must have agreed
 );
+-- The photo itself is kept in the database: the server's disk is wiped on every deploy.
+-- (Photos received before this column existed have no bytes and can't be shown.)
+ALTER TABLE field_photos ADD COLUMN IF NOT EXISTS bytes BYTEA;
 
 -- ---------------------------------------------------------------------
 -- INQUIRIES & LITE CRM
@@ -250,8 +277,189 @@ CREATE TABLE IF NOT EXISTS inquiry_support_types (
   PRIMARY KEY (inquiry_id, support_type_id)
 );
 
+-- inquiry_views: which staff member has opened which inquiry. Drives the sidebar
+-- notifications: a New inquiry stays on your bell until YOU open it (like unread
+-- email), independent of everyone else. One row per person per inquiry.
+CREATE TABLE IF NOT EXISTS inquiry_views (
+  user_id     BIGINT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+  inquiry_id  BIGINT NOT NULL REFERENCES inquiries (inquiry_id) ON DELETE CASCADE,
+  viewed_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, inquiry_id)
+);
+
+-- inquiry_notes: staff notes on a CRM record (calls, emails, next steps).
+-- Internal only, never shown to the person who wrote in. inquiries 1 : 0..* notes.
+CREATE TABLE IF NOT EXISTS inquiry_notes (
+  note_id     BIGSERIAL PRIMARY KEY,
+  inquiry_id  BIGINT NOT NULL REFERENCES inquiries (inquiry_id) ON DELETE CASCADE,
+  author_id   BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  body        VARCHAR(2000) NOT NULL CHECK (length(btrim(body)) > 0),
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS inquiry_notes_inquiry_idx ON inquiry_notes (inquiry_id, created_at DESC);
+
+-- inquiry_contacts: more people at the same organization (an assistant, a
+-- program lead) beyond the person who filled in the form. inquiries 1 : 0..* contacts.
+CREATE TABLE IF NOT EXISTS inquiry_contacts (
+  contact_id  BIGSERIAL PRIMARY KEY,
+  inquiry_id  BIGINT NOT NULL REFERENCES inquiries (inquiry_id) ON DELETE CASCADE,
+  full_name   VARCHAR(120) NOT NULL CHECK (length(btrim(full_name)) > 0),
+  role        VARCHAR(120),
+  email       VARCHAR(254),
+  phone       VARCHAR(40),
+  added_by    BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (email IS NOT NULL OR phone IS NOT NULL)
+);
+CREATE INDEX IF NOT EXISTS inquiry_contacts_inquiry_idx ON inquiry_contacts (inquiry_id);
+
+-- ---------------------------------------------------------------------
+-- ONLINE GIFTS (pledges from the /donate form)
+-- ---------------------------------------------------------------------
+-- One row per gift started on the Donate page. It begins as Pending; the
+-- Stripe webhook (or the thank-you page) marks it Received once Stripe
+-- confirms payment. Staff can later record it in donations and link it
+-- here (donation_id). Visitors don't need an account, so the donor's name
+-- and contact details live on this row, like inquiries.
+-- pillar_id NULL means "where it's needed most".
+-- payment_reference holds the Stripe Checkout session id (cs_...).
+CREATE TABLE IF NOT EXISTS donation_pledges (
+  pledge_id           BIGSERIAL PRIMARY KEY,
+  submission_key      UUID NOT NULL UNIQUE,
+  first_name          VARCHAR(60) NOT NULL,
+  middle_name         VARCHAR(60),
+  last_name           VARCHAR(60) NOT NULL,
+  email               VARCHAR(254) NOT NULL,
+  phone               VARCHAR(40),
+  country             VARCHAR(120),
+  state_province      VARCHAR(120),
+  amount_cents        BIGINT NOT NULL CHECK (amount_cents > 0),
+  frequency           TEXT NOT NULL CHECK (frequency IN ('one-time', 'monthly')),
+  pillar_id           SMALLINT REFERENCES pillars (pillar_id),
+  note                VARCHAR(500),
+  newsletter_opt_in   BOOLEAN NOT NULL DEFAULT FALSE,
+  consent_to_contact  BOOLEAN NOT NULL CHECK (consent_to_contact),
+  received_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  status              TEXT NOT NULL DEFAULT 'Pending'
+                      CHECK (status IN ('Pending', 'Received', 'Cancelled')),
+  payment_reference   TEXT UNIQUE,
+  donation_id         BIGINT REFERENCES donations (donation_id) ON DELETE SET NULL,
+  updated_by          BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  updated_at          TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS donation_pledges_received_idx ON donation_pledges (received_at DESC);
+CREATE INDEX IF NOT EXISTS donation_pledges_email_idx ON donation_pledges (lower(email));
+
+-- ---------------------------------------------------------------------
+-- SCHEDULING (inquirers book a call with SR&C)
+-- ---------------------------------------------------------------------
+-- schedule_hours: the weekly hours staff take calls, one row per weekday
+-- (1 = Monday ... 7 = Sunday, ISO numbering). Admins open/close days and
+-- change the times; starts Monday-Friday 9:00-17:00, weekends closed.
+CREATE TABLE IF NOT EXISTS schedule_hours (
+  weekday     SMALLINT PRIMARY KEY CHECK (weekday BETWEEN 1 AND 7),
+  is_open     BOOLEAN NOT NULL DEFAULT FALSE,
+  start_time  TIME NOT NULL DEFAULT '09:00',
+  end_time    TIME NOT NULL DEFAULT '17:00',
+  CHECK (end_time > start_time)
+);
+INSERT INTO schedule_hours (weekday, is_open) VALUES
+  (1, TRUE), (2, TRUE), (3, TRUE), (4, TRUE), (5, TRUE), (6, FALSE), (7, FALSE)
+ON CONFLICT (weekday) DO NOTHING;
+
+-- appointments: a call booked for an inquiry. At most one per inquiry
+-- (UNIQUE inquiry_id, so inquiries 1 : 0..1 appointments). Cancelling keeps
+-- the row (status Cancelled, who and when) as a record. The partial unique
+-- index means two BOOKED calls can never share a start time, which stops
+-- double-booking even if two people click the same slot at once; a
+-- cancelled slot frees up for someone else.
+CREATE TABLE IF NOT EXISTS appointments (
+  appointment_id  BIGSERIAL PRIMARY KEY,
+  inquiry_id      BIGINT NOT NULL UNIQUE REFERENCES inquiries (inquiry_id) ON DELETE CASCADE,
+  starts_at       TIMESTAMPTZ NOT NULL,
+  status          TEXT NOT NULL DEFAULT 'Booked' CHECK (status IN ('Booked', 'Cancelled')),
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  cancelled_by    BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  cancelled_at    TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS appointments_booked_slot_idx
+  ON appointments (starts_at) WHERE status = 'Booked';
+
 -- ---------------------------------------------------------------------
 -- LOGIN SESSIONS (infrastructure, not in the ERD)
+-- ---------------------------------------------------------------------
+-- SITE MANAGEMENT (admin "Site Content")
+-- ---------------------------------------------------------------------
+-- Staff edit the public site without a developer. Every item (a page, a
+-- program, a headline figure, a project/business, a story, a news update)
+-- is one site_content row. Edits are saved to `draft` and go live only
+-- when an editor or admin publishes; each publish adds a site_versions row,
+-- so the newest version is what the public sees and older ones can be
+-- compared and restored (restoring copies a version back into the draft).
+--   status: draft  = never published (staff only)
+--           live   = on the public site (newest version)
+--           hidden = taken off the public site; history kept
+-- draft_rev goes up on every save, so two people editing at once can't
+-- silently overwrite each other.
+
+-- Photos uploaded from Site Content. Stored in the database (not on the
+-- server's disk, which Beanstalk wipes on every deploy). The browser
+-- shrinks each photo before upload; 1.5 MB is the hard ceiling. Photos of
+-- people record who consented and when; children need a guardian's consent.
+-- Withdrawing takes the photo off the public site at once.
+CREATE TABLE IF NOT EXISTS site_media (
+  media_id          BIGSERIAL PRIMARY KEY,
+  file_name         VARCHAR(160) NOT NULL,            -- uploader's file name, for search only
+  mime_type         TEXT NOT NULL CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/webp')),
+  bytes             BYTEA NOT NULL,
+  byte_size         INTEGER NOT NULL CHECK (byte_size BETWEEN 1 AND 1572864),
+  width             INTEGER CHECK (width > 0),
+  height            INTEGER CHECK (height > 0),
+  alt_text          VARCHAR(250) NOT NULL CHECK (length(btrim(alt_text)) > 0),
+  shows_people      BOOLEAN NOT NULL DEFAULT FALSE,
+  consent_by        VARCHAR(100),
+  consent_on        DATE,
+  shows_children    BOOLEAN NOT NULL DEFAULT FALSE,
+  guardian_consent  BOOLEAN NOT NULL DEFAULT FALSE,
+  source_photo_id   BIGINT REFERENCES field_photos (photo_id) ON DELETE SET NULL,  -- copied from a field entry
+  uploaded_by       BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  uploaded_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  withdrawn_at      TIMESTAMPTZ,
+  CHECK (NOT shows_people OR (consent_by IS NOT NULL AND consent_on IS NOT NULL)),
+  CHECK (NOT shows_children OR (shows_people AND guardian_consent))
+);
+
+CREATE TABLE IF NOT EXISTS site_content (
+  content_id          BIGSERIAL PRIMARY KEY,
+  content_type        TEXT NOT NULL CHECK (content_type IN ('page', 'pillar', 'result', 'project', 'story', 'update')),
+  content_key         VARCHAR(80) NOT NULL CHECK (content_key ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),  -- page key or web address
+  project_id          INTEGER UNIQUE REFERENCES projects (project_id) ON DELETE CASCADE,       -- projects: the row it publishes to
+  source_entry_id     BIGINT REFERENCES field_entries (entry_id) ON DELETE SET NULL,          -- stories started from a field entry
+  status              TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'live', 'hidden')),
+  draft               JSONB,
+  draft_rev           INTEGER NOT NULL DEFAULT 0,
+  draft_by            BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  draft_at            TIMESTAMPTZ,
+  withdrawn_at        TIMESTAMPTZ,                     -- story consent withdrawn: off the site for good
+  first_published_at  TIMESTAMPTZ,
+  created_by          BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (content_type, content_key),
+  CHECK (status = 'draft' OR first_published_at IS NOT NULL)
+);
+
+CREATE TABLE IF NOT EXISTS site_versions (
+  version_id     BIGSERIAL PRIMARY KEY,
+  content_id     BIGINT NOT NULL REFERENCES site_content (content_id) ON DELETE CASCADE,
+  version_num    INTEGER NOT NULL CHECK (version_num > 0),
+  data           JSONB NOT NULL,
+  note           VARCHAR(200),                       -- optional "what changed" from the publisher
+  restored_from  INTEGER,                            -- version_num this one was restored from, if any
+  published_by   BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  published_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (content_id, version_num)
+);
+
 -- ---------------------------------------------------------------------
 -- connect-pg-simple keeps sessions here so every Elastic Beanstalk
 -- instance shares them.

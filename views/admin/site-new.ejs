@@ -1,0 +1,41 @@
+<%- include('../partials/head', { page: 'admin' }) %>
+<div class="admin-shell"><%- include('_side') %><div class="admin-content site-admin">
+  <nav class="site-crumbs" aria-label="Breadcrumb"><a href="/admin/site">Site Content</a><span aria-hidden="true">/</span><a href="/admin/site?type=<%= type %>"><%= meta.plural %></a></nav>
+  <h1>New <%= meta.label %></h1>
+  <p class="lead"><%= type === 'story' ? 'Write a new story, or start from one a field officer recorded. You can save it as a draft and come back any time.' : type === 'update' ? 'Give your update a title. You’ll write the rest on the next page, and nothing goes live until you publish.' : 'Name the new project or business. You’ll add the details on the next page.' %></p>
+
+  <div class="site-new<%= type === 'story' && fieldStories.length ? ' two' : '' %>">
+    <section class="card site-new-card" aria-labelledby="new-title-heading">
+      <h2 id="new-title-heading"><%= type === 'story' ? 'Start a New Story' : 'Start Writing' %></h2>
+      <form method="post" action="/admin/site/new/<%= type %>" novalidate>
+        <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+        <label for="new-title"><%= type === 'project' ? 'Name' : 'Title' %></label>
+        <input id="new-title" name="title" type="text" class="site-title-input" value="<%= value %>" maxlength="200" autofocus autocomplete="off" <%- error ? 'aria-invalid="true" aria-describedby="new-title-error"' : '' %>>
+        <% if (error) { %><p class="err-text" id="new-title-error"><%= error %></p><% } %>
+        <button class="btn" type="submit"><%- icon('pencil', 16) %> Create Draft</button>
+      </form>
+    </section>
+
+    <% if (type === 'story') { %>
+    <section class="card site-new-card" aria-labelledby="from-field-heading">
+      <h2 id="from-field-heading">Or Start from a Field Story</h2>
+      <p class="hint">Approved stories from the field app. Their consent record carries over, and the first photo comes too.</p>
+      <% if (!fieldStories.length) { %><p class="site-muted">No approved field stories are waiting. Stories appear here once a field entry of type “story” is approved in Field Entries.</p><% } else { %>
+        <ul class="site-field-stories">
+          <% fieldStories.forEach(function (e) { %>
+            <li class="<%= String(e.entry_id) === fromEntry ? 'on' : '' %>">
+              <div><p class="site-field-story-text">“<%= e.story.length > 180 ? e.story.slice(0, 177) + '…' : e.story %>”</p>
+                <small><%= e.project %> · <%= dateLong(e.entry_date) %> · recorded by <%= e.recorded_by || 'field staff' %> · consent: <%= e.story_consent_by %><%= e.photos ? ` · ${e.photos} photo${e.photos === 1 ? '' : 's'}` : '' %></small></div>
+              <form method="post" action="/admin/site/new/story">
+                <input type="hidden" name="_csrf" value="<%= csrfToken() %>"><input type="hidden" name="entry_id" value="<%= e.entry_id %>">
+                <button class="btn ghost sm" type="submit">Use This Story</button>
+              </form>
+            </li>
+          <% }) %>
+        </ul>
+      <% } %>
+    </section>
+    <% } %>
+  </div>
+</div></div>
+<%- include('../partials/footer') %>

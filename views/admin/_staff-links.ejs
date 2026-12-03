@@ -1,6 +1,25 @@
+<%
+  const newCount = typeof newInquiryCount === 'number' ? newInquiryCount : 0;
+  const newList = typeof newInquiries !== 'undefined' && Array.isArray(newInquiries) ? newInquiries : [];
+  const notifyWhen = (value) => value ? new Date(value).toLocaleString('en-GB', { timeZone: 'Pacific/Guadalcanal', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+%>
+<details class="notify<%= newCount ? ' has-new' : '' %>">
+  <summary class="notify-btn" aria-label="Notifications: <%= newCount ? `${newCount} unread new inquir${newCount === 1 ? 'y' : 'ies'}` : 'no unread inquiries' %>"><%- icon('bell', 18) %> Notifications<% if (newCount) { %><span class="notify-count"><%= newCount %></span><% } %></summary>
+  <div class="notify-panel">
+    <% if (!newList.length) { %><p class="notify-empty">You're all caught up.</p><% } else { %>
+      <ul>
+        <% newList.forEach(function (n) { %><li><a href="/admin/inquiries/<%= n.inquiry_id %>"><span>New inquiry from <b><%= n.contact_name %></b></span><small><%= n.inquiry_type %> · <%= notifyWhen(n.received_at) %></small><% if (n.call_at) { %><small class="notify-call">Call booked: <%= notifyWhen(n.call_at) %></small><% } %></a></li><% }) %>
+      </ul>
+      <% if (newCount > newList.length) { %><p class="notify-more">+ <%= newCount - newList.length %> more</p><% } %>
+    <% } %>
+    <a class="notify-crm" href="/admin/inquiries<%= newCount ? '?status=New' : '' %>">Open Inquiry CRM →</a>
+  </div>
+</details>
 <a href="/admin" class="<%= section === 'overview' ? 'on' : '' %>" <%- section === 'overview' ? 'aria-current="page"' : '' %>><%- icon('grid', 18) %> Overview</a>
-<a href="/admin/inquiries" class="<%= section === 'inquiries' ? 'on' : '' %>" <%- section === 'inquiries' ? 'aria-current="page"' : '' %>><%- icon('mail', 18) %> Inquiries</a>
+<a href="/admin/inquiries" class="<%= section === 'inquiries' ? 'on' : '' %>" <%- section === 'inquiries' ? 'aria-current="page"' : '' %>><%- icon('mail', 18) %> Inquiry CRM</a>
+<a href="/admin/site" class="<%= section === 'site' ? 'on' : '' %>" <%- section === 'site' ? 'aria-current="page"' : '' %>><%- icon('globe', 18) %> Site Content</a>
+<a href="/admin/calendar" class="<%= section === 'calendar' ? 'on' : '' %>" <%- section === 'calendar' ? 'aria-current="page"' : '' %>><%- icon('cal', 18) %> Calendar</a>
+<a href="/admin/donations" class="<%= section === 'donations' ? 'on' : '' %>" <%- section === 'donations' ? 'aria-current="page"' : '' %>><%- icon('heart', 18) %> Donations</a>
 <a href="/admin/field-entries" class="<%= section === 'field-entries' ? 'on' : '' %>" <%- section === 'field-entries' ? 'aria-current="page"' : '' %>><%- icon('book', 18) %> Field Entries</a>
 <a href="/admin/users" class="<%= section === 'users' ? 'on' : '' %>" <%- section === 'users' ? 'aria-current="page"' : '' %>><%- icon('users', 18) %> Users &amp; Roles</a>
 <a href="/admin/activity" class="<%= section === 'activity' ? 'on' : '' %>" <%- section === 'activity' ? 'aria-current="page"' : '' %>><%- icon('file', 18) %> Activity Log</a>
-<a href="/inquiry"><%- icon('mail', 18) %> Public Inquiry Form</a>

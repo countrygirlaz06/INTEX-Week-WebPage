@@ -19,3 +19,6 @@ Thumbs.db
 
 # Uploads written by multer at runtime
 uploads/
+
+# Brand build tool: fonts are downloaded on first run
+brand/tools/fonts/

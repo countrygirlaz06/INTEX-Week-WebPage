@@ -29,6 +29,11 @@
 //   edit        { edit_id, base_version, fields } waiting to go up
 //   conflict    { server: {...} } the server's copy that clashed
 //   rejected    why the server refused a new entry (won't retry)
+//
+// Who: the app is linked once to one employee (meta "device" =
+// { key, name }). Every request carries the key; the server records
+// entries under that employee. If the server answers 401 the sync
+// stops and NOTHING is marked rejected: entries wait until it's linked.
 // =====================================================================
 
 const FieldSync = (() => {
@@ -82,6 +87,33 @@ const FieldSync = (() => {
     const put = (name, value) => withStores([name], "readwrite", s => { s.put(value); });
     const getMeta = key => withStores(["meta"], "readonly", s => s.get(key));
     const setMeta = (key, value) => withStores(["meta"], "readwrite", s => { s.put(value, key); });
+
+    // ---------- the employee this app is linked to ----------
+    const getDevice = () => getMeta("device");
+    async function setDevice(device) {
+        await setMeta("device", device);
+        await setMeta("unlinked", false);
+        await retryLinkRejects();
+        changed();
+    }
+    const isUnlinked = async () => !!(await getMeta("unlinked"));
+
+    // before linking existed, the server refused entries whose typed name
+    // didn't match an account, and an older copy of this file treated a
+    // 401 as a refusal. give those another go now the phone has a key.
+    const LINK_PROBLEM = /not linked|doesn't match a staff account|recorded_by required|updated_by required/i;
+    async function retryLinkRejects() {
+        const [entries, photos] = await Promise.all([getAll("entries"), getAll("photos")]);
+        await withStores(["entries", "photos"], "readwrite", (es, ps) => {
+            entries.forEach(e => {
+                let touched = false;
+                if (e.rejected && LINK_PROBLEM.test(e.rejected)) { delete e.rejected; touched = true; }
+                if (e.edit && e.edit.rejected && LINK_PROBLEM.test(e.edit.rejected)) { delete e.edit.rejected; touched = true; }
+                if (touched) es.put(e);
+            });
+            photos.forEach(p => { if (p.rejected && LINK_PROBLEM.test(p.rejected)) { delete p.rejected; ps.put(p); } });
+        });
+    }
 
     // a page doesn't hear its own BroadcastChannel messages, so local
     // listeners get called directly and the channel covers the others
@@ -189,8 +221,18 @@ const FieldSync = (() => {
 
     // a fetch that gives up after 30s. on "lie-fi" (one bar, nothing
     // moving) a plain fetch can hang for minutes.
-    function send(url, options) {
-        return fetch(url, { ...options, signal: AbortSignal.timeout(30000) });
+    // every request carries the device key. a 401 means the key no longer
+    // works: stop this sync without touching anything (see doSync).
+    class Unlinked extends Error {}
+    let deviceKey = null;
+    async function send(url, options = {}) {
+        const res = await fetch(url, {
+            ...options,
+            headers: { ...(options.headers || {}), Authorization: "Bearer " + deviceKey },
+            signal: AbortSignal.timeout(30000)
+        });
+        if (res.status === 401) throw new Unlinked();
+        return res;
     }
 
     async function errorText(res) {
@@ -214,6 +256,9 @@ const FieldSync = (() => {
 
     async function doSync() {
         let reachedServer = true;
+        const device = await getDevice();
+        if (!device || !device.key) return { ...(await counts()), reachedServer: false, unlinked: true };
+        deviceKey = device.key;
         try {
             // ---- 1. new entries ----
             for (const e of await getAll("entries")) {
@@ -311,7 +356,14 @@ const FieldSync = (() => {
                 await prune();
                 if (entries.length) changed();
             }
+            if (await isUnlinked()) { await setMeta("unlinked", false); changed(); }
         } catch (err) {
+            if (err instanceof Unlinked) {
+                // the server knows this phone's key no more. keep everything.
+                await setMeta("unlinked", true);
+                changed();
+                return { ...(await counts()), reachedServer: true, unlinked: true };
+            }
             // no signal or timed out. everything not marked synced stays
             // queued and goes next time.
             reachedServer = false;
@@ -335,6 +387,6 @@ const FieldSync = (() => {
 
     return {
         saveEntry, editEntry, resolveConflict, deleteEntry, listEntries, counts, syncAll, onChange,
-        differences, EDITABLE
+        differences, EDITABLE, getDevice, setDevice, isUnlinked, retryLinkRejects
     };
 })();

@@ -1,23 +1,27 @@
-<%- include('partials/head', { page: 'businesses' }) %>
-<%- include('partials/pagehead', { heading: 'Our Businesses & Projects', lead: 'Every profile shows what the work does, who it employs, and how it is progressing. Select one to read more.' }) %>
-<div class="sec" style="padding-top:28px"><div class="g3">
-<% projects.forEach(function (p) { %>
-  <a href="/businesses/<%= p.slug %>" style="text-decoration:none;color:inherit"><div class="card" style="padding:0;overflow:hidden;height:100%">
-    <img src="/assets/images/<%= p.image %>" alt="<%= p.name %>" style="width:100%;height:210px;object-fit:cover;display:block">
-    <div style="padding:18px 20px"><span class="tag"><%= p.kind === 'business' ? 'Business' : 'Program' %> · <%= PILLAR_LABEL[p.pillar] %></span>
-      <h2 style="font-size:21px;margin:10px 0 6px"><%= p.name %></h2>
-      <p style="margin:0 0 12px;font-size:14px;color:#33443f"><%= p.summary %></p>
-      <span style="font-weight:600;color:#1d4a42;display:inline-flex;gap:6px;align-items:center">View profile <%- icon('arrow', 16) %></span></div>
-  </div></a>
-<% }) %>
-</div></div>
-<div class="sec" style="padding-top:0">
-  <h2 style="font-size:24px">Coming Next: SR&amp;C-Owned Business Pilots</h2>
-  <p class="lead">Two six-month pilots to build businesses SR&amp;C owns, so employees learn on the job first.</p>
-  <div class="g3">
-    <div class="card" style="background:#f3f7f1"><span class="tag pend">Pilot 1</span><h3 style="font-size:20px;margin:10px 0 6px">Café &amp; Shave Ice Shop</h3><p style="margin:0;font-size:14px;color:#33443f">Led by the SR&amp;C women’s team. Location and forecast are in progress.</p></div>
-    <div class="card" style="background:#f3f7f1"><span class="tag pend">Pilot 2</span><h3 style="font-size:20px;margin:10px 0 6px">Farming &amp; Gardens</h3><p style="margin:0;font-size:14px;color:#33443f">Chickens, pigs and crops sold in local markets, where poultry demand is high.</p></div>
-    <div class="card" style="background:#f3f7f1"><span class="tag pend">Possible pilot</span><h3 style="font-size:20px;margin:10px 0 6px">HER Project</h3><p style="margin:0;font-size:14px;color:#33443f">With World Vision: reusable sanitary pads and menstrual health education for girls in Makira Province.</p></div>
-  </div>
+<%- include('partials/head') %>
+<%- include('partials/pagehead', { heading: 'Our Work', lead: 'See how SR&C supports education, meets basic needs, and creates paid work in the Solomon Islands.' }) %>
+<div class="sec work-index">
+  <nav class="view-controls" aria-label="Jump to a pillar">
+    <% workPillars.forEach(pillar => { %><a href="#<%= pillar.key %>"><%= pillar.label %></a><% }) %>
+    <a href="/impact-map">Impact Map <%- icon('arrow', 16) %></a>
+  </nav>
+  <% workPillars.forEach(pillar => { %>
+    <section id="<%= pillar.key %>" class="work-category" aria-labelledby="heading-<%= pillar.key %>">
+      <div class="public-section-heading"><div><h2 id="heading-<%= pillar.key %>"><%= pillar.label %></h2><p class="lead"><%= pillar.text %></p></div><a href="/our-work/<%= pillar.key %>">Learn More About <%= pillar.label %> <%- icon('arrow', 16) %></a></div>
+      <%- include('partials/work-metrics', { pillar }) %>
+      <%- include('partials/project-explorer', { pillar }) %>
+      <% if (pillar.key === 'job-creation') { %>
+        <details class="work-planning">
+          <summary>Business Pilot Plans</summary>
+          <ul>
+            <li><strong>Café and shave ice shop.</strong> SR&amp;C’s women’s team leads the pilot.</li>
+            <li><strong>Farming and gardens.</strong> The plan includes chickens, pigs and crops for local markets.</li>
+            <li><strong>HER Project.</strong> The proposed work in Makira includes reusable sanitary pads and menstrual health education with World Vision.</li>
+          </ul>
+        </details>
+      <% } %>
+    </section>
+  <% }) %>
 </div>
+<script src="/assets/js/public-views.js" defer></script>
 <%- include('partials/footer') %>

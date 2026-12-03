@@ -13,7 +13,7 @@ Open `http://localhost:3000`. With no database configured, development runs in d
 
 ## Connect PostgreSQL
 
-The database is the 13-table design from the IS 402 ERD ([`db/erd.png`](db/erd.png)), all in one `srca` schema (`db/schema.sql`). Run these once against a development database before starting the app (each is safe to re-run):
+The database is the 13-table design from the IS 402 ERD ([`db/erd.png`](db/erd.png)) plus `donation_pledges` for online gifts and `schedule_hours` / `appointments` for booking calls, all in one `srca` schema (`db/schema.sql`). Run these once against a development database before starting the app (each is safe to re-run):
 
 ```sh
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/schema.sql          # tables + lookup rows (roles, pillars, support types)
@@ -28,9 +28,10 @@ npm start
 | --- | --- |
 | Lookups | `roles`, `pillars`, `support_types` |
 | Accounts & security | `users`, `auth_tokens` (invite / reset / emailed MFA codes), `audit_log` |
-| Projects & donations | `projects`, `donations` (recorded by staff, not processed) |
+| Projects & donations | `projects`, `donations` (recorded by staff, not processed), `donation_pledges` (gifts from the `/donate` form; status updated by Stripe) |
+| Scheduling | `schedule_hours` (weekly call hours, Mon–Fri 9–5 to start), `appointments` (one booked call per inquiry; a partial unique index blocks double-booking a slot) |
 | Field data | `field_entries`, `field_photos` (one row per photo, each with its own consent) |
-| Inquiries & CRM | `inquiries`, `inquiry_pillars`, `inquiry_support_types` |
+| Inquiries & CRM | `inquiries`, `inquiry_pillars`, `inquiry_support_types`, `inquiry_views` (who has opened which inquiry, for notifications) |
 
 Plus `session` for logins (infrastructure, not in the ERD). Project slugs in `db/seed-projects.sql` must match the project ids in `public/field/options.json`.
 
@@ -48,8 +49,9 @@ Set and export `DATABASE_URL` for these commands. The database user needs access
 With a database configured, admin, editor and viewer accounts open `/admin` after signing in. The overview links to both inquiry follow-up and employee field work:
 
 - `/admin` shows new inquiries, unassigned inquiries excluding closed ones, pending field entries, active employee accounts, five open inquiries, five recent field submissions and up to ten active/invited employees.
-- `/admin/inquiries` filters the newest 100 matching inquiries by status, unassigned ownership and closed exclusion. Open a contact to see their message, interests, assigned owner and contact details. This first version is read-only; email links open the staff member's email app. Reply logging, owner assignment and status changes are not implemented here.
-- `/admin/field-entries` shows a **Pending review** section first (oldest received first), followed by an **Approved** table (newest received first). Status is represented by the section, rather than a repeated column. Rejected entries remain in a collapsed section below. Each row contains the project/type, recorder, received time and one key figure. **More** expands photos and consent, notes, location and type-specific details in place; it also works as a link to `/admin/field-entries/:id` without JavaScript. Overview summaries link to the same full-entry pages. This change displays the stored review state; it does not introduce approval/rejection actions.
+- `/admin/inquiries` filters the newest 100 matching inquiries by status, unassigned ownership and closed exclusion. Open a contact to see their message, interests, assigned owner and contact details. Admins can assign an owner (any active admin, editor or viewer) and change the status from the contact page; the change is recorded in the activity log. **Edit details** (`/admin/inquiries/:id/edit`, admins only) corrects what was submitted, using the same fields and checks as the public form; the activity log records which fields changed. Admins can also pick an owner straight from the Inquiry CRM list (the inquiry's status is left as it is). The public form no longer asks for a middle name; middle names already stored are kept. Editors and viewers see the page read-only. Admins can write and send replies from the inquiry page and see the send outcome in the Activity Log. The sidebar **Notifications** button turns green with a count of `New` inquiries *you* have not opened yet (`inquiry_views`, one row per person per inquiry): opening an inquiry takes it off your bell only, like unread email. It links to the Inquiry CRM filtered to new inquiries. The sidebar stays pinned while the page scrolls. The **Activity Log** filters by event, person (who acted or was acted on) and date range, in Solomon Islands time. **Field Entries** shows who approved or rejected each entry and when.
+- **Inquiry CRM details.** Filter by search (name, email, organization), type, status, pillar, owner (Mine, Unassigned or a person), *exclude closed* and *no response in 5 business days* (still `New` five weekdays after it arrived, Solomon Islands calendar; moving it to Contacted counts as the response). A banner on the CRM and a card on the overview count those. Admins and editors add **notes** (`inquiry_notes`; the author or an admin can delete one) and **additional contacts** (`inquiry_contacts`; name plus an email or phone) on each record; viewers read them. **Repeat submitters** are matched by email, ignoring case: the list shows "N from this email", the record lists their other inquiries, and a new inquiry from a known email goes to whoever owns their latest one. **Export CSV** (admins only) downloads every inquiry matching the current filters, with notes and contacts; cells that start like a formula are prefixed with `'` so Excel won't run them, and each export is written to the activity log (`crm_exported`, with the filters and row count).
+- `/admin/field-entries` shows a **Pending review** section first (oldest received first), followed by an **Approved** table (newest received first). Status is represented by the section, rather than a repeated column. Rejected entries remain in a collapsed section below. Each row contains the project/type, recorder, received time and one key figure. **More** expands photos and consent, notes, location and type-specific details in place; it also works as a link to `/admin/field-entries/:id` without JavaScript. Overview summaries link to the same full-entry pages. On the full-entry page, admins can **Approve**, **Reject**, or move an entry back to **Pending review**; the reviewer and time are saved and the decision is recorded in the activity log. Only approved entries count toward public results, and a later edit from the phone sends the entry back to Pending review.
 - `/admin/users` lists all accounts with **Recent** (newest created first) selected by default. Search by name, email or organization, filter by account type/status, or choose a different sort. **Manage** edits email and account type in the same row. The save icon saves both fields without navigating; **Cancel** discards edits. The trash icon on the left disables the account after confirmation, preserving its history; disabled accounts show an enable icon. Editors and viewers have a read-only list. With JavaScript disabled, Manage opens `/admin/users?edit=:id` on the same page and saves through a normal form. Older `/admin/users/:id/manage` links redirect there.
 - **Create account** is a button above the list leading to `/admin/users/new`; validation stays on that form, and a successful save returns to the filtered Users page. Names are stored as `first_name`, optional `middle_name`, and `last_name`; creation asks for these separately, and the list displays their combined name with the optional phone below the email. Selecting a recent inquiry fills the matching name, phone, and email fields.
 - On mobile, the hamburger opens the staff navigation drawer. The SR&C logo opens the website navigation drawer from the left. Both support keyboard focus, Escape, backdrop clicks and close buttons. Desktop navigation is retained; without JavaScript the normal links remain available.
@@ -66,11 +68,92 @@ ADMIN_TEST_DATABASE_URL=postgres://localhost/srca_admin_tests npm run test:admin
 
 The suite refuses databases with an existing `srca` schema. It creates the schema and synthetic records inside a transaction and rolls everything back. It checks SQL totals and filters, role restrictions, CSRF protection, escaped inquiry content, missing records and empty states.
 
+## Email
+
+`lib/mailer.js` sends every email through Amazon SES (set `SES_REGION` and `MAIL_FROM`; the server's IAM role signs the request, so there is no email password) or any SMTP server (`SMTP_*`). With neither, development prints each email in the console and production logs only the subject and a masked recipient, never the body. Courtesy emails never block a page: a failure is logged and the visitor carries on.
+
+| Email | Sent when | To |
+|---|---|---|
+| Account invitation | An admin creates an account or resends the invite | The new user |
+| Password reset link | Someone uses Forgot password | The account email (the page answers the same either way) |
+| Sign-in code | Correct password, and `MFA_EMAIL` covers the account | The user |
+| Password changed | A user changes or resets their password | The user |
+| Inquiry received (with the booked call, if any) | Inquiry form submitted | The person who wrote in (reply-to: SR&C contact) |
+| Inquiry reply | An admin selects **Send reply** after reviewing the message | The inquiry’s saved email address (reply-to: SR&C contact) |
+| New inquiry alert (name and type only) | Inquiry form submitted | The inquiry's owner, else `STAFF_ALERT_EMAIL` |
+| Inquiry assigned | An admin makes someone else the owner | The new owner |
+| Call cancelled | An admin cancels a booked call | The person who booked it |
+| Gift thank-you | Stripe confirms payment (webhook or thank-you page, whichever is first; sent once) | The donor |
+
+**Sign-in codes (MFA).** `MFA_EMAIL=staff` asks admin, editor, viewer and employee accounts for a 6-digit code after their password (`all` adds partners, funders and donors). Codes last 10 minutes, work once, are stored only as a hash in `auth_tokens` (purpose `mfa`), and a new code cancels the old one. Five wrong codes send the person back to the password step. Every code sent, wrong try and sign-in is in the activity log. It is off by default so a server without working email cannot lock staff out; turn it on after a test invite arrives.
+
+## Call scheduling
+
+The public inquiry form has an optional **Schedule a call** button. It lists open 30-minute times in Solomon Islands time (each also shown in the visitor's own time zone), from one day ahead up to two weeks out. The chosen time is saved with the inquiry in one transaction; a unique index on booked times means two people cannot book the same slot, and the second person is asked to pick again. The thank-you screen confirms the booked time.
+
+**Spam protection and rate limits on the inquiry form.** A hidden *website* field catches bots that fill in every box. Each visitor (by IP; `trust proxy` makes this the real visitor behind CloudFront and the load balancer) can send at most 5 inquiries an hour (`INQUIRY_HOURLY_LIMIT`; a form returned with errors doesn't count) and 30 tries of any kind per 15 minutes. Past that, the form comes back with a 429, a polite message and their answers kept. Tested by `npm run test:inquiry` (no database needed).
+
+`/admin/calendar` shows booked calls two weeks at a time. Use **List View** or **Calendar View** and select a name to open the inquiry. Admins open **Update Call Hours** within either view and can save on the current page. Editors and viewers can see both views. Booked calls also appear on the inquiry page and in the sidebar notifications.
+
+This uses two tables in `db/schema.sql`, `schedule_hours` and `appointments`. Re-run `db/schema.sql` on an existing database before deploying this version; it only adds what is missing and keeps edited hours.
+
+## Staff AI summary and search
+
+Overview, Field Entries and Inquiry CRM have a **Summary** control beside Refresh. It expands an inline panel above the stats or filters. The first opening generates short summary bullets with source links. Use the circular refresh button next to Close to generate a fresh summary. **Sort Records** accepts searches such as “pending entries received last week” and shows results below the summary. Use Summary or Close to collapse the panel. Inquiry CRM respects the current status, owner, and open filters during AI searches.
+
+Set `OPENAI_API_KEY` as a server environment secret, and optionally `OPENAI_MODEL` (default `gpt-4.1-mini`, which must support structured outputs through the OpenAI Responses API). On Elastic Beanstalk, use an environment property backed by Secrets Manager. Do not put the key in a page, browser script or commit. Missing configuration produces an actionable message; ordinary lists and filters continue to work. No schema migration or new dependency is needed.
+
+`POST /admin/ai` accepts JSON with `_csrf`, `page` (`overview`, `field-entries` or `inquiries`), `action` (`summary` or `search`), optional `query` (up to 500 characters), and optional inquiry `filters`. It requires the existing admin/editor/viewer session, a completed password setup, and CSRF token. Requests are read-only and limited to 12 per user per five minutes per app instance. Each provider request has a 25-second timeout. The API key stays on the server; responses are not cached and provider requests use `store: false`.
+
+Example request body, sent with the signed-in browser's session cookie:
+
+```json
+{"_csrf":"<token from the page>","page":"field-entries","action":"search","query":"Pending entries received last week"}
+```
+
+For bullets, use `"action":"summary"` and omit `query`. The response contains `bullets` with verified source-record keys, `records` with local detail links, `selection` describing applied filters, `total`, `sampled`, and `generatedAt`. Searches return matching records without an extra paid summary call.
+
+The model converts searches into an allowlist of status, entry/inquiry type, project, person, text, inclusive received-date range, and inquiry ownership/open filters. The server validates those filters and executes parameterized SELECT queries; the model cannot issue SQL, change review states, send messages or modify records. Unsupported or ambiguous requests ask for clarification. Dates use Solomon Islands time. Results show the interpreted filters so staff can check the search.
+
+Summaries send aggregate status counts and at most 30 matching records per type to OpenAI. The panel states the sample size, full match count, and generation time. Names, field notes and up to 1,000 characters of inquiry messages may be processed by the provider; dedicated email/phone fields, photos, GPS, story bodies, passwords, tokens and session data are excluded. Free-text notes and messages can still contain personal details entered by staff or contacts. Review provider data-handling terms for your deployment; `store: false` is not a promise of zero provider retention. Record text is treated as untrusted data, references are checked against selected records, and output is rendered as plain text. Staff should verify the original records before acting on a generated summary.
+
+Tests use synthetic data and a stubbed provider: no real API key, live record transmission, or paid request is needed. Run both `npm run test:ai` and the PostgreSQL-backed `npm run test:admin` suite.
+
+### Diagnose an OpenAI connection failure
+
+In Elastic Beanstalk, confirm that `OPENAI_API_KEY` uses **Secrets Manager** as its source and the secret ARN as its value. The referenced secret should contain the plaintext key by itself. After changing the secret value, use an Elastic Beanstalk environment update or **Restart App Server(s)** to load it. [AWS secret refresh guide](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/AWSHowTo.secrets.env-vars.html#AWSHowTo.secrets.rotating-secrets)
+
+Reproduce the failure once with synthetic data. A record search for `Find inquiries containing SRCA-connectivity-check` exercises a structured OpenAI request with a synthetic query. Use a sample record in a test environment to reproduce a failure specific to Summary or Generate AI Draft.
+
+Find `[admin-ai] OpenAI request failed` in the environment's application logs. Use the CloudWatch group under `/aws/elasticbeanstalk/src-web-env/` when log streaming is enabled, or request recent logs from the environment's **Logs** tab. The line includes the operation, failure reason, and the OpenAI HTTP status, recognized error code, and request ID when available. Log entries omit keys, provider error messages, and inquiry content. [Elastic Beanstalk logs guide](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.logging.html)
+
+| Log reason | What to check |
+| --- | --- |
+| `missing_key` or `invalid_key_format` | Beanstalk's secret binding and the plaintext value in Secrets Manager |
+| `authentication` | Whether Beanstalk loaded the same active key used in a successful local test |
+| `model_access` or `permission` | The deployed `OPENAI_MODEL`, project model access, and key permissions for the Responses API |
+| `request_rejected` | The operation, error code, and parameter for the rejected request |
+| `quota` or `rate_limit` | Quota, billing, or request limits for the key's OpenAI project |
+| `network_error`, `timeout`, or `upstream_error` | Beanstalk outbound connectivity or a temporary provider failure |
+
+## Inquiry replies
+
+Open an inquiry as an admin and select **Reply by email** under **Contact & follow-up**. Write a reply manually or select **Generate AI draft**, then review the subject and message and select **Send reply**. The drafting request uses the inquiry type, areas of interest, up to 1,000 characters of its message, and the public program descriptions. Those descriptions give the model concrete options to offer in a follow-up. The app adds the greeting locally. The send uses the inquiry’s current email address and the configured `SRCA_CONTACT_EMAIL` as Reply-To. The Activity Log records the request, inquiry ID, staff member, and send outcome. Resubmitting the same form is blocked.
+
+For the deployed app, choose **Sydney (ap-southeast-2)** in AWS. In Elastic Beanstalk, open **src-web-env → Configuration → Updates, monitoring, and logging → Edit → Environment properties**. Find `OPENAI_API_KEY` and note its secret ARN. If the property is missing, create a secret containing an OpenAI project API key in Secrets Manager, then add the Elastic Beanstalk property with **Source** set to **Secrets Manager** and **Value** set to the secret ARN. The instance role needs `secretsmanager:GetSecretValue` for that secret. Apply the configuration to load the value. [AWS environment secrets guide](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/AWSHowTo.secrets.env-vars.html)
+
+Set `SES_REGION` to the region that holds the verified SES identity and `MAIL_FROM` to a sender on that identity. The instance role signs SES requests and needs `ses:SendEmail`. In SES, check **Account dashboard** for production access so staff can reply to unverified inquiry addresses. After a send, the confirmation shows when Amazon SES accepted the reply. The Activity Log records the mail transport and stores the SES message ID when available. The recipient can confirm inbox delivery.
+
+## Impact Map
+
+`/impact-map` uses [Leaflet](https://leafletjs.com/) (npm `leaflet`, served from `/assets/vendor/leaflet`) with OpenStreetMap tiles, so visitors can zoom from the whole country down to town and village names. Numbered markers show projects per island and filter the **Projects by Area** list; from zoom 9 they become one pin per project area with a popup. Pin positions are approximate area centres set in `lib/publicWork.js` (`LOCATIONS`), not addresses. The CSP allows images from `https://tile.openstreetmap.org` for the tiles; visitors' browsers request them directly, under the [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/). Without JavaScript, or if Leaflet fails to load, the page shows the original static map and marker links.
+
 ## Prototype behavior
 
 - Home explains the three pillars and offers direct inquiry paths for donors, funders, and partners.
 - About includes the association’s history and an accountability section. Add approved board, registration, partner, and reporting details there when available.
-- Inquiry uses a single form with type-specific fields. PostgreSQL saves the inquiry as `New` and stores its pillar and support choices in the same transaction. The screen confirms successful receipt. If the contact name matches a staff account's full name, new inquiries get that person as owner. Email acknowledgments, staff notifications, and overdue follow-up tracking require the team's staff workflow.
+- Donate (`/donate`) is the giving form itself: an amount (preset or custom), one-time or monthly, a pillar or "where it's needed most", and the donor's name and contact details. It saves a `Pending` row in `donation_pledges`, then sends the donor to **Stripe Checkout** (Stripe's hosted page, so card details never touch our server; monthly gifts become Stripe subscriptions). The thank-you page (`/donate/received`) confirms the payment with Stripe, and the signed webhook `POST /stripe/webhook` does the same in the background, marking the pledge `Received` (or `Cancelled` if the checkout expires). Code: `lib/stripe.js` and the `/donate` routes in `routes/public.js`. Settings: `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (Beanstalk environment secrets). Without them the form still saves the pledge and staff send a payment link. Staff see every gift under **Admin → Donations**. The old `/donate/quick` address redirects to `/donate`.
+- Inquiry uses a single form with type-specific fields. PostgreSQL saves the inquiry as `New` and stores its pillar and support choices in the same transaction. The screen confirms successful receipt. If the contact name matches a staff account's full name, new inquiries get that person as owner. The person gets a confirmation email and the owner (or `STAFF_ALERT_EMAIL`) gets an alert; see **Email**. Overdue follow-up tracking is not built.
 - Home's "Measurable Impact" numbers are calculated from approved field entries (`getPublishedResults` in `db/store.js`): people served in Education entries, and each business's latest approved headcount. Numbers with no data yet keep the figures built into `lib/results.js`.
 
 The coast image is an AI-generated landscape for the design prototype. Replace it with an approved photo from the client before publishing. The palm logo is editable at `public/images/palm.svg`.

@@ -1,0 +1,67 @@
+<%- include('../partials/head', { page: 'admin' }) %>
+<%
+  // Pending = someone needs to follow up; Received = money arrived; Cancelled = not going ahead
+  const statusClass = (s) => (s === 'Pending' ? 'tag pend' : s === 'Received' ? 'tag' : 'tag sync');
+  const pending = rows.filter((r) => r.status === 'Pending');
+  const pendingCents = pending.reduce((sum, r) => sum + Number(r.amount_cents), 0);
+%>
+<div class="admin-shell">
+<%- include('_side') %>
+<div class="admin-content">
+  <p class="admin-eyebrow">SR&amp;C / Giving</p>
+  <h1>Donations</h1>
+  <p class="lead" style="margin-bottom:20px">
+    Gifts from the <a href="/donate">Donate</a> page, newest first. Stripe updates online payments automatically.
+    Use <strong>Update</strong> to record a status for gifts handled outside Stripe.
+    <%= rows.length %> total<% if (pending.length) { %>, <strong><%= pending.length %> pending (<%= money(pendingCents) %>)</strong><% } %>.
+  </p>
+  <div class="card"><div class="tblwrap" tabindex="0" role="region" aria-label="Donations table"><table>
+    <tr><th>Received</th><th>Name</th><th>Amount</th><th>For</th><th>Country</th><th>Status</th></tr>
+    <% if (!rows.length) { %>
+      <tr><td colspan="6">No quick donations yet.</td></tr>
+    <% } %>
+    <% rows.forEach(function (r) { %>
+      <tr style="vertical-align:top">
+        <td style="white-space:nowrap"><%= adminWhen(r.received_at) %></td>
+        <td>
+          <details>
+            <summary style="cursor:pointer;font-weight:600"><%= r.name %></summary>
+            <div style="margin-top:8px;font-size:14px;line-height:1.5;max-width:46ch">
+              <a href="mailto:<%= r.email %>"><%= r.email %></a><% if (r.phone) { %><br><%= r.phone %><% } %>
+              <% if (r.state_province) { %><br><%= r.state_province %><% } %>
+              <br>Newsletter: <%= r.newsletter_opt_in ? 'yes' : 'no' %>
+              <% if (r.payment_reference) { %><br>Payment ref: <%= r.payment_reference %><% } %>
+              <% if (r.updated_by_name) { %><br>Last updated by <%= r.updated_by_name %><% } %>
+              <% if (r.note) { %><p style="margin:8px 0 0;white-space:pre-wrap"><%= r.note %></p><% } %>
+            </div>
+          </details>
+        </td>
+        <td style="white-space:nowrap"><b><%= money(r.amount_cents) %></b><%= r.frequency === 'monthly' ? ' / month' : '' %></td>
+        <td><%= r.pillar || 'Where needed most' %></td>
+        <td><%= r.country || '—' %></td>
+        <td class="donation-status">
+          <% if (canEdit && r.payment_reference == null) { %>
+            <details>
+              <summary class="disclosure-button donation-status-summary" aria-label="Update status for <%= r.name %> (<%= r.status %>)">
+                <span class="<%= statusClass(r.status) %>"><%= r.status %></span>
+                <span class="btn ghost user-manage">Update</span>
+              </summary>
+              <form class="donation-status-form" method="post" action="/admin/donations/<%= r.pledge_id %>/status">
+                <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+                <input type="hidden" name="expected_status" value="<%= r.status %>">
+                <select name="status" aria-label="Status for <%= r.name %>">
+                  <% statuses.forEach(function (s) { %><option <%= r.status === s ? 'selected' : '' %>><%= s %></option><% }) %>
+                </select>
+                <button class="btn user-manage" type="submit">Save</button>
+              </form>
+            </details>
+          <% } else { %>
+            <span class="<%= statusClass(r.status) %>"><%= r.status %></span>
+            <% if (r.payment_reference != null) { %><small class="admin-subtext">Synced payment</small><% } %>
+          <% } %>
+        </td>
+      </tr>
+    <% }) %>
+  </table></div></div>
+</div></div>
+<%- include('../partials/footer') %>

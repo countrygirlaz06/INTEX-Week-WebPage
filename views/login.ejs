@@ -1,8 +1,8 @@
 <%- include('partials/head', { page: 'login' }) %>
-<div style="position:relative"><img class="deco" src="/assets/images/palm.svg" alt="" width="240" style="opacity:.5">
+<div style="position:relative">
 <div class="sec" style="padding-top:48px">
   <div class="card" style="padding:0;overflow:hidden;display:flex;flex-wrap:wrap;max-width:940px;margin:0 auto">
-    <img src="/assets/images/crew.jpg" alt="SR&amp;C crew beside a water tank" style="flex:1 1 340px;min-width:0;object-fit:cover;max-height:560px">
+    <img src="/assets/images/crew-water-tank.jpg" alt="An SR&amp;C crew beside a new water tank they installed" style="flex:1 1 340px;min-width:0;object-fit:cover;max-height:560px">
     <form method="post" action="/login" style="flex:1 1 360px;padding:36px">
       <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
       <input type="hidden" name="next" value="<%= next %>">
@@ -12,11 +12,12 @@
       <label for="le">Email</label>
       <input id="le" name="email" type="email" autocomplete="username" required value="<%= email %>">
       <label for="lp">Password</label>
-      <input id="lp" name="password" type="password" autocomplete="current-password" required>
+      <input id="lp" name="password" type="password" autocomplete="current-password" required data-reveal>
       <p style="margin:22px 0 14px"><button class="btn" type="submit">Log In <%- icon('arrow', 16) %></button></p>
       <p class="note" style="margin:0 0 8px">First time here? Use the temporary password from your invitation email. You will be asked to choose a stronger one.</p>
-      <p class="note" style="margin:0"><a href="/account/forgot">Forgot your password?</a></p>
+      <p class="note" style="margin:0"><a href="/account/forgot">Forgot your password?</a> · <a href="/privacy">Privacy Policy</a></p>
     </form>
   </div>
 </div></div>
+<script src="/assets/js/password-toggle.js" defer></script>
 <%- include('partials/footer') %>

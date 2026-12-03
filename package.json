@@ -6,6 +6,9 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "test:admin": "node --test tests/admin.test.js",
+    "test:ai": "node --test tests/adminAi.test.js",
+    "test:inquiry": "node --test tests/inquiryRateLimit.test.js",
+    "test:site": "node --test tests/siteContent.test.js",
     "start": "node index.js",
     "create-admin": "node scripts/create-admin.js"
   },
@@ -22,6 +25,7 @@
   },
   "homepage": "https://github.com/countrygirlaz06/INTEX-Week-WebPage#readme",
   "dependencies": {
+    "@aws-sdk/client-sesv2": "^3.1184.0",
     "bcryptjs": "^3.0.3",
     "body-parser": "^2.4.0",
     "connect-pg-simple": "^10.0.0",
@@ -30,8 +34,11 @@
     "express-rate-limit": "^8.7.5",
     "express-session": "^1.19.0",
     "knex": "^3.3.0",
+    "leaflet": "^1.9.4",
     "multer": "^2.5.0",
+    "node.js": "^0.0.1-security",
     "nodemailer": "^10.6.2",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "stripe": "^23.2.0"
   }
 }

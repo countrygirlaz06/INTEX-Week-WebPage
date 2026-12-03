@@ -11,13 +11,16 @@ const { makeAuth } = require('../lib/auth');
 const csrf = require('../lib/csrf');
 const { icon, logo } = require('../lib/icons');
 const { ROLE_INFO } = require('../lib/roles');
-const { dateLong } = require('../lib/format');
+const { dateLong, money } = require('../lib/format');
 const { overview, inquiryFilters, inquiryList, inquiryDetail } = require('../lib/adminOverview');
 const userList = require('../lib/adminUsers');
 const { createFieldStore } = require('../db/field-store');
 const fieldView = require('../lib/adminFieldEntries');
 
-let db, server, origin, contactId;
+let db, server, origin, contactId, aiCalls = 0;
+let aiPlan = {};
+let draftInput, mailEnabled = true, mailFailure = false;
+const sentReplies = [];
 before(async () => {
   const connectionString = process.env.ADMIN_TEST_DATABASE_URL;
   assert.ok(connectionString, 'Set ADMIN_TEST_DATABASE_URL to an empty, disposable PostgreSQL database.');
@@ -60,7 +63,7 @@ before(async () => {
   const app = express();
   app.set('view engine', 'ejs');
   app.set('views', path.join(__dirname, '../views'));
-  Object.assign(app.locals, require('../site-content'), { icon, logo, dateLong, page: '', demoMode: false });
+  Object.assign(app.locals, require('../site-content'), { icon, logo, ...require('../lib/format'), page: '', demoMode: false });
   // Test-only identities. The production app continues to load users from its session store.
   app.use((req, res, next) => {
     req.session = { csrf: 'test-session-token' };
@@ -85,7 +88,39 @@ before(async () => {
       };
     },
   };
-  app.use(require('../routes/admin')({ pool, auth: makeAuth(db), csrf }));
+  const draftInquiryReply = require('../lib/adminAi').createInquiryDrafter({
+    config: () => ({ key: 'synthetic-test-key', model: 'synthetic-test-model' }),
+    fetchImpl: async (url, options) => {
+      const body = JSON.parse(options.body);
+      assert.equal(body.store, false);
+      draftInput = JSON.parse(body.input);
+      const value = { subject: 'Thank you for reaching out', body: 'Our education work includes tuition, school supplies and mentoring. Which of these interests you most?' };
+      return { ok: true, json: async () => ({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify(value) }] }] }) };
+    },
+  });
+  const inquiryMailer = {
+    configured: () => mailEnabled,
+    send: async (to, message, options) => {
+      sentReplies.push({ to, message, options });
+      if (mailFailure) throw new Error('Test transport error');
+      return { delivered: true, provider: 'ses', messageId: 'test-ses-message-id' };
+    },
+  };
+  app.use(require('../routes/admin')({ pool, auth: makeAuth(db), csrf, draftInquiryReply, inquiryMailer }));
+  const assistant = require('../lib/adminAi').createAssistant({ pool,
+    config: () => ({ key: 'synthetic-test-key', model: 'synthetic-test-model' }),
+    fetchImpl: async (url, options) => {
+      aiCalls++;
+      const body = JSON.parse(options.body);
+      const input = JSON.parse(body.input);
+      const value = body.text.format.name === 'admin_filters'
+        ? { scope: 'field-entries', status: '', type: '', project: '', person: '', text: '', from: '', to: '', unassigned: false, open_only: false, clarification: '', ...aiPlan }
+        : { bullets: [{ text: 'Review the matching records below.', sources: input.records.slice(0, 1).map(record => record.key) }] };
+      return { ok: true, json: async () => ({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify(value) }] }] }) };
+    },
+  });
+  app.use(require('../routes/adminAi')({ pool, auth: makeAuth(db), csrf, assistant }));
+  app.use(require('../routes/site')({ pool, auth: makeAuth(db), csrf }));
   app.use(require('../field')({ pool, auth: makeAuth(db), production: false }));
   app.use((error, req, res, next) => res.status(500).send(error.stack));
   server = app.listen(0, '127.0.0.1');
@@ -102,6 +137,197 @@ const request = (url, role = 'admin', options = {}) => fetch(origin + url, {
   redirect: 'manual', ...options, headers: { 'x-test-role': role, ...options.headers },
 });
 
+const aiRequest = (body, role = 'admin') => request('/admin/ai', role, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ _csrf: 'test-session-token', page: 'field-entries', action: 'summary', ...body }),
+});
+
+const replyRequest = (body, role = 'admin') => request(`/admin/inquiries/${contactId}/reply`, role, {
+  method: 'POST', body: new URLSearchParams({ _csrf: 'test-session-token', ...body }),
+});
+
+test('inquiry drafts are admin-only and use minimal inquiry context', async () => {
+  const draft = (role, token) => request(`/admin/inquiries/${contactId}/reply/draft`, role, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ _csrf: token }),
+  });
+  assert.equal((await draft('editor', 'test-session-token')).status, 403);
+  assert.equal((await draft('viewer', 'test-session-token')).status, 403);
+  assert.equal((await draft('admin', 'wrong')).status, 403);
+  assert.equal(draftInput, undefined);
+  const response = await draft('admin', 'test-session-token');
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const result = await response.json();
+  assert.equal(result.subject, 'Thank you for reaching out');
+  assert.match(result.body, /^Hello <script>Contact<\/script>,/);
+  assert.match(result.body, /tuition, school supplies and mentoring/);
+  assert.deepEqual(Object.keys(draftInput).sort(), ['interests', 'message', 'programs', 'type']);
+  const education = require('../site-content').pillars.find(pillar => pillar.key === 'education');
+  assert.equal(draftInput.programs.find(program => program.label === education.label).description, education.text);
+  assert.ok(!JSON.stringify(draftInput).includes('contact@example.test'));
+  assert.equal(sentReplies.length, 0);
+});
+
+test('only admins can send to the current recipient and a duplicate POST is blocked', async () => {
+  const fields = { reply_key: randomUUID(), recipient: 'contact@example.test', subject: 'Reviewed subject', body: 'Reviewed reply.' };
+  const detail = await (await request(`/admin/inquiries/${contactId}`)).text();
+  assert.match(detail, /Generate AI Draft/);
+  assert.match(detail, /Send Reply/);
+  assert.doesNotMatch(await (await request(`/admin/inquiries/${contactId}`, 'viewer')).text(), /Generate AI Draft/);
+  assert.equal((await replyRequest(fields, 'editor')).status, 403);
+  assert.equal((await replyRequest({ ...fields, _csrf: 'wrong' })).status, 403);
+  assert.equal((await replyRequest({ ...fields, subject: 'First\nSecond' })).status, 422);
+  assert.equal((await replyRequest({ ...fields, recipient: 'other@example.test' })).status, 409);
+  mailEnabled = false;
+  try {
+    assert.equal((await replyRequest(fields)).status, 503);
+  } finally { mailEnabled = true; }
+  assert.equal(sentReplies.length, 0);
+
+  const response = await replyRequest(fields);
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get('location'), `/admin/inquiries/${contactId}#inquiry-reply`);
+  assert.deepEqual(sentReplies[0].to, { address: fields.recipient });
+  assert.deepEqual(sentReplies[0].message, { subject: fields.subject, text: fields.body });
+  assert.equal(sentReplies[0].options.replyTo, require('../site-content').contact.email);
+  assert.equal((await replyRequest(fields)).status, 409);
+  assert.equal(sentReplies.length, 1);
+  const { rows } = await db.query("SELECT action, detail FROM srca.audit_log WHERE action LIKE 'inquiry_reply_%' ORDER BY audit_id");
+  assert.deepEqual(rows.map(row => row.action), ['inquiry_reply_requested', 'inquiry_reply_sent']);
+  assert.deepEqual(rows[1].detail, {
+    inquiry_id: String(contactId), mail_provider: 'ses', message_id: 'test-ses-message-id',
+  });
+  assert.match(await (await request('/admin/activity')).text(), /Accepted by Amazon SES/);
+  assert.ok(!JSON.stringify(rows).includes(fields.body));
+});
+
+test('an unconfirmed send keeps the edited draft and blocks an automatic resend', async () => {
+  const fields = { reply_key: randomUUID(), recipient: 'contact@example.test', subject: 'Follow-up', body: 'Keep <this> message.' };
+  const previousSends = sentReplies.length;
+  mailFailure = true;
+  let response;
+  try {
+    response = await replyRequest(fields);
+  } finally { mailFailure = false; }
+  assert.equal(response.status, 502);
+  const page = await response.text();
+  assert.match(page, /Keep &lt;this&gt; message\./);
+  assert.match(page, /could not confirm this send/);
+  assert.equal((await replyRequest(fields)).status, 409);
+  assert.equal(sentReplies.length, previousSends + 1);
+});
+
+test('donation status updates reject provider-managed records and stale forms', async () => {
+  const { rows: [synced, offline] } = await db.query(`INSERT INTO srca.donation_pledges
+    (submission_key, first_name, last_name, email, amount_cents, frequency, consent_to_contact, payment_reference)
+    VALUES ($1, 'Online', 'Example', 'online@example.test', 5000, 'one-time', true, 'cs_test_synced'),
+           ($2, 'Offline', 'Example', 'offline@example.test', 1000, 'one-time', true, NULL)
+    RETURNING pledge_id`, [randomUUID(), randomUUID()]);
+  const update = (id, status, expectedStatus) => request(`/admin/donations/${id}/status`, 'admin', {
+    method: 'POST',
+    body: new URLSearchParams({ _csrf: 'test-session-token', status, expected_status: expectedStatus }),
+  });
+  const page = await (await request('/admin/donations')).text();
+  assert.match(page, /Synced payment/);
+  assert.ok(!page.includes(`/admin/donations/${synced.pledge_id}/status`));
+  assert.ok(page.includes(`/admin/donations/${offline.pledge_id}/status`));
+  assert.equal((await update(synced.pledge_id, 'Received', 'Pending')).status, 302);
+  assert.equal((await update(offline.pledge_id, 'Received', 'Pending')).status, 302);
+  assert.equal((await update(offline.pledge_id, 'Cancelled', 'Pending')).status, 302);
+  const { rows } = await db.query('SELECT status FROM srca.donation_pledges ORDER BY pledge_id');
+  assert.deepEqual(rows.map(row => row.status), ['Pending', 'Received']);
+});
+
+test('calendar hours return updated labels for inline saves and preserve the view for ordinary forms', async () => {
+  const fields = { _csrf: 'test-session-token', view: 'calendar', start: '2026-12-07' };
+  for (let weekday = 1; weekday <= 7; weekday++) {
+    fields[`start_${weekday}`] = '10:00';
+    fields[`end_${weekday}`] = '16:00';
+  }
+  fields.open_1 = 'yes';
+  const saveHours = (values, accept) => request('/admin/calendar/hours', 'admin', {
+    method: 'POST', headers: { Accept: accept }, body: new URLSearchParams(values),
+  });
+  const invalid = await saveHours({ ...fields, end_1: '09:00' }, 'application/json');
+  assert.equal(invalid.status, 422);
+  assert.match((await invalid.json()).error, /Monday/);
+  const saved = await saveHours(fields, 'application/json');
+  assert.equal(saved.status, 200);
+  const { hours } = await saved.json();
+  assert.equal(hours[0].label.replace(/\u00a0/g, ' '), '10:00 am – 4:00 pm');
+  assert.equal(hours[1].label, 'Closed');
+  const { rows: [monday] } = await db.query('SELECT start_time FROM srca.schedule_hours WHERE weekday = 1');
+  assert.equal(monday.start_time, '10:00:00');
+  const fallback = await saveHours(fields, 'text/html');
+  assert.equal(fallback.headers.get('location'), '/admin/calendar?view=calendar&start=2026-12-07&hours=edit#hours');
+});
+
+test('AI requires existing staff permissions, completed password setup and CSRF before provider use', async () => {
+  const calls = aiCalls;
+  assert.equal((await aiRequest({}, '')).status, 302);
+  for (const role of ['employee', 'partner', 'funder', 'donor']) assert.equal((await aiRequest({}, role)).status, 403);
+  assert.equal((await aiRequest({ _csrf: 'wrong' })).status, 403);
+  const temporary = await request('/admin/ai', 'admin', { method: 'POST', headers: { 'x-test-temporary': 'yes' } });
+  assert.equal(temporary.headers.get('location'), '/account/change-password');
+  assert.equal(aiCalls, calls);
+  for (const role of ['admin', 'editor', 'viewer']) {
+    const response = await aiRequest({}, role);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal((await response.json()).records.length, 2);
+  }
+});
+
+test('AI summaries on each page return real source links and exclude private account/contact fields', async () => {
+  for (const page of ['overview', 'field-entries', 'inquiries']) {
+    const response = await aiRequest({ page });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.total, page === 'overview' ? 6 : page === 'inquiries' ? 4 : 2);
+    assert.ok(result.records.some(record => result.bullets[0].sources.includes(record.key)));
+    for (const record of result.records) assert.match(record.href, /^\/admin\/(field-entries|inquiries)\/[1-9]\d*$/);
+    for (const forbidden of ['password_hash', 'contact@example.test', '+677 12345', 'synthetic-test-key', 'story_consent_by']) assert.ok(!JSON.stringify(result).includes(forbidden));
+  }
+  for (const path of ['/admin', '/admin/field-entries', '/admin/inquiries']) {
+    const html = await (await request(path)).text();
+    assert.ok(html.includes('data-ai-toggle'));
+    assert.ok(html.includes('data-ai-panel'));
+  }
+});
+
+test('AI search filters the full database and reports bounded results and inclusive received dates', async () => {
+  await db.query('SAVEPOINT ai_results');
+  try {
+    await db.query(`INSERT INTO srca.field_entries (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, status, received_at)
+      SELECT gen_random_uuid(), 1, 2, 'visit', current_date, now(), 'Pending review',
+      '2026-12-01 12:00:00+11'::timestamptz FROM generate_series(1, 35)`);
+    aiPlan = { status: 'Pending review', person: 'Field employee', from: '2026-12-01', to: '2026-12-01' };
+    const response = await aiRequest({ action: 'search', query: 'Pending entries by Field employee received December 1, 2026' });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.sampled, 30);
+    assert.equal(result.total, 35);
+    assert.match(result.selection, /Received through 2026-12-01/);
+    assert.ok(result.records.every(record => record.status === 'Pending review' && record.person === 'Field employee'));
+    aiPlan = { text: "'; DROP TABLE srca.users; --" };
+    const empty = await (await aiRequest({ action: 'search', query: 'literal special text' })).json();
+    assert.equal(empty.total, 0);
+    assert.equal((await db.query('SELECT count(*)::int AS total FROM srca.users')).rows[0].total, 4);
+  } finally { await db.query('ROLLBACK TO SAVEPOINT ai_results'); aiPlan = {}; }
+});
+
+test('AI inquiries respect current page filters and refuse a conflicting search status', async () => {
+  aiPlan = { scope: 'inquiries' };
+  const response = await aiRequest({ page: 'inquiries', action: 'search', query: 'Find inquiries', filters: { status: 'New', owner: 'unassigned', open: 'yes' } });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.total, 1);
+  assert.equal(result.records[0].id, contactId);
+  aiPlan = { scope: 'inquiries', status: 'Closed' };
+  assert.equal((await aiRequest({ page: 'inquiries', action: 'search', query: 'Closed inquiries', filters: { status: 'New' } })).status, 422);
+  aiPlan = {};
+});
+
 test('test setup applies the current split-name schema without legacy name columns', async () => {
   for (const [table, legacy] of [['users', 'full_name'], ['inquiries', 'contact_name']]) {
     const { rows } = await db.query(`SELECT column_name FROM information_schema.columns
@@ -114,7 +340,7 @@ test('test setup applies the current split-name schema without legacy name colum
 
 test('overview totals, priority and employee activity reflect stored records', async () => {
   const result = await overview(db);
-  assert.deepEqual(result.totals, { new_inquiries: 2, unassigned_inquiries: 2, pending_entries: 1, active_employees: 1 });
+  assert.deepEqual(result.totals, { new_inquiries: 2, unassigned_inquiries: 2, overdue_inquiries: 0, pending_entries: 1, active_employees: 1 });
   assert.equal(result.inquiries.length, 3);
   assert.equal(result.inquiries[0].inquiry_id, contactId);
   assert.equal(result.inquiries[0].owner, null);
@@ -128,7 +354,8 @@ test('inquiry filters combine status, ownership and closed exclusion safely', as
   assert.equal((await inquiryList(db, inquiryFilters({}))).total, 4);
   assert.equal((await inquiryList(db, inquiryFilters({ owner: 'unassigned', open: 'yes' }))).total, 2);
   assert.equal((await inquiryList(db, inquiryFilters({ status: 'New', owner: 'unassigned' }))).total, 1);
-  assert.deepEqual(inquiryFilters({ status: "'; DROP TABLE srca.inquiries; --", owner: ['unassigned'] }), { status: '', owner: '', open: false });
+  assert.deepEqual(inquiryFilters({ status: "'; DROP TABLE srca.inquiries; --", owner: ['unassigned'] }),
+    { status: '', type: '', pillar: '', owner: '', open: false, overdue: false, q: '' });
   const detail = await inquiryDetail(db, contactId);
   assert.deepEqual(detail.pillars, ['Education']);
   assert.deepEqual(detail.support_types, ['Mentoring']);
@@ -354,7 +581,7 @@ test('Create account has its own page, validates there, and returns to the filte
     const page = await request('/admin/users/new?sort=oldest');
     assert.equal(page.status, 200);
     const html = await page.text();
-    assert.ok(html.includes('<h1>Create account</h1>'));
+    assert.ok(html.includes('<h1>Create Account</h1>'));
     assert.ok(html.includes('name="first_name"'));
     assert.ok(html.includes('name="middle_name"'));
     assert.ok(html.includes('name="last_name"'));
@@ -371,7 +598,7 @@ test('Create account has its own page, validates there, and returns to the filte
     const invalid = await post({ first_name: 'Mary', middle_name: 'Jane', last_name: 'van der Berg', phone: '+677 12345', email: 'bad-email' });
     assert.equal(invalid.status, 422);
     const invalidHtml = await invalid.text();
-    assert.ok(invalidHtml.includes('<h1>Create account</h1>'));
+    assert.ok(invalidHtml.includes('<h1>Create Account</h1>'));
     assert.ok(invalidHtml.includes('value="Mary"'));
     assert.ok(invalidHtml.includes('value="van der Berg"'));
     const saved = await post({ first_name: 'Mary', middle_name: 'Jane', last_name: 'van der Berg', phone: '+677 12345', email: 'mary-jane@example.test', send_email: 'no' });
@@ -441,6 +668,7 @@ test('field entries separate pending from approved and sort by received time', a
 });
 
 test('More details show type-specific data, escaped notes, photos and consent', async () => {
+  const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]);
   await db.query('SAVEPOINT field_details');
   try {
     const id = (await db.query(`INSERT INTO srca.field_entries
@@ -450,9 +678,9 @@ test('More details show type-specific data, escaped notes, photos and consent', 
         '<script>private note</script>', -9.43, 159.95, 8) RETURNING entry_id`, [randomUUID()])).rows[0].entry_id;
     for (const [name, withdrawn] of [['sample field.jpg', false], ['withdrawn.jpg', true]]) {
       await db.query(`INSERT INTO srca.field_photos
-        (client_id, entry_id, photo_num, file_name, consent_by, consent_at, withdrawn_at)
-        VALUES ($1, $2, $3, $4, 'Sample consent giver', now(), CASE WHEN $5 THEN now() ELSE NULL END)`,
-      [randomUUID(), id, withdrawn ? 2 : 1, name, withdrawn]);
+        (client_id, entry_id, photo_num, file_name, consent_by, consent_at, withdrawn_at, bytes)
+        VALUES ($1, $2, $3, $4, 'Sample consent giver', now(), CASE WHEN $5 THEN now() ELSE NULL END, $6)`,
+      [randomUUID(), id, withdrawn ? 2 : 1, name, withdrawn, JPEG]);
     }
     const store = createFieldStore(db);
     const entry = await store.getAdminEntry(id);
@@ -471,6 +699,11 @@ test('More details show type-specific data, escaped notes, photos and consent', 
     assert.ok(html.includes('Sample consent giver'));
     assert.ok(html.includes('Photo 2: consent withdrawn'));
     assert.ok(!html.includes('/admin/photos/withdrawn.jpg'));
+    const photo = await request('/admin/photos/sample%20field.jpg');
+    assert.equal(photo.status, 200);
+    assert.equal(photo.headers.get('content-type'), 'image/jpeg');
+    assert.deepEqual(Buffer.from(await photo.arrayBuffer()), JPEG);
+    assert.equal((await request('/admin/photos/withdrawn.jpg')).status, 404);
     assert.ok(html.includes('openstreetmap.org'));
     assert.ok(html.includes('GPS accuracy ±8 m'));
   } finally { await db.query('ROLLBACK TO SAVEPOINT field_details'); }
@@ -496,4 +729,207 @@ test('story details handle withdrawn consent and links reject invalid or missing
       assert.equal((await request(`/admin/field-entries/${invalid}`)).status, 404);
     }
   } finally { await db.query('ROLLBACK TO SAVEPOINT field_story'); }
+});
+
+// ---- Inquiry CRM extras: CSV export, notes, additional contacts, overdue flag, repeat submitters
+const post = (url, role, values) => request(url, role, {
+  method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  body: new URLSearchParams(values).toString(),
+});
+
+test('CRM export: admins only, filters applied, formula cells neutralised, logged', async () => {
+  for (const role of ['editor', 'viewer', 'employee']) assert.equal((await request('/admin/inquiries/export.csv', role)).status, 403, role);
+  assert.equal((await request('/admin/inquiries/export.csv', '')).status, 302);
+  await db.query(`INSERT INTO srca.inquiries (submission_key, inquiry_type, first_name, last_name, email, country, message, consent_to_contact, source_page)
+    VALUES ($1, 'donor', '=cmd', 'Formula', 'formula@example.test', 'Fiji', '+SUM(A1)', true, 'inquiry')`, [randomUUID()]);
+  const response = await request('/admin/inquiries/export.csv?type=donor');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /^text\/csv/);
+  assert.match(response.headers.get('content-disposition'), /^attachment; filename="srca-inquiries-\d{4}-\d{2}-\d{2}\.csv"$/);
+  const lines = (await response.text()).replace(/^﻿/, '').trim().split(/\r\n/);
+  assert.equal(lines.length, 2, 'header + the one donor inquiry');
+  assert.ok(lines[1].includes(`"'=cmd"`) && lines[1].includes(`"'+SUM(A1)"`));
+  const logged = await db.query(`SELECT detail FROM srca.audit_log WHERE action = 'crm_exported' ORDER BY audit_id DESC LIMIT 1`);
+  assert.deepEqual(logged.rows[0].detail, { rows: 1, filters: { type: 'donor' } });
+});
+
+test('CRM notes and contacts: admins and editors add, viewers cannot, input checked', async () => {
+  const url = `/admin/inquiries/${contactId}`;
+  assert.equal((await post(`${url}/notes`, 'viewer', { _csrf: 'test-session-token', note: 'hi' })).status, 403);
+  assert.equal((await post(`${url}/notes`, 'editor', { _csrf: 'wrong', note: 'hi' })).status, 403);
+  assert.equal((await post(`${url}/notes`, 'editor', { _csrf: 'test-session-token', note: '   ' })).status, 422);
+  assert.equal((await post(`${url}/notes`, 'editor', { _csrf: 'test-session-token', note: 'Called <b>them</b>' })).status, 302);
+  assert.equal((await post('/admin/inquiries/999999/notes', 'admin', { _csrf: 'test-session-token', note: 'x' })).status, 404);
+  assert.equal((await post(`${url}/contacts`, 'admin', { _csrf: 'test-session-token', full_name: 'No Way To Reach' })).status, 422);
+  assert.equal((await post(`${url}/contacts`, 'admin', { _csrf: 'test-session-token', full_name: 'Bad Email', email: 'nope' })).status, 422);
+  assert.equal((await post(`${url}/contacts`, 'admin', { _csrf: 'test-session-token', full_name: 'Second Person', phone: '+677 555 1234' })).status, 302);
+  const html = await (await request(url, 'viewer')).text();
+  assert.ok(html.includes('Called &lt;b&gt;them&lt;/b&gt;') && html.includes('Second Person'));
+  assert.ok(!html.includes('name="note"'), 'viewers get no note form');
+  const audits = await db.query(`SELECT action FROM srca.audit_log WHERE action IN ('inquiry_note_added', 'inquiry_contact_added')`);
+  assert.equal(audits.rowCount, 2);
+});
+
+test('CRM overdue flag counts business days; repeat submitters are matched by email', async () => {
+  await db.query(`INSERT INTO srca.inquiries (submission_key, inquiry_type, first_name, last_name, email, country, message, consent_to_contact, source_page, received_at)
+    VALUES ($1, 'funder', 'Slow', 'Reply', 'CONTACT@example.test', 'Fiji', 'Waiting', true, 'inquiry', now() - interval '10 days')`, [randomUUID()]);
+  const overdue = await inquiryList(db, inquiryFilters({ overdue: 'yes' }));
+  assert.equal(overdue.total, 1);
+  assert.equal(overdue.overdueTotal, 1);
+  assert.equal(overdue.inquiries[0].first_name, 'Slow');
+  assert.equal(overdue.inquiries[0].same_email, 5, 'four fixtures + this one share the address, case-insensitively');
+  const html = await (await request(`/admin/inquiries/${contactId}`)).text();
+  assert.ok(html.includes('Other inquiries from contact@example.test'));
+});
+
+const postConsentForm = (url, body, role = 'admin') => request(url, role, {
+  method: 'POST', body: new URLSearchParams({ _csrf: 'test-session-token', ...body }),
+});
+
+
+test('an approved field story can be shared from Field Entries and the Site Content dashboard', async () => {
+  await db.query('SAVEPOINT share_story');
+  try {
+    const { rows: [entry] } = await db.query(`INSERT INTO srca.field_entries
+      (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, status, story, story_consent_by, story_consent_at)
+      VALUES ($1, 1, 2, 'story', current_date, now(), 'Approved', 'A shareable story', 'Consent giver', now()) RETURNING entry_id`, [randomUUID()]);
+    const count = (html) => html.split('Make a Public Story').length - 1;
+    assert.equal(count(await (await request('/admin/field-entries', 'editor')).text()), 1);
+    assert.equal(count(await (await request(`/admin/field-entries/${entry.entry_id}`, 'admin')).text()), 1);
+    assert.equal(count(await (await request('/admin/field-entries', 'viewer')).text()), 0);
+    const dashboard = await (await request('/admin/site', 'editor')).text();
+    assert.ok(dashboard.includes('Ready to Share from the Field') && dashboard.includes('A shareable story'));
+    assert.ok(!(await (await request('/admin/site', 'viewer')).text()).includes('Ready to Share from the Field'));
+  } finally { await db.query('ROLLBACK TO SAVEPOINT share_story'); }
+});
+
+test('field entry photos appear in the Site Content photo picker and are copied into the library with consent', async () => {
+  await db.query('SAVEPOINT field_gallery');
+  try {
+    const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32, 7), Buffer.from([0xff, 0xd9])]);
+    const { rows: [entry] } = await db.query(`INSERT INTO srca.field_entries
+      (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, status, people_served)
+      VALUES ($1, 1, 2, 'people_served', current_date, now(), 'Pending review', 4) RETURNING entry_id`, [randomUUID()]);
+    const { rows: [photo] } = await db.query(`INSERT INTO srca.field_photos
+      (client_id, entry_id, photo_num, file_name, consent_by, consent_at, shows_children, guardian_consent, bytes)
+      VALUES ($1, $2, 1, 'gallery-test.jpg', 'Gallery consent giver', now(), TRUE, TRUE, $3) RETURNING photo_id`,
+    [randomUUID(), entry.entry_id, JPEG]);
+    const made = await request('/admin/site/new/story', 'editor', {
+      method: 'POST', body: new URLSearchParams({ _csrf: 'test-session-token', title: 'Gallery test story' }) });
+    assert.equal(made.status, 303);
+    const editorUrl = made.headers.get('location');
+    const page = await (await request(editorUrl, 'editor')).text();
+    assert.ok(page.includes('From field entries') && page.includes(`field:${photo.photo_id}`));
+    const rev = /name="rev" value="(\d+)"/.exec(page)[1];
+    const save = () => request(editorUrl, 'editor', { method: 'POST', headers: { Accept: 'application/json' },
+      body: new URLSearchParams({ _csrf: 'test-session-token', rev, title: 'Gallery test story', photo: `field:${photo.photo_id}`, photo_alt: 'Kids by the tank' }) });
+    const first = await save();
+    assert.equal(first.status, 200);
+    const { rows: media } = await db.query(`SELECT media_id, alt_text, consent_by, shows_people, shows_children, guardian_consent
+      FROM srca.site_media WHERE source_photo_id = $1`, [photo.photo_id]);
+    assert.equal(media.length, 1);
+    assert.deepEqual({ ...media[0], media_id: undefined }, { media_id: undefined, alt_text: 'Kids by the tank', consent_by: 'Gallery consent giver',
+      shows_people: true, shows_children: true, guardian_consent: true });
+    const { rows: [item] } = await db.query(`SELECT draft->>'photo' AS photo FROM srca.site_content WHERE content_id = $1`, [editorUrl.split('/').pop()]);
+    assert.equal(item.photo, `media:${media[0].media_id}`);
+    // Saving again (autosave still holds field:N) reuses the same library photo, and the picker now lists it under the library.
+    const again = await request(editorUrl, 'editor', { method: 'POST', headers: { Accept: 'application/json' },
+      body: new URLSearchParams({ _csrf: 'test-session-token', rev: String(Number(rev) + 1), title: 'Gallery test story', photo: `field:${photo.photo_id}`, photo_alt: 'Kids by the tank' }) });
+    assert.equal(again.status, 200);
+    assert.equal((await db.query('SELECT 1 FROM srca.site_media WHERE source_photo_id = $1', [photo.photo_id])).rowCount, 1);
+    const after = await (await request(editorUrl, 'editor')).text();
+    assert.ok(!after.includes(`field:${photo.photo_id}`) && after.includes(`media:${media[0].media_id}`));
+    // A withdrawn field photo is never offered.
+    await db.query('UPDATE srca.field_photos SET withdrawn_at = now() WHERE photo_id = $1', [photo.photo_id]);
+    await db.query('DELETE FROM srca.site_media WHERE source_photo_id = $1', [photo.photo_id]);
+    assert.ok(!(await (await request(editorUrl, 'editor')).text()).includes(`field:${photo.photo_id}`));
+  } finally { await db.query('ROLLBACK TO SAVEPOINT field_gallery'); }
+});
+
+test('home page field activity counts only approved reports from the last 30 days', async () => {
+  await db.query('SAVEPOINT field_activity');
+  try {
+    const { getFieldActivity } = require('../db/store');
+    const before = await getFieldActivity(db);
+    const { rows: [second] } = await db.query(`INSERT INTO srca.projects (project_id, pillar_id, slug, name, kind, summary, body, image)
+      SELECT max(project_id) + 1, 1, 'activity-test', 'Activity test', 'project', 'S', 'B', 'hero.jpg' FROM srca.projects RETURNING project_id`);
+    const add = (status, daysAgo, people, project = 1) => db.query(`INSERT INTO srca.field_entries
+      (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, status, people_served)
+      VALUES ($1, $2, 2, 'people_served', current_date - $3::int, now(), $4, $5)`, [randomUUID(), project, daysAgo, status, people]);
+    await add('Approved', 2, 12);
+    await add('Approved', 5, 8, second.project_id);
+    await add('Pending review', 1, 50);
+    await add('Rejected', 1, 50);
+    await add('Approved', 45, 50);
+    const after = await getFieldActivity(db);
+    assert.equal(after.visits - before.visits, 2);
+    assert.equal(after.people - before.people, 20);
+    assert.ok(after.projects >= 2 && after.days === 30);
+  } finally { await db.query('ROLLBACK TO SAVEPOINT field_activity'); }
+});
+
+test('admins and editors can withdraw story and photo consent; viewers cannot', async () => {
+  await db.query('SAVEPOINT withdraw_consent');
+  try {
+    const { rows: [entry] } = await db.query(`INSERT INTO srca.field_entries
+      (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, story, story_consent_by, story_consent_at)
+      VALUES ($1, 1, 2, 'story', current_date, now(), 'A private story', 'Consent giver', now()) RETURNING entry_id, client_id`, [randomUUID()]);
+    const { rows: [photo] } = await db.query(`INSERT INTO srca.field_photos (client_id, entry_id, photo_num, file_name, consent_by, consent_at)
+      VALUES ($1, $2, 1, 'withdraw-test.jpg', 'Photo consent giver', now()) RETURNING photo_id`, [randomUUID(), entry.entry_id]);
+    const page = await (await request(`/admin/field-entries/${entry.entry_id}`, 'editor')).text();
+    assert.ok(page.includes('Withdraw Story Consent') && page.includes('Withdraw Photo Consent'));
+    assert.ok(!(await (await request(`/admin/field-entries/${entry.entry_id}`, 'viewer')).text()).includes('Withdraw Story Consent'));
+    assert.equal((await postConsentForm(`/admin/field-entries/${entry.entry_id}/withdraw`, {}, 'viewer')).status, 403);
+    assert.equal((await postConsentForm(`/admin/field-entries/${entry.entry_id}/withdraw`, { photo_id: String(photo.photo_id) }, 'editor')).status, 302);
+    assert.equal((await postConsentForm(`/admin/field-entries/${entry.entry_id}/withdraw`, {}, 'admin')).status, 302);
+    const { rows: [state] } = await db.query(`SELECT e.story_withdrawn_at IS NOT NULL AS story, f.withdrawn_at IS NOT NULL AS photo
+      FROM srca.field_entries e JOIN srca.field_photos f USING (entry_id) WHERE e.entry_id = $1`, [entry.entry_id]);
+    assert.deepEqual(state, { story: true, photo: true });
+    assert.equal((await request('/admin/photos/withdraw-test.jpg')).status, 404);
+    const after = await (await request(`/admin/field-entries/${entry.entry_id}`)).text();
+    assert.ok(after.includes('Story consent withdrawn') && after.includes('consent withdrawn') && !after.includes('A private story'));
+    const actions = (await db.query(`SELECT action FROM srca.audit_log WHERE action LIKE '%consent_withdrawn' ORDER BY audit_id`)).rows.map(r => r.action);
+    assert.deepEqual(actions, ['photo_consent_withdrawn', 'story_consent_withdrawn']);
+  } finally { await db.query('ROLLBACK TO SAVEPOINT withdraw_consent'); }
+});
+
+
+test('the Impact Map uses only approved field reports, rounds GPS, and serves only consented photos', async () => {
+  const { mapFeed, mapPhoto, mapRegions } = require('../lib/publicWork');
+  const { listProjects } = require('../lib/projects');
+  await db.query('SAVEPOINT impact_map');
+  try {
+    await db.query("UPDATE srca.field_entries SET status = 'Rejected'"); // start from a clean map
+    await db.query(`INSERT INTO srca.projects (project_id, pillar_id, slug, name, kind, summary, body, image)
+      SELECT id, pillar_id, slug, slug, 'project', '', '', '' FROM srca.pillars,
+        (VALUES (901, 'water-shelter'), (902, 'cafe'), (903, 'farming')) AS s(id, slug) WHERE pillar_key = 'education'`);
+    const add = async (slug, status, lat, lng) => (await db.query(`INSERT INTO srca.field_entries
+        (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, status, latitude, longitude, people_served)
+      SELECT $1, project_id, 2, 'visit', current_date, now(), $2, $3, $4, 10 FROM srca.projects WHERE slug = $5 RETURNING entry_id`,
+    [randomUUID(), status, lat, lng, slug])).rows[0].entry_id;
+    const photo = async (entryId, withdrawn) => (await db.query(`INSERT INTO srca.field_photos
+        (client_id, entry_id, photo_num, file_name, consent_by, consent_at, bytes, withdrawn_at)
+      VALUES ($1, $2, (SELECT count(*) + 1 FROM srca.field_photos WHERE entry_id = $2), $3, 'Consent giver', now(), '\xffd8'::bytea, $4)
+      RETURNING photo_id`, [randomUUID(), entryId, randomUUID() + '.jpg', withdrawn ? new Date() : null])).rows[0].photo_id;
+
+    const approved = await add('water-shelter', 'Approved', -9.432187, 160.047114);
+    const shown = await photo(approved, false);
+    const withdrawn = await photo(approved, true);
+    await add('cafe', 'Approved', 40.25, -111.65);                // outside the Solomon Islands: GPS ignored
+    const pending = await photo(await add('farming', 'Pending review', -9.43, 160.1), false);
+
+    const feed = await mapFeed(db);
+    assert.deepEqual([...feed.keys()].sort(), ['cafe', 'water-shelter']);
+    assert.deepEqual(feed.get('water-shelter').gps, { lat: -9.43, lng: 160.05 }, 'rounded to about 1 km');
+    assert.deepEqual(feed.get('water-shelter').photos, [String(shown)]);
+    assert.equal(feed.get('cafe').gps, null);
+
+    const { regions } = mapRegions(await listProjects(db), feed);
+    const placed = regions.flatMap(r => r.projects.map(p => p.slug)).sort();
+    assert.deepEqual(placed, ['cafe', 'water-shelter'], 'farming has no approved report, so it is not on the map');
+
+    assert.ok(await mapPhoto(db, shown));
+    assert.equal(await mapPhoto(db, withdrawn), null);
+    assert.equal(await mapPhoto(db, pending), null);
+  } finally { await db.query('ROLLBACK TO SAVEPOINT impact_map'); }
 });

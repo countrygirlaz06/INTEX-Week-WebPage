@@ -1,19 +1,18 @@
 <%- include('partials/head', { page: 'about' }) %>
-<%- include('partials/pagehead', { heading: 'About SR&C', lead: 'A non-profit charitable association in the Solomon Islands, established in 2025 by a couple serving a mission there.' }) %>
+<%- include('partials/pagehead', { heading: 'About SR&C', lead: about.lead }) %>
 <div class="sec" style="padding-top:28px"><div class="g2" style="align-items:center">
   <div>
-    <h2 style="font-size:28px;margin-bottom:10px">Who we are</h2>
-    <p style="color:#33443f">Solomon Rise &amp; Care Association (SR&amp;C) was founded to bridge the gap between need and opportunity for Solomon Islands families. Today about 115 people work with SR&amp;C, almost all of them local, building water stations, repairing homes, supporting students and helping families earn a living.</p>
-    <p style="color:#33443f">Our work rests on dignity, faith and self-reliance. We do not give handouts that create dependency. We pay local crews, teach skills, and help people build the experience to run businesses of their own.</p>
-    <p><a class="btn" href="/businesses">See Our Businesses <%- icon('arrow', 16) %></a></p>
+    <h2 style="font-size:28px;margin-bottom:10px"><%= about.who_heading %></h2>
+    <% paragraphs(about.who_body).forEach(function (para) { %><p style="color:#33443f"><%= para %></p><% }) %>
+    <p><a class="btn" href="/#pillars">Explore Our Work <%- icon('arrow', 16) %></a></p>
   </div>
-  <img src="/assets/images/team.jpg" alt="The SR&amp;C team in the Honiara office" style="width:100%;border-radius:18px;max-height:360px;object-fit:cover">
+  <img src="<%= imageSrc(about.photo) %>" alt="<%= about.photo_alt %>" style="width:100%;border-radius:18px;max-height:360px;object-fit:cover">
 </div></div>
 <div class="sec" style="padding-top:8px">
   <h2>Our Three Pillars</h2>
   <div class="g3" style="margin-top:14px">
     <% pillars.forEach(function (p) { %>
-      <div class="card pillar"><img src="/assets/images/<%= p.image %>" alt="<%= p.alt %>"><div class="bd"><h3><%= p.label %></h3><p><%= p.text %></p></div></div>
+      <div class="card pillar"><img src="<%= imageSrc(p.pageImage) %>" alt="<%= p.pageAlt %>"><div class="bd"><h3><%= p.label %></h3><p><%= p.text %></p><a href="/our-work/<%= p.key %>">Learn More About <%= p.label %></a></div></div>
     <% }) %>
   </div>
 </div>

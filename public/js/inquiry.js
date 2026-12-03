@@ -120,6 +120,30 @@
     onEdit(event);
   });
 
+  // ---- call scheduler: one day at a time, with each time also shown in the visitor's own zone ----
+  var daySelect = document.getElementById('slotDay');
+  if (daySelect) {
+    var showDay = function () {
+      form.querySelectorAll('.slot-day').forEach(function (day) { day.hidden = day.dataset.day !== daySelect.value; });
+    };
+    daySelect.hidden = false;
+    form.querySelector('.slot-day-label').hidden = false;
+    form.querySelectorAll('.slot-day-name').forEach(function (name) { name.hidden = true; });
+    daySelect.addEventListener('change', showDay);
+    showDay();
+    try {
+      var zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (zone && zone !== 'Pacific/Guadalcanal') {
+        var fmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+        form.querySelectorAll('[data-local-time]').forEach(function (el) {
+          el.textContent = fmt.format(new Date(el.dataset.localTime)) + ' your time';
+        });
+        var note = form.querySelector('[data-local-zone]');
+        if (note) note.textContent = '. Your local time is shown under each one';
+      }
+    } catch (e) { /* older browsers: Solomon Islands times only */ }
+  }
+
   updateStates();
   updateVisibility();
 

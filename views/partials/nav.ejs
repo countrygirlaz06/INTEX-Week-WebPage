@@ -1,0 +1,62 @@
+<%# SR&C main header. Styles in public/css/redesign.css, behaviour in public/js/site-nav.js (both loaded in head.ejs). %>
+<% const chev = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+   const isStaff = page === 'admin' || (user && ['admin', 'editor', 'viewer'].includes(user.role_key)); %>
+<header class="sn" id="sn">
+  <div class="sn-in">
+    <% if (isStaff) { %><button class="mobile-staff-toggle" type="button" data-open-drawer="staff-menu" aria-label="Open staff navigation" aria-controls="staff-menu" aria-expanded="false" hidden><%- icon('menu', 22) %></button><% } %>
+    <a class="sn-brand" href="/">
+      <%- logo(40) %>
+      <span class="sn-brand-name">Solomon Rise <span>&amp; Care</span></span>
+    </a>
+    <button class="sn-burger" type="button" aria-expanded="false" aria-controls="sn-menu" aria-label="Open menu"><span></span><span></span><span></span></button>
+    <nav class="sn-menu" id="sn-menu" aria-label="Main">
+      <ul class="sn-links">
+        <li><a class="sn-lnk" href="/" data-match="/">Home</a></li>
+
+        <li class="sn-dd">
+          <button class="sn-lnk sn-dd-btn" type="button" aria-expanded="false" aria-controls="sn-work" data-match="/our-work /stories /news">Our Work <%- chev %></button>
+          <div class="sn-panel" id="sn-work"><ul class="sn-card">
+            <% pillars.forEach(function (p) { %><li><a href="/our-work/<%= p.key %>"><%= p.label %></a></li>
+            <% }) %><li><a href="/stories">Stories</a></li>
+            <li><a href="/news">News &amp; Updates</a></li>
+          </ul></div>
+        </li>
+
+        <li class="sn-dd right">
+          <button class="sn-lnk sn-dd-btn" type="button" aria-expanded="false" aria-controls="sn-about" data-match="/about /accountability /privacy">About <%- chev %></button>
+          <div class="sn-panel" id="sn-about"><ul class="sn-card">
+            <li><a href="/about">About SR&amp;C</a></li>
+            <li><a href="/about/founders">Our Founders</a></li>
+            <li><a href="/accountability">Accountability</a></li>
+            <li><a href="/privacy">Privacy Policy</a></li>
+          </ul></div>
+        </li>
+
+        <li><a class="sn-lnk" href="/impact-map" data-match="/impact-map">Impact Map</a></li>
+        <li><a class="sn-lnk sn-gold" href="/donate" data-match="/donate">Donate</a></li>
+        <li><a class="sn-lnk sn-donate" href="/inquiry" data-match="/inquiry">Inquire</a></li>
+
+        <% if (user) { %>
+        <li class="sn-dd right">
+          <button class="sn-lnk sn-dd-btn" type="button" aria-expanded="false" aria-controls="sn-account"<% if (roleTabs.length) { %> data-match="<%= roleTabs.map(t => t.href).join(' ') %>"<% } %>>My Account <%- chev %></button>
+          <div class="sn-panel" id="sn-account"><ul class="sn-card">
+            <li class="sn-who"><%= user.role_label %>: <%= user.full_name %></li>
+            <% roleTabs.forEach(function (t) { %><li><a href="<%= t.href %>"<% if (page === t.key) { %> class="on" aria-current="page"<% } %>><%= t.label %></a></li>
+            <% }) %><li><form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken() %>"><button type="submit">Log Out</button></form></li>
+          </ul></div>
+        </li>
+        <% } else { %>
+        <li class="sn-login"><a class="btn line" href="/login">Log In</a></li>
+        <% } %>
+      </ul>
+    </nav>
+  </div>
+  <% if (flash?.toast) { %>
+  <div class="reply-toast" data-reply-toast>
+    <span class="reply-toast-icon"><%- icon('check', 20) %></span>
+    <p role="status"><%= flash.text %></p>
+    <button class="icon-button" type="button" data-dismiss-reply-toast aria-label="Dismiss reply confirmation" hidden><%- icon('close', 18) %></button>
+  </div>
+  <script src="/assets/js/inquiry-reply-toast.js" defer></script>
+  <% } %>
+</header>

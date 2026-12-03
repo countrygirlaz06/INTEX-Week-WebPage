@@ -1,0 +1,11 @@
+<%# Three pillar photo cards for the home page. Content comes from `pillars` in site-content.js. %>
+<div class="pillar-cards">
+<% pillars.forEach(function (p) { %>
+  <article class="pillar-card">
+    <img src="<%= imageSrc(p.image) %>" alt="<%= p.alt %>" loading="lazy">
+    <div class="bd"><h3><%= p.label %></h3>
+      <p><%= p.text %></p>
+      <a class="textlink" href="/our-work/<%= p.key %>">Explore <%= p.label %> <%- icon('arrow', 16) %></a></div>
+  </article>
+<% }) %>
+</div>

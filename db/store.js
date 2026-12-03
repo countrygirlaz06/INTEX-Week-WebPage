@@ -1,6 +1,6 @@
 const { nameMatchesSql } = require('../lib/names');
 
-async function saveInquiry(pool, inquiry, assignedContact, submissionKey) {
+async function saveInquiry(pool, inquiry, assignedContact, submissionKey, callAt = null) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -11,9 +11,15 @@ async function saveInquiry(pool, inquiry, assignedContact, submissionKey) {
         country, state_province, university_program, giving_range, message, newsletter_opt_in,
         consent_to_contact, owner_id, submission_key
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-        -- owner: the site's named contact, if they have a staff account with that name
-        (SELECT u.user_id FROM srca.users u WHERE ${nameMatchesSql('u', '$17')} AND u.status <> 'disabled'
-          ORDER BY u.user_id LIMIT 1),
+        -- owner: a repeat submitter (same email) stays with whoever owns their latest inquiry, so
+        -- one person talks to one contact; otherwise the site's named contact, if they have a
+        -- staff account with that name
+        COALESCE(
+          (SELECT p.owner_id FROM srca.inquiries p JOIN srca.users o ON o.user_id = p.owner_id
+            WHERE lower(p.email) = lower($6::varchar) AND o.status = 'active'
+            ORDER BY p.received_at DESC, p.inquiry_id DESC LIMIT 1),
+          (SELECT u.user_id FROM srca.users u WHERE ${nameMatchesSql('u', '$17')} AND u.status <> 'disabled'
+            ORDER BY u.user_id LIMIT 1)),
         $18)
       ON CONFLICT (submission_key) DO NOTHING
       RETURNING inquiry_id`,
@@ -30,7 +36,7 @@ async function saveInquiry(pool, inquiry, assignedContact, submissionKey) {
     // A retry of the same form leaves the already committed inquiry intact.
     if (!result.rowCount) {
       await client.query('COMMIT');
-      return;
+      return null;
     }
 
     // the form sends keys ('education', 'funding'); the link tables hold the lookup ids
@@ -46,7 +52,14 @@ async function saveInquiry(pool, inquiry, assignedContact, submissionKey) {
       [id, inquiry.support],
     );
 
+    // A call time picked on the form. If someone else booked it a moment ago, the unique
+    // index refuses it and the whole inquiry rolls back so the visitor can choose again.
+    if (callAt) {
+      await client.query('INSERT INTO srca.appointments (inquiry_id, starts_at) VALUES ($1, $2)', [id, callAt]);
+    }
+
     await client.query('COMMIT');
+    return id;
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
     throw error;
@@ -67,7 +80,7 @@ async function getPublishedResults(pool) {
          FROM srca.field_entries e
          JOIN srca.projects p USING (project_id)
          JOIN srca.pillars pl USING (pillar_id)
-        WHERE e.status = 'Approved' AND e.story_withdrawn_at IS NULL
+        WHERE p.published AND e.status = 'Approved' AND e.story_withdrawn_at IS NULL
      ),
      latest_staff AS (
        SELECT DISTINCT ON (project_id) employees, entry_date
@@ -83,4 +96,55 @@ async function getPublishedResults(pool) {
   return Object.fromEntries(rows.filter((row) => row.total !== null).map((row) => [row.metric, row]));
 }
 
-module.exports = { saveInquiry, getPublishedResults };
+// Quick donation form. Retrying the same form (same submission_key) doesn't add a second row.
+// designation 'needed-most' has no pillar, so pillar_id stays NULL.
+async function savePledge(pool, pledge, submissionKey) {
+  const { rows } = await pool.query(
+    `INSERT INTO srca.donation_pledges (
+       submission_key, first_name, middle_name, last_name, email, phone, country, state_province,
+       amount_cents, frequency, pillar_id, note, newsletter_opt_in, consent_to_contact
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+       (SELECT pillar_id FROM srca.pillars WHERE pillar_key = $11), $12, $13, $14)
+     ON CONFLICT (submission_key) DO NOTHING
+     RETURNING pledge_id`,
+    [
+      submissionKey, pledge.firstName, pledge.middleName || null, pledge.lastName, pledge.email,
+      pledge.phone || null,
+      (pledge.country === 'Other' ? pledge.otherCountry : pledge.country) || null,
+      pledge.state || null, pledge.amountCents, pledge.frequency, pledge.designation,
+      pledge.note || null, pledge.newsletter, pledge.consent,
+    ],
+  );
+  return rows[0]?.pledge_id ?? null;
+}
+
+// Stripe Checkout session id for a pledge (shown to staff as "Payment ref").
+async function setPledgePaymentReference(pool, submissionKey, reference) {
+  await pool.query('UPDATE srca.donation_pledges SET payment_reference = $2 WHERE submission_key = $1', [submissionKey, reference]);
+}
+
+// Called by the Stripe webhook and the thank-you page; safe to run twice (only Pending rows change).
+// Returns the donor details when this call made the change, otherwise null, so whichever caller
+// gets there first sends the thank-you email and the other one doesn't.
+async function setPledgeStatusByReference(pool, reference, status) {
+  const { rows } = await pool.query(
+    `UPDATE srca.donation_pledges d SET status = $2, updated_at = now()
+      WHERE payment_reference = $1 AND status = 'Pending'
+      RETURNING d.first_name, d.email, d.amount_cents, d.frequency,
+        (SELECT label FROM srca.pillars p WHERE p.pillar_id = d.pillar_id) AS pillar_label`, [reference, status]);
+  return rows[0] || null;
+}
+
+// "From the field" on the home page: what approved field reports show for the last `days` days.
+// Counted as activity in a window (visits, people served at those visits, projects with work underway), so
+// nothing needs de-duplicating: someone served at two visits counts twice because two visits happened.
+async function getFieldActivity(pool, days = 30) {
+  const { rows } = await pool.query(
+    `SELECT count(*)::int AS visits, COALESCE(SUM(e.people_served), 0)::int AS people,
+            count(DISTINCT e.project_id)::int AS projects, MAX(e.entry_date)::text AS "asOf"
+       FROM srca.field_entries e JOIN srca.projects p USING (project_id)
+      WHERE p.published AND e.status = 'Approved' AND e.entry_date >= current_date - $1::int`, [days]);
+  return { days, ...rows[0] };
+}
+
+module.exports = { saveInquiry, savePledge, getPublishedResults, getFieldActivity, setPledgePaymentReference, setPledgeStatusByReference };

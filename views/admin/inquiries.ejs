@@ -17,26 +17,48 @@
 
   <div class="admin-content">
     <p class="admin-eyebrow">SR&amp;C / Conversations</p>
-    <h1>Inquiries</h1>
-    <p class="lead">
-      See who has reached out, their status, and who owns the conversation.
-      Open a name for contact details and the full message.
-    </p>
+    <div class="admin-heading"><div><h1>Inquiry CRM</h1><p class="lead">See who has reached out, their status, and who owns the conversation.</p></div><div class="admin-heading-actions"><%- include('_ai-button') %><% if (canExport) { %><a class="btn ghost" href="/admin/inquiries/export.csv<%= query %>" download>Export CSV</a><% } %><a class="btn ghost" href="/admin/inquiries<%= query %>">Refresh Inquiries</a></div></div>
+    <%- include('_ai-panel', { aiPage: 'inquiries' }) %>
+    <% if (overdueTotal && !filters.overdue) { %>
+      <p class="crm-alert" role="status">
+        <strong><%= overdueTotal %> <%= overdueTotal === 1 ? 'inquiry has' : 'inquiries have' %> had no response</strong>
+        for <%= businessDays %> business days or more.
+        <a href="/admin/inquiries?overdue=yes">Show <%= overdueTotal === 1 ? 'it' : 'them' %></a>
+      </p>
+    <% } %>
 
-    <form
-      class="card admin-filters"
-      method="get"
-      action="/admin/inquiries"
-    >
+    <form class="card admin-filters crm-filters" method="get" action="/admin/inquiries">
+      <div>
+        <label for="inquiry-q">Search</label>
+        <input id="inquiry-q" type="search" name="q" value="<%= filters.q %>" placeholder="Name, email or organization" maxlength="100">
+      </div>
+
+      <div>
+        <label for="inquiry-type">Type</label>
+        <select id="inquiry-type" name="type">
+          <option value="">All types</option>
+          <% Object.entries(inquiryTypes).forEach(function ([key, label]) { %>
+            <option value="<%= key %>" <%= filters.type === key ? 'selected' : '' %>><%= label %></option>
+          <% }) %>
+        </select>
+      </div>
+
       <div>
         <label for="inquiry-status">Status</label>
         <select id="inquiry-status" name="status">
           <option value="">All statuses</option>
           <% statuses.forEach(function (status) { %>
-            <option
-              value="<%= status %>"
-              <%= filters.status === status ? 'selected' : '' %>
-            ><%= status %></option>
+            <option value="<%= status %>" <%= filters.status === status ? 'selected' : '' %>><%= status %></option>
+          <% }) %>
+        </select>
+      </div>
+
+      <div>
+        <label for="inquiry-pillar">Pillar</label>
+        <select id="inquiry-pillar" name="pillar">
+          <option value="">All pillars</option>
+          <% pillars.forEach(function (p) { %>
+            <option value="<%= p.pillar_key %>" <%= filters.pillar === p.pillar_key ? 'selected' : '' %>><%= p.label %></option>
           <% }) %>
         </select>
       </div>
@@ -45,24 +67,20 @@
         <label for="inquiry-owner">Owner</label>
         <select id="inquiry-owner" name="owner">
           <option value="">All owners</option>
-          <option
-            value="unassigned"
-            <%= filters.owner === 'unassigned' ? 'selected' : '' %>
-          >Unassigned</option>
+          <option value="me" <%= filters.owner === 'me' ? 'selected' : '' %>>Mine</option>
+          <option value="unassigned" <%= filters.owner === 'unassigned' ? 'selected' : '' %>>Unassigned</option>
+          <% owners.forEach(function (o) { %>
+            <option value="<%= o.user_id %>" <%= filters.owner === String(o.user_id) ? 'selected' : '' %>><%= o.full_name %></option>
+          <% }) %>
         </select>
       </div>
 
-      <label class="admin-checkbox">
-        <input
-          type="checkbox"
-          name="open"
-          value="yes"
-          <%= filters.open ? 'checked' : '' %>
-        >
-        Exclude closed inquiries
-      </label>
+      <div class="crm-checks">
+        <label class="admin-checkbox"><input type="checkbox" name="open" value="yes" <%= filters.open ? 'checked' : '' %>> Exclude closed</label>
+        <label class="admin-checkbox"><input type="checkbox" name="overdue" value="yes" <%= filters.overdue ? 'checked' : '' %>> No response in <%= businessDays %> business days</label>
+      </div>
 
-      <button class="btn" type="submit">Apply filters</button>
+      <button class="btn" type="submit">Apply Filters</button>
       <a href="/admin/inquiries">Reset</a>
     </form>
 
@@ -70,18 +88,20 @@
       <p class="hint">
         Showing <%= inquiries.length %> of <%= total %> matching inquiries,
         newest first (up to 100). Times shown in Solomon Islands time.
+        <% if (canExport) { %><a href="/admin/inquiries/export.csv<%= query %>" download>Export all <%= total %> as CSV</a>.<% } %>
       </p>
 
       <% if (!inquiries.length) { %>
         <p class="admin-empty">
           No inquiries match these filters.
-          <a href="/admin/inquiries">View all inquiries</a>.
+          <a href="/admin/inquiries">View All Inquiries</a>.
         </p>
       <% } else { %>
-        <div class="tblwrap">
+        <div class="tblwrap" tabindex="0" role="region" aria-label="Inquiries table">
           <table>
             <thead>
               <tr>
+                <th scope="col"><span class="sr-only">View inquiry</span></th>
                 <th scope="col">Contact</th>
                 <th scope="col">Type</th>
                 <th scope="col">Received</th>
@@ -92,7 +112,10 @@
 
             <tbody>
               <% inquiries.forEach(function (inquiry) { %>
-                <tr style="vertical-align:top">
+                <tr id="inquiry-<%= inquiry.inquiry_id %>" style="vertical-align:top">
+                  <td class="inquiry-open-cell">
+                    <a href="/admin/inquiries/<%= inquiry.inquiry_id %>" aria-label="View inquiry for <%= inquiry.contact_name %>">View</a>
+                  </td>
                   <th scope="row">
                     <details>
                       <summary style="cursor:pointer;font-weight:600">
@@ -149,6 +172,11 @@
                         <%= inquiry.organization %>
                       </small>
                     <% } %>
+                    <span class="crm-flags">
+                      <a class="crm-open" href="/admin/inquiries/<%= inquiry.inquiry_id %>">Open record</a>
+                      <% if (inquiry.same_email > 1) { %><a class="tag crm-repeat" href="/admin/inquiries?q=<%= encodeURIComponent(inquiry.email) %>" title="All inquiries from <%= inquiry.email %>"><%= inquiry.same_email %> from this email</a><% } %>
+                      <% if (inquiry.note_count) { %><span class="tag"><%= inquiry.note_count %> <%= inquiry.note_count === 1 ? 'note' : 'notes' %></span><% } %>
+                    </span>
                   </th>
 
                   <td>
@@ -159,8 +187,26 @@
                     <span class="<%= statusClass(inquiry.status) %>">
                       <%= inquiry.status %>
                     </span>
+                    <% if (inquiry.overdue) { %><span class="tag crm-overdue">No response <%= businessDays %>+ business days</span><% } %>
                   </td>
-                  <td><%= inquiry.owner || 'Unassigned' %></td>
+                  <td>
+                    <% if (canEdit) { %>
+                      <form class="owner-form" method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+                        <input type="hidden" name="from" value="list">
+                        <% ['status', 'type', 'pillar', 'owner', 'q'].forEach(function (key) { if (filters[key]) { %><input type="hidden" name="<%= key %>" value="<%= filters[key] %>"><% } }) %>
+                        <% if (filters.open) { %><input type="hidden" name="open" value="yes"><% } %>
+                        <% if (filters.overdue) { %><input type="hidden" name="overdue" value="yes"><% } %>
+                        <select name="owner_id" aria-label="Owner for <%= inquiry.contact_name %>" data-autosave>
+                          <option value="">Unassigned</option>
+                          <% owners.forEach(function (o) { %><option value="<%= o.user_id %>" <%= String(inquiry.owner_id) === String(o.user_id) ? 'selected' : '' %>><%= o.full_name %></option><% }) %>
+                        </select>
+                        <button class="linkbtn" type="submit">Save</button>
+                      </form>
+                    <% } else { %>
+                      <%= inquiry.owner || 'Unassigned' %>
+                    <% } %>
+                  </td>
                 </tr>
               <% }) %>
             </tbody>
@@ -171,4 +217,5 @@
   </div>
 </div>
 
+<script src="/assets/js/inquiry-owner.js" defer></script>
 <%- include('../partials/footer') %>

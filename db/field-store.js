@@ -93,7 +93,9 @@ function createFieldStore(pool) {
   async function addEntry(row) {
     if (pool) {
       if (await getEntry(row.client_id)) return { duplicate: true, entry: await getEntry(row.client_id) };
-      const recordedBy = await staffId(row.recorded_by);
+      // recorded_by_id comes from the phone's device key (field.js); the
+      // typed-name lookup is only for the no-login demo mode
+      const recordedBy = row.recorded_by_id ?? await staffId(row.recorded_by);
       const values = {
         client_id: row.client_id,
         project_id: await projectId(row.project),
@@ -160,7 +162,7 @@ function createFieldStore(pool) {
                 updated_at = now(), updated_by = $${n + 1}, last_edit_id = $${n + 2}, status = 'Pending review',
                 reviewed_by = NULL, reviewed_at = NULL
           WHERE client_id = $${n + 3} AND version = $${n + 4}`,
-        [...Object.values(values), await staffId(updatedBy), editId, clientId, baseVersion],
+        [...Object.values(values), updatedBy?.id ?? await staffId(updatedBy), editId, clientId, baseVersion],
       );
       const entry = await getEntry(clientId);
       if (!entry) return { missing: true };
@@ -172,7 +174,7 @@ function createFieldStore(pool) {
     if (e.last_edit_id === editId) return { ok: true, entry: await getEntry(clientId) };
     if (e.version !== baseVersion) return { conflict: true, entry: await getEntry(clientId) };
     cols.forEach((c) => { e[c] = fields[c]; });
-    Object.assign(e, { version: e.version + 1, updated_at: new Date(), updated_by: updatedBy, last_edit_id: editId, status: 'Pending review' });
+    Object.assign(e, { version: e.version + 1, updated_at: new Date(), updated_by: updatedBy?.name ?? updatedBy, last_edit_id: editId, status: 'Pending review' });
     return { ok: true, entry: await getEntry(clientId) };
   }
 
@@ -221,19 +223,19 @@ function createFieldStore(pool) {
     if (pool) {
       const { rowCount } = await pool.query(
         `INSERT INTO srca.field_photos
-           (client_id, entry_id, photo_num, file_name, consent_by, consent_at, shows_children, guardian_consent)
+           (client_id, entry_id, photo_num, file_name, consent_by, consent_at, shows_children, guardian_consent, bytes)
          SELECT $1, e.entry_id,
                 COALESCE((SELECT max(f.photo_num) FROM srca.field_photos f WHERE f.entry_id = e.entry_id), 0) + 1,
-                $3, $4, $5, $6, $7
+                $3, $4, $5, $6, $7, $8
            FROM srca.field_entries e WHERE e.client_id = $2
          ON CONFLICT (client_id) DO NOTHING`,
         [row.client_id, row.entry_client_id, row.file_name, row.consent_by, row.consent_at,
-          row.shows_children, row.guardian_consent],
+          row.shows_children, row.guardian_consent, row.bytes],
       );
       return { duplicate: rowCount === 0 };
     }
     if (mem.photos.some((p) => p.client_id === row.client_id)) return { duplicate: true };
-    mem.photos.push({ id: mem.nextPhoto++, ...row, received_at: new Date() });
+    mem.photos.push({ id: mem.nextPhoto++, ...row, has_file: Boolean(row.bytes), received_at: new Date() });
     return { duplicate: false };
   }
 
@@ -244,7 +246,8 @@ function createFieldStore(pool) {
     if (pool) {
       entries = (await pool.query(`${ENTRY_SELECT} ORDER BY e.received_at DESC`)).rows;
       photos = (await pool.query(
-        `SELECT f.*, f.photo_id AS id, e.client_id AS entry_client_id
+        `SELECT f.photo_id, f.client_id, f.entry_id, f.photo_num, f.file_name, f.consent_by, f.consent_at, f.shows_children,
+                  f.guardian_consent, f.withdrawn_at, f.received_at, f.bytes IS NOT NULL AS has_file, f.photo_id AS id, e.client_id AS entry_client_id
            FROM srca.field_photos f JOIN srca.field_entries e USING (entry_id)
           ORDER BY f.entry_id, f.photo_num`,
       )).rows;
@@ -260,7 +263,8 @@ function createFieldStore(pool) {
     if (pool) {
       const entry = (await pool.query(`${ENTRY_SELECT} WHERE e.entry_id = $1`, [id])).rows[0];
       if (!entry) return null;
-      const photos = (await pool.query(`SELECT f.*, f.photo_id AS id FROM srca.field_photos f
+      const photos = (await pool.query(`SELECT f.photo_id, f.client_id, f.entry_id, f.photo_num, f.file_name, f.consent_by, f.consent_at, f.shows_children,
+                  f.guardian_consent, f.withdrawn_at, f.received_at, f.bytes IS NOT NULL AS has_file, f.photo_id AS id FROM srca.field_photos f
         WHERE f.entry_id = $1 ORDER BY f.photo_num`, [id])).rows;
       return { ...entry, photos };
     }
@@ -268,9 +272,78 @@ function createFieldStore(pool) {
     return entry ? { ...entry, photos: mem.photos.filter(p => p.entry_client_id === entry.client_id) } : null;
   }
 
+  // Staff review: mark an entry Approved or Rejected (or back to Pending review).
+  // Bumps updated_at so phones pull the new status on their next sync.
+  async function reviewEntry(id, status, reviewerId) {
+    if (pool) {
+      const { rows } = await pool.query(
+        `UPDATE srca.field_entries e SET status = $2,
+                reviewed_by = CASE WHEN $2 = 'Pending review' THEN NULL ELSE $3::bigint END,
+                reviewed_at = CASE WHEN $2 = 'Pending review' THEN NULL ELSE now() END,
+                updated_at = now()
+           FROM (SELECT status FROM srca.field_entries WHERE entry_id = $1 FOR UPDATE) old
+          WHERE e.entry_id = $1
+          RETURNING old.status AS old_status`,
+        [id, status, reviewerId],
+      );
+      return rows[0] || null;
+    }
+    const entry = mem.entries.find((e) => String(e.id) === String(id));
+    if (!entry) return null;
+    const oldStatus = entry.status;
+    Object.assign(entry, { status, reviewed_at: status === 'Pending review' ? null : new Date(), updated_at: new Date() });
+    return { old_status: oldStatus };
+  }
+
+  // Consent withdrawn: the story or photo comes off the public site and is hidden in the admin
+  // area. The consent record (who agreed and when) is kept. Returns false if nothing changed.
+  async function withdrawStory(id) {
+    if (pool) {
+      const { rowCount } = await pool.query(`UPDATE srca.field_entries SET story_withdrawn_at = now()
+        WHERE entry_id = $1 AND entry_type = 'story' AND story_withdrawn_at IS NULL`, [id]);
+      return rowCount > 0;
+    }
+    const entry = mem.entries.find((e) => String(e.id) === String(id) && e.entry_type === 'story' && !e.story_withdrawn_at);
+    if (entry) entry.story_withdrawn_at = new Date();
+    return Boolean(entry);
+  }
+
+  async function withdrawPhoto(entryId, photoId) {
+    if (pool) {
+      const { rowCount } = await pool.query(`UPDATE srca.field_photos SET withdrawn_at = now()
+        WHERE photo_id = $1 AND entry_id = $2 AND withdrawn_at IS NULL`, [photoId, entryId]);
+      return rowCount > 0;
+    }
+    const entry = mem.entries.find((e) => String(e.id) === String(entryId));
+    const photo = entry && mem.photos.find((p) => String(p.id) === String(photoId) && p.entry_client_id === entry.client_id && !p.withdrawn_at);
+    if (photo) photo.withdrawn_at = new Date();
+    return Boolean(photo);
+  }
+
+  async function photoWithdrawn(fileName) {
+    if (pool) {
+      const { rows } = await pool.query('SELECT withdrawn_at FROM srca.field_photos WHERE file_name = $1', [fileName]);
+      return Boolean(rows[0]?.withdrawn_at);
+    }
+    return Boolean(mem.photos.find((p) => p.file_name === fileName)?.withdrawn_at);
+  }
+
+  // The JPEG for /admin/photos/<file>, or null (unknown, withdrawn, or received before photos
+  // were kept in the database).
+  async function photoBytes(fileName) {
+    if (pool) {
+      const { rows } = await pool.query(
+        'SELECT bytes FROM srca.field_photos WHERE file_name = $1 AND withdrawn_at IS NULL', [fileName]);
+      return rows[0]?.bytes || null;
+    }
+    const photo = mem.photos.find((p) => p.file_name === fileName && !p.withdrawn_at);
+    return photo?.bytes || null;
+  }
+
   return {
+    reviewEntry, withdrawStory, withdrawPhoto, photoWithdrawn, photoBytes,
     getEntry, addEntry, updateEntry, listChanged, entryExists, photoExists, addPhoto, listEntries, getAdminEntry, mode,
   };
 }
 
-module.exports = { createFieldStore, EDITABLE };
+module.exports = { createFieldStore, EDITABLE, FIELD_ROLES };

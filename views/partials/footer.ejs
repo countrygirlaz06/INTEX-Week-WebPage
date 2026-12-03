@@ -1,10 +1,87 @@
 </main>
-<footer class="foot"><div class="fw">
-  <div><div style="display:flex;gap:10px;align-items:center;margin-bottom:10px"><%- logo(36, '#ffffff', '#f2c879') %><b style="font:700 22px Lora,serif;color:#fff">SR&amp;C</b></div><p><%= org.tagline %></p></div>
-  <div><h2>Visit</h2><p><%- org.address.join('<br>') %></p></div>
-  <div><h2>Contact</h2><p><%= org.phones %></p><p><%= contact.email %></p></div>
-  <div><h2>Legal</h2><p><%= org.legal %></p></div>
-</div></footer>
+<footer class="foot">
+  <div class="fw">
+    <nav class="footer-grid footer-section" aria-label="Footer">
+      <div>
+        <h2>Take Action</h2>
+        <ul>
+          <li><a href="/donate">Donate</a></li>
+          <li><a href="/inquiry?type=donor">Ask About Giving</a></li>
+          <li><a href="/inquiry?type=university">University Partnerships</a></li>
+          <li><a href="/inquiry?type=business">Business Partnerships</a></li>
+          <li><a href="/#involved-title">All Ways to Help</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Our Work</h2>
+        <ul>
+          <% pillars.forEach(function (pillar) { %>
+          <li><a href="/our-work/<%= pillar.key %>"><%= pillar.label %></a></li>
+          <% }) %>
+          <li><a href="/our-work#job-creation">Our Businesses</a></li>
+          <li><a href="/impact-map">Impact Map</a></li>
+          <li><a href="/stories">Stories</a></li>
+          <li><a href="/news">News &amp; Updates</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Get to Know Us</h2>
+        <ul>
+          <li><a href="/about">Our Story</a></li>
+          <li><a href="/about/founders">Our Founders</a></li>
+          <li><a href="/our-work">All Our Work</a></li>
+          <li><a href="/accountability">Accountability</a></li>
+          <li><a href="/inquiry?type=funder&amp;source=about">Request Financial Documents</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Connect</h2>
+        <ul>
+          <li><a href="#footer-contact">Contact Us</a></li>
+          <li><a href="/inquiry">Send an Inquiry</a></li>
+          <li><a href="/login"><%= user ? 'My Account' : 'Log In' %></a></li>
+        </ul>
+      </div>
+    </nav>
+
+    <div class="footer-section footer-bottom">
+      <div>
+        <a class="footer-wordmark" href="/"><%- logo(44) %><span>Solomon Rise &amp; Care</span></a>
+        <p>&copy; <%= new Date().getFullYear() %> <%= org.name %>. <%= org.legal %>.</p>
+        <a class="footer-privacy" href="/privacy">Privacy Notice</a>
+      </div>
+      <div id="footer-contact">
+        <h2>Contact Information</h2>
+        <address>
+          <dl class="footer-contact-details">
+            <div>
+              <dt>Office address</dt>
+              <dd><%= org.address[0] %><br><%= org.address[1] %></dd>
+            </div>
+            <div>
+              <dt>Mailing address</dt>
+              <dd><%= org.address[2] %><br><%= org.address[1] %></dd>
+            </div>
+            <div>
+              <dt>Phone</dt>
+              <dd>
+                <ul>
+                  <% org.phones.split(' or ').forEach(function (phone) { %>
+                  <li><a href="tel:<%= phone.replace(/\s/g, '') %>"><%= phone %></a></li>
+                  <% }) %>
+                </ul>
+              </dd>
+            </div>
+            <div>
+              <dt>Email</dt>
+              <dd><a href="mailto:<%= org.email %>"><%= org.email %></a></dd>
+            </div>
+          </dl>
+        </address>
+      </div>
+    </div>
+  </div>
+</footer>
 </div>
 <script src="/assets/js/navigation.js" defer></script>
 </body>

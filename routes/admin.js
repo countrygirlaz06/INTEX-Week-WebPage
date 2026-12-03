@@ -1,6 +1,8 @@
 // Admin area: create accounts, choose each person's account type, disable, resend invitations.
 // Admins can change things. Editors and viewers can look but not change (read-only).
-const { Router } = require('express');
+const { randomUUID } = require('node:crypto');
+const { Router, json } = require('express');
+const { rateLimit } = require('express-rate-limit');
 const passwords = require('../lib/passwords');
 const mailer = require('../lib/mailer');
 const { audit } = require('../lib/audit');
@@ -8,13 +10,21 @@ const { roleKeys, ROLE_INFO } = require('../lib/roles');
 const { recentInquiryContacts } = require('../lib/inquirySource');
 const { withTransaction } = require('../lib/db');
 const dashboard = require('../lib/adminOverview');
+const crm = require('../lib/crm');
 const users = require('../lib/adminUsers');
-const { inquiryTypes } = require('../site-content');
+const schedule = require('../lib/schedule');
+const { inquiryTypes, contact } = require('../site-content');
+const { readInquiry, validateInquiry, regions } = require('../inquiries');
+const { createInquiryDrafter } = require('../lib/adminAi');
+const { claimReply, readReply, replyLimits, validReplyKey, validRecipient } = require('../lib/inquiryReplies');
 
 const INVITE_HOURS = 72;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PLEDGE_STATUSES = ['Pending', 'Received', 'Cancelled']; // must match donation_pledges.status in db/schema.sql
 
-module.exports = function adminRoutes({ pool, auth, csrf }) {
+module.exports = function adminRoutes({
+  pool, auth, csrf, draftInquiryReply = createInquiryDrafter(), inquiryMailer = mailer,
+}) {
   const router = Router();
   if (!pool) return router;
 
@@ -30,16 +40,39 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
 
   router.use('/admin', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
+    res.locals.callWhen = (value) => (value ? schedule.whenLabel(new Date(value)) : '');
     res.locals.adminWhen = (value) => value ? new Date(value).toLocaleString('en-GB', {
       timeZone: 'Pacific/Guadalcanal', dateStyle: 'medium', timeStyle: 'short',
     }) : 'No entries yet';
     next();
   });
 
+  // Sidebar notifications: New inquiries this person hasn't opened yet, and the newest few to list.
+  // Opening an inquiry is recorded first, so it is already off the bell on the page that shows it.
+  router.use('/admin', async (req, res, next) => {
+    try {
+      if (!req.user) return next();
+      const opened = req.method === 'GET' && /^\/inquiries\/([1-9]\d{0,18})$/.exec(req.path);
+      if (opened && BigInt(opened[1]) <= 9223372036854775807n) {
+        await dashboard.markInquirySeen(pool, req.user.user_id, opened[1]);
+      }
+      const [count, recent] = await Promise.all([
+        dashboard.unseenInquiryCount(pool, req.user.user_id),
+        dashboard.newInquiries(pool, req.user.user_id, 5),
+      ]);
+      res.locals.newInquiryCount = count;
+      res.locals.newInquiries = recent;
+    } catch (err) {
+      res.locals.newInquiryCount = 0;
+      res.locals.newInquiries = [];
+    }
+    next();
+  });
+
   router.get('/admin', viewers, async (req, res) => {
+    const [data, siteWaiting] = await Promise.all([dashboard.overview(pool), require('../lib/siteContent').waitingCount(pool)]);
     res.render('admin/overview', {
-      page: 'admin', section: 'overview', title: 'Overview | SR&C Admin',
-      ...(await dashboard.overview(pool)),
+      page: 'admin', section: 'overview', title: 'Overview | SR&C Admin', ...data, siteWaiting,
     });
   });
 
@@ -133,36 +166,426 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     return res.redirect(`/admin/users${users.queryString(filters)}`);
   });
 
+  // CRM filters accept only known inquiry types and pillar keys.
+  async function crmFilters(source) {
+    const { rows: pillars } = await pool.query('SELECT pillar_key, label FROM srca.pillars ORDER BY pillar_id');
+    const filters = dashboard.inquiryFilters(source, { types: Object.keys(inquiryTypes), pillars: pillars.map((p) => p.pillar_key) });
+    return { filters, pillars };
+  }
+  // Admins and editors keep the conversation going (notes, extra contacts); viewers only read.
+  const noteTakers = auth.requireRole('admin', 'editor');
+  const canNote = (user) => ['admin', 'editor'].includes(user.role_key);
+
   router.get('/admin/inquiries', viewers, async (req, res) => {
-    const filters = dashboard.inquiryFilters(req.query);
+    const { filters, pillars } = await crmFilters(req.query);
     res.render('admin/inquiries', {
-      page: 'admin', section: 'inquiries', title: 'Inquiries | SR&C Admin',
-      filters, statuses: dashboard.INQUIRY_STATUSES, inquiryTypes, ...(await dashboard.inquiryList(pool, filters)),
+      page: 'admin', section: 'inquiries', title: 'Inquiry CRM | SR&C Admin',
+      filters, statuses: dashboard.INQUIRY_STATUSES, inquiryTypes, pillars,
+      ...(await dashboard.inquiryList(pool, filters, req.user.user_id)),
+      query: dashboard.inquiryQuery(filters), businessDays: dashboard.BUSINESS_DAYS,
+      canEdit: req.user.role_key === 'admin', canExport: req.user.role_key === 'admin',
+      owners: await dashboard.inquiryOwners(pool),
     });
   });
+
+  // CSV export of the CRM, admins only (brief). Uses the same filters as the list, with no
+  // 100-row limit, and records who exported what in the activity log.
+  router.get('/admin/inquiries/export.csv', adminOnly, async (req, res) => {
+    const { filters } = await crmFilters(req.query);
+    const rows = await crm.exportRows(pool, filters, req.user.user_id);
+    const activeFilters = Object.fromEntries(Object.entries(filters).filter(([, v]) => v));
+    await audit(pool, req, 'crm_exported', null, { rows: rows.length, filters: activeFilters });
+    const stamp = new Date().toLocaleDateString('en-CA', { timeZone: 'Pacific/Guadalcanal' });
+    res.set({
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="srca-inquiries-${stamp}.csv"`,
+    });
+    res.send(crm.toCsv(rows, inquiryTypes));
+  });
+
+  // Validate as text first: bigint IDs must not lose precision in JavaScript.
+  const validRecordId = (id) => /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
+  const loadInquiry = (id) => validRecordId(id) ? dashboard.inquiryDetail(pool, id) : null;
+  const missingInquiry = (res) => res.status(404).render('error', {
+    page: 'admin', title: 'Inquiry not found', message: 'This inquiry could not be found.',
+  });
+  async function renderInquiry(req, res, inquiry, { status = 200, reply, crmForm } = {}) {
+    const canEdit = req.user.role_key === 'admin';
+    const id = inquiry.inquiry_id;
+    const [notes, contacts, related] = await Promise.all([crm.notes(pool, id), crm.contacts(pool, id), crm.related(pool, id)]);
+    return res.status(status).render('admin/inquiry', {
+      page: 'admin', section: 'inquiries', title: 'Inquiry | SR&C Admin', inquiry,
+      statuses: dashboard.INQUIRY_STATUSES, canEdit,
+      owners: canEdit ? await dashboard.inquiryOwners(pool) : [],
+      canReply: canEdit && inquiry.consent_to_contact && validRecipient(inquiry.email),
+      canSendReply: canEdit && inquiryMailer.configured(),
+      reply: { subject: '', body: '', error: '', key: randomUUID(), locked: false, ...reply },
+      replyLimits,
+      // CRM: staff notes, extra contacts and other inquiries from the same email.
+      notes, contacts, related, inquiryTypes, canNote: canNote(req.user), noteMax: crm.NOTE_MAX,
+      contactErrors: {}, contactValues: {}, noteError: '', noteValue: '', businessDays: dashboard.BUSINESS_DAYS,
+      ...crmForm,
+    });
+  }
 
   router.get('/admin/inquiries/:id', viewers, async (req, res) => {
-    const id = req.params.id;
-    // Validate as text first: bigint IDs must not lose precision in JavaScript.
-    const validId = /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
-    const inquiry = validId ? await dashboard.inquiryDetail(pool, id) : null;
-    if (!inquiry) return res.status(404).render('error', {
-      page: 'admin', title: 'Inquiry not found', message: 'This inquiry could not be found.',
+    const inquiry = await loadInquiry(req.params.id);
+    return inquiry ? renderInquiry(req, res, inquiry) : missingInquiry(res);
+  });
+
+  router.post('/admin/inquiries/:id/reply/draft', adminOnly, json({ limit: '2kb' }), csrf.verify,
+    rateLimit({ windowMs: 5 * 60 * 1000, limit: 12, keyGenerator: req => String(req.user.user_id),
+      standardHeaders: 'draft-8', legacyHeaders: false,
+      handler: (req, res) => res.status(429).json({ error: 'Please wait a few minutes before generating more drafts.' }) }),
+    async (req, res) => {
+      const inquiry = await loadInquiry(req.params.id);
+      if (!inquiry) return res.status(404).json({ error: 'This inquiry could not be found.' });
+      if (!inquiry.consent_to_contact || !validRecipient(inquiry.email)) {
+        return res.status(422).json({ error: 'This inquiry needs a valid email address and permission to contact.' });
+      }
+      try {
+        return res.json(await draftInquiryReply(inquiry));
+      } catch (error) {
+        if (!error.status) console.error('Could not draft inquiry reply', error.code || error.name);
+        return res.status(error.status || 500).json({ error: error.status ? error.message : 'Could not generate a draft. Please try again.' });
+      }
     });
-    res.render('admin/inquiry', {
-      page: 'admin', section: 'inquiries', title: 'Inquiry | SR&C Admin', inquiry,
+
+  router.post('/admin/inquiries/:id/reply', adminOnly, csrf.verify, async (req, res) => {
+    const id = req.params.id;
+    const inquiry = await loadInquiry(id);
+    if (!inquiry) return missingInquiry(res);
+    const { subject, body, error } = readReply(req.body || {});
+    const { reply_key: key, recipient } = req.body || {};
+    const validKey = validReplyKey(key);
+    const failReply = (status, error, { current = inquiry, locked = false } = {}) => renderInquiry(req, res, current, {
+      status, reply: { subject, body, error, key: validKey ? key : randomUUID(), locked },
+    });
+    if (error || !validKey) return failReply(422, error || 'Review the reply and try sending again.');
+    if (!inquiryMailer.configured()) return failReply(503, 'Email sending is unavailable. Ask an administrator to check the email configuration.');
+
+    const claim = await claimReply(pool, req, id, key, recipient);
+    if (claim === 'missing') return missingInquiry(res);
+    if (claim === 'changed' || claim === 'unavailable') {
+      const current = await loadInquiry(id);
+      if (!current) return missingInquiry(res);
+      return failReply(409, 'The contact details changed. Review the current email address before sending.', { current });
+    }
+    if (claim === 'duplicate') return failReply(409, 'This reply has already been submitted. Check the activity log before sending another reply.', { locked: true });
+
+    let result;
+    try {
+      result = await inquiryMailer.send({ address: recipient }, { subject, text: body }, { replyTo: contact.email });
+      if (!result.delivered) throw new Error('Email not accepted');
+    } catch (error) {
+      console.error('Could not confirm inquiry reply send', error.code || error.name);
+      await audit(pool, req, 'inquiry_reply_unconfirmed', null, { inquiry_id: id });
+      return failReply(502, 'The email service could not confirm this send. Check with your team before sending the reply again.', { locked: true });
+    }
+    await audit(pool, req, 'inquiry_reply_sent', null, {
+      inquiry_id: id, mail_provider: result.provider, message_id: result.messageId,
+    });
+    req.session.flash = {
+      type: 'ok', toast: true, text: result.provider === 'ses'
+        ? 'Amazon SES accepted the reply for delivery.'
+        : 'Reply sent to the email service.',
+    };
+    return res.redirect(303, `/admin/inquiries/${id}#inquiry-reply`);
+  });
+
+  // Admins correct what was submitted on the inquiry form (same fields and checks as the public form).
+  const renderInquiryEdit = (res, { status = 200, inquiryId, values, errors = {} }) => res.status(status).render('admin/inquiry-edit', {
+    page: 'admin', section: 'inquiries', title: 'Edit Inquiry | SR&C Admin', inquiryId, values, errors, regions,
+  });
+
+  router.get('/admin/inquiries/:id/edit', adminOnly, async (req, res) => {
+    const id = req.params.id;
+    const loaded = validRecordId(id) ? await dashboard.inquiryFormValues(pool, id) : null;
+    if (!loaded) return missingInquiry(res);
+    return renderInquiryEdit(res, { inquiryId: id, values: loaded.values });
+  });
+
+  router.post('/admin/inquiries/:id/edit', adminOnly, csrf.verify, async (req, res) => {
+    const id = req.params.id;
+    if (!validRecordId(id)) return missingInquiry(res);
+    const values = readInquiry({ ...req.body, consent: 'yes' }); // consent was given on the original form
+    const errors = validateInquiry(values);
+    if (Object.keys(errors).length) return renderInquiryEdit(res, { status: 422, inquiryId: id, values, errors });
+    const changed = await withTransaction(pool, async (client) => {
+      await client.query('SELECT 1 FROM srca.inquiries WHERE inquiry_id = $1 FOR UPDATE', [id]);
+      const before = await dashboard.inquiryFormValues(client, id);
+      if (!before) return null;
+      return dashboard.updateInquiryDetails(client, id, before, values);
+    });
+    if (!changed) return missingInquiry(res);
+    if (changed.length) await audit(pool, req, 'inquiry_edited', null, { inquiry_id: id, fields: changed });
+    req.session.flash = { type: 'ok', text: changed.length ? 'Inquiry details saved.' : 'No changes to save.' };
+    return res.redirect(`/admin/inquiries/${id}`);
+  });
+
+  // Re-show the inquiry page with a form error (note or contact) instead of losing what was typed.
+  async function inquiryWithError(req, res, id, crmForm) {
+    const inquiry = await loadInquiry(id);
+    return inquiry ? renderInquiry(req, res, inquiry, { status: 422, crmForm }) : missingInquiry(res);
+  }
+
+  // Staff notes on an inquiry (calls, emails, next steps). Internal only.
+  router.post('/admin/inquiries/:id/notes', noteTakers, csrf.verify, async (req, res) => {
+    const id = req.params.id;
+    if (!validRecordId(id)) return missingInquiry(res);
+    const note = crm.readNote(req.body);
+    if (note.error) return inquiryWithError(req, res, id, { noteError: note.error, noteValue: String(req.body.note || '').slice(0, crm.NOTE_MAX + 200) });
+    const noteId = await crm.addNote(pool, id, req.user.user_id, note.text);
+    if (!noteId) return missingInquiry(res);
+    await audit(pool, req, 'inquiry_note_added', null, { inquiry_id: id, note_id: noteId });
+    req.session.flash = { type: 'ok', text: 'Note added.' };
+    return res.redirect(`/admin/inquiries/${id}#notes`);
+  });
+
+  router.post('/admin/inquiries/:id/notes/:noteId/delete', noteTakers, csrf.verify, async (req, res) => {
+    const { id, noteId } = req.params;
+    if (!validRecordId(id) || !validRecordId(noteId)) return missingInquiry(res);
+    const removed = await crm.deleteNote(pool, id, noteId, req.user);
+    if (removed) await audit(pool, req, 'inquiry_note_deleted', null, { inquiry_id: id, note_id: noteId, preview: removed.preview });
+    req.session.flash = removed ? { type: 'ok', text: 'Note deleted.' } : { type: 'err', text: 'Only the person who wrote a note, or an admin, can delete it.' };
+    return res.redirect(`/admin/inquiries/${id}#notes`);
+  });
+
+  // More people at the same organization, beyond whoever filled in the form.
+  router.post('/admin/inquiries/:id/contacts', noteTakers, csrf.verify, async (req, res) => {
+    const id = req.params.id;
+    if (!validRecordId(id)) return missingInquiry(res);
+    const { values, errors } = crm.readContact(req.body);
+    if (Object.keys(errors).length) return inquiryWithError(req, res, id, { contactErrors: errors, contactValues: values });
+    const contactId = await crm.addContact(pool, id, req.user.user_id, values);
+    if (!contactId) return missingInquiry(res);
+    await audit(pool, req, 'inquiry_contact_added', null, { inquiry_id: id, contact_id: contactId, name: values.full_name });
+    req.session.flash = { type: 'ok', text: `${values.full_name} added as a contact.` };
+    return res.redirect(`/admin/inquiries/${id}#contacts`);
+  });
+
+  router.post('/admin/inquiries/:id/contacts/:contactId/delete', noteTakers, csrf.verify, async (req, res) => {
+    const { id, contactId } = req.params;
+    if (!validRecordId(id) || !validRecordId(contactId)) return missingInquiry(res);
+    const removed = await crm.deleteContact(pool, id, contactId);
+    if (removed) await audit(pool, req, 'inquiry_contact_removed', null, { inquiry_id: id, contact_id: contactId, name: removed.full_name });
+    req.session.flash = removed ? { type: 'ok', text: `${removed.full_name} removed.` } : { type: 'err', text: 'That contact was already removed.' };
+    return res.redirect(`/admin/inquiries/${id}#contacts`);
+  });
+
+  // Admins assign an owner and move the inquiry through its status. The Inquiry CRM list
+  // sends only an owner (status unchanged) plus its filters, and goes back to the list.
+  router.post('/admin/inquiries/:id', adminOnly, csrf.verify, async (req, res) => {
+    const id = req.params.id;
+    const validId = validRecordId(id);
+    const fromList = req.body.from === 'list';
+    const status = fromList ? null : String(req.body.status || ''); // null = keep the current status
+    const ownerRaw = String(req.body.owner_id || '');
+    const listQuery = dashboard.inquiryQuery((await crmFilters(req.body)).filters);
+    const back = fromList ? `/admin/inquiries${listQuery}#inquiry-${validId ? id : ''}`
+      : validId ? `/admin/inquiries/${id}` : '/admin/inquiries';
+    const ownerIds = (await dashboard.inquiryOwners(pool)).map((o) => String(o.user_id));
+    if (!validId || (!fromList && !dashboard.INQUIRY_STATUSES.includes(status)) || (ownerRaw && !ownerIds.includes(ownerRaw))) {
+      req.session.flash = { type: 'err', text: 'Choose a valid owner and status.' };
+      return res.redirect(back);
+    }
+    const ownerId = ownerRaw || null;
+    const { rows } = await pool.query(
+      `UPDATE srca.inquiries i SET status = COALESCE($2, old.status), owner_id = $3
+         FROM (SELECT status, owner_id FROM srca.inquiries WHERE inquiry_id = $1 FOR UPDATE) old
+        WHERE i.inquiry_id = $1
+        RETURNING old.status AS old_status, old.owner_id AS old_owner, i.status AS new_status`,
+      [id, status, ownerId],
+    );
+    if (!rows.length) return res.redirect('/admin/inquiries');
+    const changed = rows[0].old_status !== rows[0].new_status || String(rows[0].old_owner ?? '') !== ownerRaw;
+    if (changed) {
+      await audit(pool, req, 'inquiry_updated', ownerId, {
+        inquiry_id: id, status: { from: rows[0].old_status, to: rows[0].new_status },
+        owner_id: { from: rows[0].old_owner, to: ownerId },
+      });
+    }
+    // A new owner (other than the admin making the change) gets an email.
+    if (ownerId && String(rows[0].old_owner ?? '') !== ownerRaw && ownerRaw !== String(req.user.user_id)) {
+      const { rows: info } = await pool.query(
+        `SELECT u.email, u.first_name, i.inquiry_type, concat_ws(' ', i.first_name, i.middle_name, i.last_name) AS contact_name
+           FROM srca.users u, srca.inquiries i WHERE u.user_id = $1 AND i.inquiry_id = $2`, [ownerId, id]);
+      if (info[0]) {
+        await mailer.notify(info[0].email, mailer.buildInquiryAssigned({
+          firstName: info[0].first_name, contactName: info[0].contact_name,
+          typeLabel: inquiryTypes[info[0].inquiry_type] || info[0].inquiry_type, inquiryId: id,
+        }));
+      }
+    }
+    const savedText = fromList ? 'Owner saved.' : 'Inquiry saved.';
+    req.session.flash = { type: 'ok', text: changed ? savedText : 'No changes to save.' };
+    return res.redirect(back);
+  });
+
+  // Calendar: calls visitors booked from the inquiry form, two weeks at a time, plus the
+  // weekly hours that decide which times the form offers. Admins edit hours and cancel calls.
+  const CAL_DAYS = 14;
+  const validDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
+    && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+  const calendarUrl = (view, start, editHours = false) => {
+    const params = new URLSearchParams();
+    if (view === 'calendar') params.set('view', view);
+    if (validDate(start)) params.set('start', start);
+    if (editHours) params.set('hours', 'edit');
+    return params.size ? `/admin/calendar?${params}` : '/admin/calendar';
+  };
+  router.get('/admin/calendar', viewers, async (req, res) => {
+    const today = schedule.localDate(new Date());
+    const view = req.query.view === 'calendar' ? 'calendar' : 'list';
+    const requestedStart = validDate(req.query.start) ? req.query.start : today;
+    const start = view === 'calendar' ? schedule.weekStart(requestedStart) : requestedStart;
+    const currentStart = view === 'calendar' ? schedule.weekStart(today) : today;
+    const [days, hours] = await Promise.all([schedule.agenda(pool, start, CAL_DAYS), schedule.getHours(pool)]);
+    res.render('admin/calendar', {
+      page: 'admin', section: 'calendar', title: 'Calendar | SR&C Admin',
+      days, hours, start, today, view, currentStart, calendarUrl, weekdays: schedule.WEEKDAYS,
+      editHours: req.query.hours === 'edit',
+      prev: schedule.addDays(start, -CAL_DAYS), next: schedule.addDays(start, CAL_DAYS),
+      canEdit: req.user.role_key === 'admin',
     });
   });
 
+  router.post('/admin/calendar/hours', adminOnly, csrf.verify, async (req, res) => {
+    const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+    const wantsJson = req.accepts(['html', 'json']) === 'json';
+    const back = calendarUrl(req.body.view, req.body.start, true) + '#hours';
+    const rows = schedule.WEEKDAYS.map((name, i) => {
+      const weekday = i + 1;
+      return {
+        weekday, name,
+        is_open: req.body[`open_${weekday}`] === 'yes',
+        start_time: String(req.body[`start_${weekday}`] || ''),
+        end_time: String(req.body[`end_${weekday}`] || ''),
+      };
+    });
+    const bad = rows.find((r) => !TIME.test(r.start_time) || !TIME.test(r.end_time) || r.end_time <= r.start_time);
+    if (bad) {
+      const error = `Check ${bad.name}. Enter a start time and a later end time.`;
+      if (wantsJson) return res.status(422).json({ error });
+      req.session.flash = { type: 'err', text: error };
+      return res.redirect(back);
+    }
+    await withTransaction(pool, async (client) => {
+      for (const r of rows) {
+        await client.query(`INSERT INTO srca.schedule_hours (weekday, is_open, start_time, end_time) VALUES ($1, $2, $3, $4)
+          ON CONFLICT (weekday) DO UPDATE SET is_open = EXCLUDED.is_open, start_time = EXCLUDED.start_time, end_time = EXCLUDED.end_time`,
+        [r.weekday, r.is_open, r.start_time, r.end_time]);
+      }
+    });
+    await audit(pool, req, 'schedule_hours_updated', null, {
+      hours: rows.map((r) => (r.is_open ? `${r.name} ${r.start_time}-${r.end_time}` : `${r.name} closed`)),
+    });
+    const message = 'Call hours saved.';
+    if (wantsJson) {
+      const date = validDate(req.body.start) ? req.body.start : schedule.localDate(new Date());
+      return res.json({ message, hours: rows.map(r => ({ weekday: r.weekday, label: schedule.callHoursLabel(date, r) })) });
+    }
+    req.session.flash = { type: 'ok', text: message };
+    return res.redirect(back);
+  });
+
+  router.post('/admin/calendar/:id/cancel', adminOnly, csrf.verify, async (req, res) => {
+    const id = req.params.id;
+    const back = calendarUrl(req.body.view, req.body.start);
+    if (!/^[1-9]\d{0,18}$/.test(id)) return res.redirect(back);
+    const { rows } = await pool.query(`UPDATE srca.appointments a SET status = 'Cancelled', cancelled_by = $2, cancelled_at = now()
+      FROM srca.inquiries i
+      WHERE a.appointment_id = $1 AND a.status = 'Booked' AND i.inquiry_id = a.inquiry_id
+      RETURNING a.inquiry_id, a.starts_at, i.first_name, i.email`, [id, req.user.user_id]);
+    let emailed = false;
+    if (rows.length) {
+      await audit(pool, req, 'appointment_cancelled', null, { appointment_id: id, inquiry_id: rows[0].inquiry_id, starts_at: rows[0].starts_at });
+      ({ delivered: emailed } = await mailer.notify(rows[0].email, mailer.buildCallCancelled({
+        firstName: rows[0].first_name, when: schedule.whenLabel(rows[0].starts_at), contactEmail: contact.email,
+      }), { replyTo: contact.email }));
+    }
+    req.session.flash = { type: 'ok', text: !rows.length ? 'No change.' : emailed
+      ? 'Call cancelled and the person was emailed. That time is open again on the form.'
+      : 'Call cancelled. That time is open again on the form. Email could not be sent, so let the person know yourself.' };
+    return res.redirect(back);
+  });
+
+  // Activity log, newest first, with filters: event type, person (who did it OR who it was done to),
+  // and a date range in Solomon Islands time. All filters go into the query as parameters.
+  const ACTIVITY_LIMIT = 200;
   router.get('/admin/activity', viewers, async (req, res) => {
-    const rows = (await pool.query(
-      `SELECT a.occurred_at, a.action, a.detail, a.ip, actor.email AS actor, target.email AS target
+    const [{ rows: actionRows }, { rows: people }] = await Promise.all([
+      pool.query('SELECT DISTINCT action FROM srca.audit_log ORDER BY action'),
+      pool.query(`SELECT u.user_id, concat_ws(' ', u.first_name, u.last_name) AS name, u.email FROM srca.users u
+        WHERE EXISTS (SELECT 1 FROM srca.audit_log a WHERE a.actor_user_id = u.user_id OR a.target_user_id = u.user_id)
+        ORDER BY name, u.email`),
+    ]);
+    const actions = actionRows.map((r) => r.action);
+    const filters = {
+      action: actions.includes(req.query.action) ? req.query.action : '',
+      person: people.some((p) => String(p.user_id) === req.query.person) ? req.query.person : '',
+      from: validDate(req.query.from) ? req.query.from : '',
+      to: validDate(req.query.to) ? req.query.to : '',
+    };
+    const { rows } = await pool.query(
+      `SELECT a.occurred_at, a.action, a.detail, a.ip, actor.email AS actor, target.email AS target, count(*) OVER () AS total
          FROM srca.audit_log a
          LEFT JOIN srca.users actor ON actor.user_id = a.actor_user_id
          LEFT JOIN srca.users target ON target.user_id = a.target_user_id
-        ORDER BY a.occurred_at DESC LIMIT 200`,
+        WHERE ($1 = '' OR a.action = $1)
+          AND ($2 = '' OR a.actor_user_id = NULLIF($2, '')::bigint OR a.target_user_id = NULLIF($2, '')::bigint)
+          AND ($3 = '' OR a.occurred_at >= (NULLIF($3, '')::date)::timestamp AT TIME ZONE 'Pacific/Guadalcanal')
+          AND ($4 = '' OR a.occurred_at < (NULLIF($4, '')::date + 1)::timestamp AT TIME ZONE 'Pacific/Guadalcanal')
+        ORDER BY a.occurred_at DESC LIMIT ${ACTIVITY_LIMIT}`,
+      [filters.action, filters.person, filters.from, filters.to],
+    );
+    res.render('admin/activity', {
+      page: 'admin', section: 'activity', title: 'Activity | SR&C Admin', rows, actions, people, filters,
+      total: rows.length ? Number(rows[0].total) : 0, limit: ACTIVITY_LIMIT,
+      filtered: Object.values(filters).some(Boolean),
+    });
+  });
+
+  // Donations: every gift started on /donate (Stripe updates its status), newest first. Anyone in the admin area can look;
+  // only admins can update the status of gifts without a payment-provider reference.
+  router.get('/admin/donations', viewers, async (req, res) => {
+    const rows = (await pool.query(
+      `SELECT d.*, concat_ws(' ', d.first_name, d.middle_name, d.last_name) AS name,
+              p.label AS pillar, concat_ws(' ', u.first_name, u.last_name) AS updated_by_name
+         FROM srca.donation_pledges d
+         LEFT JOIN srca.pillars p USING (pillar_id)
+         LEFT JOIN srca.users u ON u.user_id = d.updated_by
+        ORDER BY d.received_at DESC
+        LIMIT 500`,
     )).rows;
-    res.render('admin/activity', { page: 'admin', section: 'activity', title: 'Activity | SR&C Admin', rows });
+    res.render('admin/donations', {
+      page: 'admin', section: 'donations', title: 'Donations | SR&C Admin', rows,
+      statuses: PLEDGE_STATUSES, canEdit: req.user.role_key === 'admin',
+    });
+  });
+
+  router.post('/admin/donations/:id/status', adminOnly, csrf.verify, async (req, res) => {
+    const id = req.params.id;
+    const status = String(req.body.status || '');
+    const expectedStatus = String(req.body.expected_status || '');
+    if (!validRecordId(id) || !PLEDGE_STATUSES.includes(status) || !PLEDGE_STATUSES.includes(expectedStatus)) {
+      return res.redirect('/admin/donations');
+    }
+    const { rowCount } = await pool.query(
+      `UPDATE srca.donation_pledges SET status = $2, updated_by = $3, updated_at = now()
+        WHERE pledge_id = $1 AND payment_reference IS NULL AND status = $4 AND status <> $2`,
+      [id, status, req.user.user_id, expectedStatus],
+    );
+    if (rowCount) {
+      await audit(pool, req, 'pledge_status_changed', null, { pledge_id: id, status });
+      req.session.flash = { type: 'ok', text: `Donation marked ${status}.` };
+    } else {
+      const { rows: [current] } = await pool.query('SELECT status, payment_reference FROM srca.donation_pledges WHERE pledge_id = $1', [id]);
+      const message = current?.payment_reference != null ? 'The payment provider manages this donation’s status.'
+        : current?.status !== expectedStatus ? 'Review the latest donation status before updating.' : '';
+      req.session.flash = message ? { type: 'err', text: message } : { type: 'ok', text: 'No change.' };
+    }
+    return res.redirect('/admin/donations');
   });
 
   // Create an account and send the invitation.
@@ -272,7 +695,7 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
       const { delivered } = await mailer.send(to.email, message);
       return delivered
         ? { type: 'ok', text: `Account created and an invitation was emailed to ${to.email}.` }
-        : { type: 'ok', text: `Account created for ${to.email}. Email is not configured on this server, so the invitation was printed in the server log. Temporary password: ${temp}` };
+        : { type: 'ok', text: `Account created for ${to.email}. Email is not configured on this server, so no invitation was sent. Give them this temporary password yourself: ${temp}` };
     } catch (error) {
       console.error('Could not send invitation', error.code || error.name);
       return { type: 'err', text: `Account created for ${to.email}, but the email could not be sent. Temporary password: ${temp}. Use “Resend invite” to try again.` };

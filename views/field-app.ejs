@@ -2,18 +2,18 @@
 <%- include('partials/pagehead', { heading: 'Welcome, ' + user.first_name, lead: 'Record your work in the field and see the difference it makes.' }) %>
 <div class="sec" style="padding-top:28px"><div class="g2" style="align-items:start">
   <div class="card">
-    <div style="display:flex;gap:14px;align-items:center;margin-bottom:12px"><div style="width:52px;height:52px;border-radius:14px;background:#e3eee4;display:flex;align-items:center;justify-content:center;color:#1d4a42"><%- icon('phone', 26) %></div><h2 style="font-size:24px">SR&amp;C Field App</h2></div>
+    <div style="display:flex;gap:14px;align-items:center;margin-bottom:12px"><div style="width:52px;height:52px;border-radius:14px;background:#e3eee4;display:flex;align-items:center;justify-content:center;color:#123f35"><%- icon('phone', 26) %></div><h2 style="font-size:24px">SR&amp;C Field App</h2></div>
     <p style="margin:0 0 10px;color:#33443f">Record project visits, people served, business metrics, photos with consent, and notes, even with no signal. Entries sync automatically when your phone reconnects.</p>
-    <p style="margin:0 0 6px;display:flex;gap:10px;color:#33443f"><span style="color:#1d4a42"><%- icon('check', 18) %></span>Works offline, no log in needed to open it</p>
-    <p style="margin:0 0 6px;display:flex;gap:10px;color:#33443f"><span style="color:#1d4a42"><%- icon('check', 18) %></span>Installs on a low-cost Android phone</p>
-    <p style="margin:0 0 18px;display:flex;gap:10px;color:#33443f"><span style="color:#1d4a42"><%- icon('check', 18) %></span>Photos upload in the background</p>
+    <p style="margin:0 0 6px;display:flex;gap:10px;color:#33443f"><span style="color:#123f35"><%- icon('check', 18) %></span>Works offline, no log in needed to open it</p>
+    <p style="margin:0 0 6px;display:flex;gap:10px;color:#33443f"><span style="color:#123f35"><%- icon('check', 18) %></span>Installs on a low-cost Android phone</p>
+    <p style="margin:0 0 18px;display:flex;gap:10px;color:#33443f"><span style="color:#123f35"><%- icon('check', 18) %></span>Photos upload in the background</p>
     <% if (fieldAppUrl) { %><a class="btn" href="<%= fieldAppUrl %>" rel="noopener">Install the Field App <%- icon('arrow', 16) %></a>
     <% } else { %><p class="note" style="margin:0">The install link has not been set yet. Ask an administrator to set <code>FIELD_APP_URL</code>.</p><% } %>
   </div>
   <div class="card">
     <h3 style="font-size:20px;margin-bottom:10px">Your Recent Approved Entries</h3>
     <% if (!impact.recent.length) { %><p class="note" style="margin:0">No approved entries yet.</p><% } else { %>
-      <div class="tblwrap"><table><tr><th>Project</th><th>Date</th><th>People</th></tr>
+      <div class="tblwrap" tabindex="0" role="region" aria-label="Recent entries table"><table><tr><th>Project</th><th>Date</th><th>People</th></tr>
         <% impact.recent.forEach(function (e) { %><tr><td><%= e.project || 'General' %></td><td><%= dateLong(e.entry_date) %></td><td><%= e.people_served ?? '—' %></td></tr><% }) %>
       </table></div>
     <% } %>
@@ -23,12 +23,12 @@
 <div class="sec" style="padding-top:8px">
   <h2>Your Field Impact</h2>
   <p class="lead">Calculated only from your approved field entries.</p>
-  <div class="g5">
-    <div class="stat" style="background:#e3eee4"><div class="ico"><%- icon('check', 20) %></div><div class="num"><%= impact.entries %></div><div class="lab">approved field entries</div></div>
-    <div class="stat" style="background:#e1ecf5"><div class="ico"><%- icon('users', 20) %></div><div class="num"><%= impact.people.toLocaleString('en-US') %></div><div class="lab">people reached in your entries</div></div>
-    <div class="stat" style="background:#fbe9d9"><div class="ico"><%- icon('heart', 20) %></div><div class="num"><%= impact.stories.toLocaleString('en-US') %></div><div class="lab">stories shared</div></div>
-    <div class="stat" style="background:#e3eee4"><div class="ico"><%- icon('briefcase', 20) %></div><div class="num"><%= impact.business_reports.toLocaleString('en-US') %></div><div class="lab">business reports</div></div>
-    <div class="stat" style="background:#e1ecf5"><div class="ico"><%- icon('cal', 20) %></div><div class="num"><%= impact.hours.toLocaleString('en-US') %></div><div class="lab">hours worked in the field</div></div>
+  <div class="g5 field-impact">
+    <div class="stat"><div class="ico"><%- icon('check', 20) %></div><div class="num"><%= impact.entries %></div><div class="lab">approved field entries</div></div>
+    <div class="stat"><div class="ico"><%- icon('users', 20) %></div><div class="num"><%= impact.people.toLocaleString('en-US') %></div><div class="lab">people reached in your entries</div></div>
+    <div class="stat"><div class="ico"><%- icon('heart', 20) %></div><div class="num"><%= impact.stories.toLocaleString('en-US') %></div><div class="lab">stories shared</div></div>
+    <div class="stat"><div class="ico"><%- icon('briefcase', 20) %></div><div class="num"><%= impact.business_reports.toLocaleString('en-US') %></div><div class="lab">business reports</div></div>
+    <div class="stat"><div class="ico"><%- icon('cal', 20) %></div><div class="num"><%= impact.hours.toLocaleString('en-US') %></div><div class="lab">hours worked in the field</div></div>
   </div>
 </div>
 <%- include('partials/footer') %>

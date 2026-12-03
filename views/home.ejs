@@ -1,51 +1,80 @@
 <%- include('partials/head', { page: 'home' }) %>
-<section class="hero">
-  <img src="/assets/images/hero.jpg" alt="Two boys on a pebble beach in the Solomon Islands, one holding a carved wooden board">
+<section class="hero mission-hero">
+  <img src="<%= imageSrc(home.hero_image) %>" alt="<%= home.hero_image_alt %>" fetchpriority="high">
   <div class="shade"></div>
   <div class="in">
-    <div class="eyebrow"><%= org.tagline %></div>
-    <h1>Empowering Communities in the Solomon Islands</h1>
-    <p>Uplifting families by bridging the gap between need and opportunity, with dignity, faith, and self-reliance.</p>
-    <a class="btn light" href="/donate">Support Our Work <%- icon('arrow', 16) %></a>
+    <div class="hero-copy">
+      <div class="eyebrow">Rising Together, Caring Forever</div>
+      <h1><%= home.hero_heading %></h1>
+      <p><%= home.hero_text %></p>
+      <div class="hero-btns">
+        <a class="btn accent" id="seeHelp" href="#what-we-do">See How We Help <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></a>
+        <a class="btn glass" href="/donate">Donate <%- icon('arrow', 16) %></a>
+      </div>
+    </div>
   </div>
 </section>
 
-<div class="sec">
-  <h2>Measurable Impact</h2>
-  <p class="lead">Figures from SR&amp;C program data, calculated from approved field entries.</p>
-  <% if (resultsUnavailable) { %><p class="note">Live figures are temporarily unavailable. Showing the most recent published totals.</p><% } %>
-  <div class="g5">
-    <% stats.forEach(function (s) { %>
-      <div class="stat" style="background:<%= s.tint %>"><div class="ico"><%- icon(s.icon, 20) %></div><div class="num"><%= s.display %></div><div class="lab"><%= s.label %></div></div>
-    <% }) %>
+<% if (typeof activity !== 'undefined' && activity) { %>
+<section class="sec field-pulse" aria-labelledby="pulse-title">
+  <div class="field-pulse-head">
+    <h2 id="pulse-title">From the Field, Last <%= activity.days %> Days</h2>
+    <p class="metric-source">Counted from field reports approved by SR&amp;C staff · as of <%= dateLong(activity.asOf) %></p>
   </div>
-  <p class="note" style="margin-top:12px">Source: SR&amp;C program data<%= statsLive ? '' : ', November 2026' %>.</p>
-</div>
+  <dl class="work-metrics field-pulse-metrics" aria-label="Field activity in the last <%= activity.days %> days">
+    <div><dt><%= activity.visits === 1 ? 'field visit recorded' : 'field visits recorded' %></dt><dd class="metric-number"><%= activity.visits.toLocaleString('en-US') %></dd></div>
+    <% if (activity.people > 0) { %><div><dt>people served at those visits</dt><dd class="metric-number"><%= activity.people.toLocaleString('en-US') %></dd></div><% } %>
+    <div><dt><%= activity.projects === 1 ? 'project with work underway' : 'projects with work underway' %></dt><dd class="metric-number"><%= activity.projects %></dd></div>
+  </dl>
+  <a class="textlink" href="/impact-map">See where on the Impact Map <%- icon('arrow', 16) %></a>
+</section>
+<% } %>
 
-<div class="sec" style="padding-top:8px">
-  <h2>Our Three Pillars</h2>
-  <p class="lead">Every project we start sits inside one of three areas of focus.</p>
-  <div class="g3">
-    <% pillars.forEach(function (p) { %>
-      <div class="card pillar"><img src="/assets/images/<%= p.image %>" alt="<%= p.alt %>"><div class="bd"><h3><%= p.label %></h3><p><%= p.text %></p></div></div>
-    <% }) %>
+<section id="what-we-do" class="sec mission-intro" aria-labelledby="mission-title">
+  <p class="page-kicker">Solomon Rise &amp; Care Association</p>
+  <h2 id="mission-title"><%= home.intro_heading %></h2>
+  <p class="lead"><%= home.intro_text %></p>
+  <a class="textlink" href="/about">Meet the Team in Honiara <%- icon('arrow', 16) %></a>
+</section>
+
+<section class="sec alt" id="pillars" aria-labelledby="pillar-title">
+  <div class="public-section-heading">
+    <div><h2 id="pillar-title">Our Three Pillars</h2><p class="lead">Explore each program and the results it reports.</p></div>
   </div>
-</div>
+  <%- include('partials/pillar-cards') %>
+</section>
 
-<div class="sec" style="padding-top:8px">
-  <h2>Get Involved</h2>
-  <p class="lead">There are several ways to stand with Solomon Islands families. Choose the path that fits you.</p>
-  <%- include('partials/getinvolved') %>
-</div>
-
-<div class="sec" style="padding-top:8px">
-  <div class="card" style="padding:0;overflow:hidden;display:flex;flex-wrap:wrap">
-    <img src="/assets/images/team.jpg" alt="The SR&amp;C team in the Honiara office, smiling together" style="flex:1 1 380px;min-width:0;max-height:340px;object-fit:cover">
-    <div style="flex:1 1 380px;padding:32px;display:flex;flex-direction:column;justify-content:center;gap:12px">
-      <h2 style="font-size:28px">A local team, based in Honiara</h2>
-      <p style="margin:0;color:#33443f">SR&amp;C is led on the ground by Solomon Islanders. Local Church leaders, Relief Society sisters and ministering visits help identify the families most in need, and local crews do the building.</p>
-      <div><a class="btn ghost" href="/about">Meet Our Team <%- icon('arrow', 16) %></a></div>
+<section class="sec" aria-labelledby="where-title">
+  <div class="maprow">
+    <img src="/assets/images/solomon-islands-map.png" alt="Map of the Solomon Islands" loading="lazy">
+    <div class="maptx">
+      <h2 id="where-title">Where We Work</h2>
+      <p class="lead"><%= home.where_text %></p>
+      <a class="btn ghost" href="/impact-map">Open the Impact Map <%- icon('arrow', 16) %></a>
     </div>
   </div>
-</div>
+</section>
+
+<% if (latestUpdates.length) { %>
+<section class="sec alt" aria-labelledby="news-title">
+  <div class="public-section-heading">
+    <div><h2 id="news-title">Latest News</h2><p class="lead">What SR&amp;C teams have been working on.</p></div>
+    <a href="/news">All News &amp; Updates <%- icon('arrow', 16) %></a>
+  </div>
+  <%- include('partials/news-cards', { items: latestUpdates }) %>
+</section>
+<% } %>
+
+<section class="gi-band" aria-labelledby="involved-title">
+  <h2 id="involved-title">Get Involved</h2>
+  <div class="gi-cols">
+  <% audiences.forEach(function (a) { %>
+    <div class="gi-col">
+      <h3><span class="gi-ico"><%- icon(a.icon, 22) %></span><%= a.label %></h3>
+      <p><%= a.short %></p>
+      <a class="btn" href="<%= a.href %>"><%= a.action %> <%- icon('arrow', 16) %></a>
+    </div>
+  <% }) %>
+  </div>
+</section>
 <%- include('partials/footer') %>

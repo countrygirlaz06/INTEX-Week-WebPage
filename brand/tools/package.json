@@ -1,0 +1,12 @@
+{
+  "name": "srca-brand-tools",
+  "private": true,
+  "description": "Regenerates the SR&C logo files and brand guide from mark.js",
+  "scripts": {
+    "build": "node build-brand.js",
+    "install-logo": "node build-brand.js --install"
+  },
+  "dependencies": {
+    "opentype.js": "1.3.4"
+  }
+}

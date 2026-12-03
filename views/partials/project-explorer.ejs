@@ -1,0 +1,29 @@
+<% if (pillar.projects.length) { %>
+  <div class="project-explorer" data-view-group data-initial-view="<%= pillar.projects[0].slug %>">
+    <% if (pillar.projects.length > 1) { %>
+      <div class="view-controls" data-view-controls role="group" aria-label="Choose a <%= pillar.label.toLowerCase() %> project" hidden>
+      <% pillar.projects.forEach(project => { %>
+        <button type="button" data-view-choice="<%= project.slug %>" aria-pressed="false" aria-controls="project-view-<%= project.slug %>"><%= project.name %></button>
+      <% }) %>
+      </div>
+    <% } %>
+    <% pillar.projects.forEach(project => { %>
+      <article class="project-view" id="project-view-<%= project.slug %>" data-view-panel="<%= project.slug %>">
+        <img src="<%= imageSrc(project.image) %>" alt="<%= project.image_alt || '' %>" loading="lazy">
+        <div>
+          <h3><%= project.name %></h3>
+          <p class="project-view-summary"><%= project.summary %></p>
+          <%# The full description and project area live on the project's own page, so this page and that one aren't near-copies (search engines index only one of two duplicates). %>
+          <% if (project.location) { %><dl class="project-location"><dt>Project area</dt><dd><%= project.location.label %></dd></dl><% } %>
+          <p><a class="btn ghost" href="/our-work/projects/<%= encodeURIComponent(project.slug) %>">More About <%= project.name %> <%- icon('arrow', 16) %></a></p>
+        </div>
+        <% if (project.slug === 'water-shelter') { %>
+          <div class="g2 project-photos project-view-photos">
+            <img src="/assets/images/tank-lift-crew.jpg" alt="An SR&amp;C crew carrying a new water tank up a hillside" loading="lazy">
+            <img src="/assets/images/water-tank-children.jpg" alt="Children and families gathered around a new water tank" loading="lazy">
+          </div>
+        <% } %>
+      </article>
+    <% }) %>
+  </div>
+<% } else { %><p class="note">Project details will appear here when they are published.</p><% } %>

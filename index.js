@@ -8,7 +8,7 @@ const { createPool } = require('./lib/db');
 const { makeAuth } = require('./lib/auth');
 const csrf = require('./lib/csrf');
 const { icon, logo } = require('./lib/icons');
-const { money, dateLong } = require('./lib/format');
+const { money, dateLong, imageSrc, paragraphs } = require('./lib/format');
 const { ROLE_INFO } = require('./lib/roles');
 const seo = require('./lib/seo');
 const { listProjects } = require('./lib/projects');
@@ -22,16 +22,18 @@ if (isProduction && !process.env.SESSION_SECRET) {
   throw new Error('SESSION_SECRET must be set in production (use a long random value).');
 }
 
-// Elastic Beanstalk puts a load balancer in front of the app. Trust exactly one proxy hop so
-// req.ip, req.secure and secure cookies work, and rate limits see the visitor, not the balancer.
-app.set('trust proxy', 1);
+// Requests reach the app through three proxies: CloudFront -> the load balancer -> nginx on the
+// instance. Each adds an X-Forwarded-For hop, so trust exactly three. That way req.ip is the
+// visitor (activity log, login rate limits), not the balancer's 10.x address, and req.secure and
+// secure cookies still work. (Override with TRUST_PROXY_HOPS if the chain changes.)
+app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS) || 3);
 app.disable('x-powered-by');
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
 Object.assign(app.locals, content, {
   countries, givingRanges, organizationTypes, organizationRequiredTypes, demoMode,
-  icon, logo, money, dateLong, ROLE_INFO, page: '',
+  icon, logo, money, dateLong, imageSrc, paragraphs, ROLE_INFO, page: '',
 });
 
 // Health check for the load balancer: no database, no redirect, no session.
@@ -52,8 +54,9 @@ app.use((req, res, next) => {
       "script-src 'self'",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src https://fonts.gstatic.com",
-      "img-src 'self' data:",
-      "form-action 'self'",
+      // blob: previews a photo in the browser before it's uploaded; the tile server draws the Impact Map
+      "img-src 'self' data: blob: https://tile.openstreetmap.org",
+      "form-action 'self' https://checkout.stripe.com", // the gift form redirects to Stripe Checkout
       "frame-ancestors 'none'",
       "base-uri 'self'",
     ].join('; '),
@@ -67,11 +70,16 @@ app.use((req, res, next) => {
 });
 
 app.use('/assets', express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
+// Leaflet (the Impact Map's zoomable map), served from this site so the CSP can stay 'self'.
+app.use('/assets/vendor/leaflet', express.static(path.join(__dirname, 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));
 // Browsers ask for /favicon.ico on every site even without a <link>; answering it (instead of a 404)
 // keeps the tab icon consistent and keeps those requests out of Beanstalk's 4xx error rate.
 app.get('/favicon.ico', (req, res) => res.sendFile(path.join(__dirname, 'public', 'images', 'favicon.ico'), { maxAge: '7d' }));
 app.get('/robots.txt', seo.robotsTxt);
 app.get('/sitemap.xml', seo.sitemapRoute(listProjects, pool));
+// Site Content edits carry long stories and news (up to 6,000 characters a field), so those staff
+// pages get a larger limit than the public forms. Parsed here first; the general parser then skips.
+app.use('/admin/site', express.urlencoded({ extended: false, limit: '256kb', parameterLimit: 120 }));
 app.use(express.urlencoded({ extended: false, limit: '24kb', parameterLimit: 60 }));
 
 // Sessions live in PostgreSQL so every Elastic Beanstalk instance recognises a logged-in visitor.
@@ -96,16 +104,23 @@ const deps = { pool, auth, csrf, demoMode, app };
 app.use(require('./routes/public')(deps));
 app.use(require('./routes/account')(deps));
 app.use(require('./routes/admin')(deps));
+app.use(require('./routes/adminAi')(deps));
+app.use(require('./routes/site')(deps));
 app.use(require('./routes/portal')(deps));
 // Field app for SR&C staff (offline-first PWA + sync API). Everything for it lives in field.js.
-app.use(require('./field')({ pool, auth, production: isProduction }));
+app.use(require('./field')({ pool, auth, csrf, production: isProduction }));
 
 app.use((req, res) => res.status(404).render('error', { title: 'Page not found', message: 'We could not find that page.' }));
 
 // eslint-disable-next-line no-unused-vars
 app.use((error, req, res, next) => {
   console.error('Request failed', req.method, req.path, error.code || error.name, error.message);
-  res.status(500).render('error', { title: 'Something went wrong', message: 'Please try again in a moment.' });
+  if (res.headersSent) return next(error);
+  res.status(500).render('error', {
+    title: 'Something went wrong', message: 'Please try again in a moment.',
+    user: res.locals.user ?? null, roleTabs: res.locals.roleTabs ?? [], flash: null,
+    csrfToken: res.locals.csrfToken ?? (() => ''),
+  });
 });
 
 if (require.main === module) {

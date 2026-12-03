@@ -1,0 +1,84 @@
+// Site Content rules that protect the public site: consent, guardian consent for children,
+// photo descriptions, the status staff see, and the change comparison in Version History.
+// No database needed:  npm run test:site
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const site = require('../lib/siteContent');
+const types = require('../lib/siteTypes');
+const { imageSrc, paragraphs } = require('../lib/format');
+
+const storyFields = types.fieldsFor('story');
+const storyBody = {
+  title: 'Mary learns to read', summary: 'A girl in Malaita learns to read.', body: 'Mary is nine.\n\nShe reads every night.',
+  pillar: 'education', consent_by: 'Ruth, her mother', consent_on: '2026-11-20',
+};
+
+test('a complete story can be published', () => {
+  const { values, errors } = site.readForm(storyFields, storyBody, { projects: [] });
+  assert.deepEqual(errors, {});
+  assert.deepEqual(site.checkPublish('story', storyFields, values), {});
+});
+
+test('a story needs a consent record before publishing', () => {
+  const { values } = site.readForm(storyFields, { ...storyBody, consent_by: '', consent_on: '' }, { projects: [] });
+  const errors = site.checkPublish('story', storyFields, values);
+  assert.ok(errors.consent_by);
+  assert.ok(errors.consent_on);
+});
+
+test('a story about a child needs a guardian’s consent', () => {
+  const child = site.readForm(storyFields, { ...storyBody, shows_children: 'yes' }, { projects: [] }).values;
+  assert.ok(site.checkPublish('story', storyFields, child).guardian_consent);
+  const agreed = site.readForm(storyFields, { ...storyBody, shows_children: 'yes', guardian_consent: 'yes' }, { projects: [] }).values;
+  assert.equal(site.checkPublish('story', storyFields, agreed).guardian_consent, undefined);
+});
+
+test('consent dates cannot be in the future', () => {
+  const { errors } = site.readForm(storyFields, { ...storyBody, consent_on: '2999-01-01' }, { projects: [] });
+  assert.ok(errors.consent_on);
+});
+
+test('a chosen photo needs a description, and unknown photos are refused', () => {
+  const images = new Set(['village.jpg']);
+  const withPhoto = site.readForm(storyFields, { ...storyBody, photo: 'village.jpg', photo_alt: '' }, { projects: [], images }).values;
+  assert.ok(site.checkPublish('story', storyFields, withPhoto).photo_alt);
+  const { errors } = site.readForm(storyFields, { ...storyBody, photo: '../../etc/passwd' }, { projects: [], images });
+  assert.ok(errors.photo);
+});
+
+test('the business profile is only required for businesses', () => {
+  const fields = types.fieldsFor('project');
+  const base = { name: 'Café', kind: 'project', pillar: 'job-creation', summary: 'A café.', body: 'It sells food.', image: 'hero.jpg', image_alt: 'The café' };
+  const { values } = site.readForm(fields, { ...base, employees: 'lots' }, { projects: [] });
+  assert.equal(values.employees, null);
+  const pct = site.readForm(fields, { ...base, kind: 'business', self_sustaining_pct: '140' }, { projects: [] });
+  assert.ok(pct.errors.self_sustaining_pct);
+});
+
+test('photo uploads record consent, and children need a guardian', () => {
+  assert.ok(site.readMediaForm({ alt_text: 'Kids', shows_people: 'yes' }).errors.consent_by);
+  assert.ok(site.readMediaForm({ alt_text: 'Kids', shows_people: 'yes', consent_by: 'Ruth', consent_on: '2026-11-01', shows_children: 'yes' }).errors.guardian_consent);
+  assert.deepEqual(site.readMediaForm({ alt_text: 'A road', shows_people: 'no' }).errors, {});
+  assert.ok(site.readMediaForm({ alt_text: '', shows_people: 'no' }).errors.alt_text);
+});
+
+test('status shown to staff', () => {
+  assert.equal(site.itemState({ status: 'live', has_draft: false }).key, 'live');
+  assert.equal(site.itemState({ status: 'live', has_draft: true }).key, 'changed');
+  assert.equal(site.itemState({ status: 'draft' }).key, 'draft');
+  assert.equal(site.itemState({ status: 'hidden' }).key, 'hidden');
+  assert.equal(site.itemState({ status: 'live', withdrawn_at: new Date() }).key, 'withdrawn');
+});
+
+test('version comparison marks only the words that changed', () => {
+  const parts = site.wordDiff('We built 100 stations', 'We built 105 stations');
+  assert.deepEqual(parts.filter((p) => p.op !== 'eq').map((p) => [p.op, p.text]), [['del', '100'], ['ins', '105']]);
+  const rows = site.compare(storyFields, storyBody, { ...storyBody, title: 'Mary reads' }, { projects: [] });
+  assert.deepEqual(rows.filter((r) => r.changed).map((r) => r.field), ['title']);
+});
+
+test('photo addresses and paragraphs', () => {
+  assert.equal(imageSrc('media:12'), '/media/12');
+  assert.equal(imageSrc('village.jpg'), '/assets/images/village.jpg');
+  assert.deepEqual(paragraphs('One.\n\n  Two.\n \nThree.'), ['One.', 'Two.', 'Three.']);
+});

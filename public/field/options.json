@@ -11,10 +11,10 @@
     { "id": "job-creation", "name": "Job creation" }
   ],
   "projects": [
-    { "id": "education-support", "name": "Education support (school fees)", "pillar": "education", "business": false },
-    { "id": "water-shelter", "name": "Clean water & shelter projects", "pillar": "basic-needs", "business": false },
-    { "id": "cafe", "name": "Café & shave ice shop", "pillar": "job-creation", "business": true },
-    { "id": "farming", "name": "Farming & gardens", "pillar": "job-creation", "business": true },
+    { "id": "education-support", "name": "Education Support (School Fees)", "pillar": "education", "business": false },
+    { "id": "water-shelter", "name": "Clean Water & Shelter Projects", "pillar": "basic-needs", "business": false },
+    { "id": "cafe", "name": "Café & Shave Ice Shop", "pillar": "job-creation", "business": true },
+    { "id": "farming", "name": "Farming & Gardens", "pillar": "job-creation", "business": true },
     { "id": "her", "name": "HER Project (Makira)", "pillar": "job-creation", "business": true }
   ]
 }
