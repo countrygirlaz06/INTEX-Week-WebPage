@@ -828,3 +828,43 @@ test('admins and editors can withdraw story and photo consent; viewers cannot', 
   } finally { await db.query('ROLLBACK TO SAVEPOINT withdraw_consent'); }
 });
 
+
+test('the Impact Map uses only approved field reports, rounds GPS, and serves only consented photos', async () => {
+  const { mapFeed, mapPhoto, mapRegions } = require('../lib/publicWork');
+  const { listProjects } = require('../lib/projects');
+  await db.query('SAVEPOINT impact_map');
+  try {
+    await db.query("UPDATE srca.field_entries SET status = 'Rejected'"); // start from a clean map
+    await db.query(`INSERT INTO srca.projects (project_id, pillar_id, slug, name, kind, summary, body, image)
+      SELECT id, pillar_id, slug, slug, 'project', '', '', '' FROM srca.pillars,
+        (VALUES (901, 'water-shelter'), (902, 'cafe'), (903, 'farming')) AS s(id, slug) WHERE pillar_key = 'education'`);
+    const add = async (slug, status, lat, lng) => (await db.query(`INSERT INTO srca.field_entries
+        (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, status, latitude, longitude, people_served)
+      SELECT $1, project_id, 2, 'visit', current_date, now(), $2, $3, $4, 10 FROM srca.projects WHERE slug = $5 RETURNING entry_id`,
+    [randomUUID(), status, lat, lng, slug])).rows[0].entry_id;
+    const photo = async (entryId, withdrawn) => (await db.query(`INSERT INTO srca.field_photos
+        (client_id, entry_id, photo_num, file_name, consent_by, consent_at, bytes, withdrawn_at)
+      VALUES ($1, $2, (SELECT count(*) + 1 FROM srca.field_photos WHERE entry_id = $2), $3, 'Consent giver', now(), '\xffd8'::bytea, $4)
+      RETURNING photo_id`, [randomUUID(), entryId, randomUUID() + '.jpg', withdrawn ? new Date() : null])).rows[0].photo_id;
+
+    const approved = await add('water-shelter', 'Approved', -9.432187, 160.047114);
+    const shown = await photo(approved, false);
+    const withdrawn = await photo(approved, true);
+    await add('cafe', 'Approved', 40.25, -111.65);                // outside the Solomon Islands: GPS ignored
+    const pending = await photo(await add('farming', 'Pending review', -9.43, 160.1), false);
+
+    const feed = await mapFeed(db);
+    assert.deepEqual([...feed.keys()].sort(), ['cafe', 'water-shelter']);
+    assert.deepEqual(feed.get('water-shelter').gps, { lat: -9.43, lng: 160.05 }, 'rounded to about 1 km');
+    assert.deepEqual(feed.get('water-shelter').photos, [String(shown)]);
+    assert.equal(feed.get('cafe').gps, null);
+
+    const { regions } = mapRegions(await listProjects(db), feed);
+    const placed = regions.flatMap(r => r.projects.map(p => p.slug)).sort();
+    assert.deepEqual(placed, ['cafe', 'water-shelter'], 'farming has no approved report, so it is not on the map');
+
+    assert.ok(await mapPhoto(db, shown));
+    assert.equal(await mapPhoto(db, withdrawn), null);
+    assert.equal(await mapPhoto(db, pending), null);
+  } finally { await db.query('ROLLBACK TO SAVEPOINT impact_map'); }
+});

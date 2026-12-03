@@ -60,8 +60,15 @@
         icon: L.divIcon({ className: 'map-pin-project', html: '<span></span>', iconSize: [22, 22], iconAnchor: [11, 11] }),
       });
       pin.bindTooltip(esc(project.name), { direction: 'top', offset: [0, -10] });
-      pin.bindPopup('<p class="map-popup-name">' + esc(project.name) + '</p><p class="map-popup-area">' + esc(project.label) +
-        '</p><a href="/our-work/projects/' + encodeURIComponent(project.slug) + '">About this project &rarr;</a>');
+      // Details from approved field reports: a photo (consent given), the type, and the results.
+      pin.bindPopup(
+        (project.photo ? '<img class="map-popup-photo" src="/impact-map/photos/' + encodeURIComponent(project.photo) +
+          '" alt="Field photo from ' + esc(project.name) + '" width="260" height="160">' : '') +
+        '<p class="map-popup-kind">' + esc(project.kind) + (project.pillar ? ' · ' + esc(project.pillar) : '') + '</p>' +
+        '<p class="map-popup-name">' + esc(project.name) + '</p><p class="map-popup-area">' + esc(project.label) + '</p>' +
+        '<ul class="map-popup-facts">' + (project.facts || []).map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>' +
+        '<a href="/our-work/projects/' + encodeURIComponent(project.slug) + '">About this ' + esc(project.kind.toLowerCase()) + ' &rarr;</a>',
+        { maxWidth: 280, minWidth: 240 });
       pin.on('click', function () { selectInList(area.key); });
       projectLayer.addLayer(pin);
     });
