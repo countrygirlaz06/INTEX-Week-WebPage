@@ -4,74 +4,147 @@
   Written from what the code actually stores (db/schema.sql) and sends (lib/adminAi.js, lib/mailer.js).
   If you add a form field, a cookie, or a new outside service, update this page and its effective date.
   This is a plain-language policy for a small charity, not legal advice; SR&C should have it reviewed.
+  Layout styles are the .pv-* rules in public/css/redesign.css.
 %>
-<div class="sec prose" style="padding-top:28px;max-width:820px">
-  <p class="muted">Effective <%= effective %></p>
+<div class="sec pv">
+  <div class="pv-layout">
+    <nav class="pv-toc" aria-label="On this page">
+      <p>On this page</p>
+      <ol>
+        <li><a href="#collect">What we collect</a></li>
+        <li><a href="#photos">Photos and stories</a></li>
+        <li><a href="#why">Why we use it</a></li>
+        <li><a href="#cookies">Cookies</a></li>
+        <li><a href="#sharing">Who we share it with</a></li>
+        <li><a href="#keep">How long we keep it</a></li>
+        <li><a href="#protect">How we protect it</a></li>
+        <li><a href="#choices">Your choices</a></li>
+        <li><a href="#children">Children</a></li>
+        <li><a href="#changes">Changes to this policy</a></li>
+        <li><a href="#contact">Contact us</a></li>
+      </ol>
+    </nav>
 
-  <p><%= org.name %> (“SR&amp;C”, “we”) is a charitable trust in Honiara, Solomon Islands (<%= org.legal %>). This policy covers this website, the staff admin site, and the SR&amp;C Field app. We collect only what we need to answer you, run our programs, and show supporters honest results. <b>We never sell your information.</b></p>
+    <div class="pv-body">
+      <p class="pv-date">Effective <%= effective %></p>
+      <p><%= org.name %> (“SR&amp;C”, “we”) is a charitable trust in Honiara, Solomon Islands (<%= org.legal %>). This policy covers this website, the staff admin site, and the SR&amp;C Field app. We collect only what we need to answer you, run our programs, and show supporters honest results.</p>
 
-  <h2>What we collect</h2>
-  <h3>When you send an inquiry</h3>
-  <p>Your inquiry type, name, email, and optionally phone; your organization and role (if you are not writing as an individual); country and state or province; the pillars and kinds of support you are interested in; a giving range (donors and funders only); university and program (universities only); your message; whether you want our newsletter; your consent to be contacted; and which page you came from. Staff may add notes, an owner, and a status as they follow up.</p>
-  <h3>When you make a gift</h3>
-  <p>Your name, email, optionally phone, country and state or province, the amount, how often (once or monthly), where you want it to go, an optional note, your newsletter choice, and your consent for us to email you about the gift. <b>We do not collect or store card or bank details.</b> Card details are entered on Stripe’s secure payment page and handled by Stripe.</p>
-  <h3>Staff, partner and funder accounts</h3>
-  <p>Name, email, optionally phone, role, and a securely hashed password (we cannot see your password). For security we record sign-ins, failed sign-in attempts, and changes staff make, with the time and IP address. Partner and funder accounts may also show giving history.</p>
-  <h3>Field records</h3>
-  <p>SR&amp;C staff use the Field app to record project visits, people served, business numbers, short notes, photos, and stories, with the date, the staff member’s name, and the GPS location of the visit. Counts of people served are totals, not names.</p>
+      <ul class="pv-keys">
+        <li><%- icon('shield', 18) %> We never sell your information</li>
+        <li><%- icon('card', 18) %> No card or bank details stored</li>
+        <li><%- icon('eye-off', 18) %> No tracking or ad cookies</li>
+        <li><%- icon('camera', 18) %> Consent recorded for every photo</li>
+      </ul>
 
-  <h2>Photos and stories of community members</h2>
-  <p>Every photo and story records who gave consent and when. <b>Photos of children need a parent’s or guardian’s consent.</b> Staff review field records before anything appears on the public site. Anyone can withdraw consent at any time by contacting us or telling a staff member; the photo or story is then taken off the public site.</p>
+      <section id="collect">
+        <h2><span>01</span> What we collect</h2>
+        <dl class="pv-dl">
+          <dt>When you send an inquiry</dt>
+          <dd>Your inquiry type, name, email, and optionally phone; your organization and role (if you are not writing as an individual); country and state or province; the pillars and kinds of support you are interested in; a giving range (donors and funders only); university and program (universities only); your message; whether you want our newsletter; your consent to be contacted; and which page you came from. Staff may add notes, an owner, and a status as they follow up.</dd>
+          <dt>When you make a gift</dt>
+          <dd>Your name, email, optionally phone, country and state or province, the amount, how often (once or monthly), where you want it to go, an optional note, your newsletter choice, and your consent for us to email you about the gift. <b>We do not collect or store card or bank details.</b> Card details are entered on Stripe’s secure payment page and handled by Stripe.</dd>
+          <dt>Staff, partner and funder accounts</dt>
+          <dd>Name, email, optionally phone, role, and a securely hashed password (we cannot see your password). For security we record sign-ins, failed sign-in attempts, and changes staff make, with the time and IP address. Partner and funder accounts may also show giving history.</dd>
+          <dt>Field records</dt>
+          <dd>SR&amp;C staff use the Field app to record project visits, people served, business numbers, short notes, photos, and stories, with the date, the staff member’s name, and the GPS location of the visit. Counts of people served are totals, not names.</dd>
+        </dl>
+      </section>
 
-  <h2>Why we use it</h2>
-  <ul>
-    <li>To reply to your inquiry and follow up on a partnership or gift.</li>
-    <li>To send you updates, only if you ticked the newsletter box. Every update has a way to stop them.</li>
-    <li>To run our programs and report results. Public results are totals calculated from approved field records.</li>
-    <li>To confirm what you sent us (your inquiry, booked call or gift) by email.</li>
-    <li>To keep accounts secure, including emailing staff a one-time sign-in code, and to see who changed or exported what.</li>
-  </ul>
+      <section id="photos" class="pv-photo">
+        <div>
+          <h2><span>02</span> Photos and stories of community members</h2>
+          <p>Every photo and story records who gave consent and when. <b>Photos of children need a parent’s or guardian’s consent.</b> Staff review field records before anything appears on the public site. Anyone can withdraw consent at any time by contacting us or telling a staff member; the photo or story is then taken off the public site.</p>
+        </div>
+        <img src="/assets/images/kids-forest.jpg" alt="Three children sitting together on the ground and smiling at the camera" loading="lazy">
+      </section>
 
-  <h2>Cookies</h2>
-  <p>We use only cookies the site needs to work. <b>No advertising or tracking cookies, and no third-party analytics.</b></p>
-  <ul>
-    <li><b>Sign-in cookie</b>: keeps staff, partners and funders signed in. It expires after 8 hours, or when you log out.</li>
-    <li><b>Confirmation cookies</b>: let us show “we received your inquiry” or “we received your gift” after you submit a form. They expire within a few minutes.</li>
-  </ul>
-  <p>The Field app saves entries on the staff member’s phone until it has a signal, then sends them to us.</p>
+      <section id="why">
+        <h2><span>03</span> Why we use it</h2>
+        <ul class="pv-list">
+          <li>To reply to your inquiry and follow up on a partnership or gift.</li>
+          <li>To send you updates, only if you ticked the newsletter box. Every update has a way to stop them.</li>
+          <li>To run our programs and report results. Public results are totals calculated from approved field records.</li>
+          <li>To confirm what you sent us (your inquiry, booked call or gift) by email.</li>
+          <li>To keep accounts secure, including emailing staff a one-time sign-in code, and to see who changed or exported what.</li>
+        </ul>
+      </section>
 
-  <h2>Who we share it with</h2>
-  <p>Only service providers who help us run the site, and only what each one needs:</p>
-  <ul>
-    <li><b>Amazon Web Services</b> hosts the website and database (Sydney, Australia region).</li>
-    <li><b>Cloudflare</b> provides our domain name service.</li>
-    <li><b>Amazon Simple Email Service</b> delivers our emails: confirmations of inquiries, booked calls and gifts, and account emails such as invitations, password resets and sign-in codes. It receives the address and the message.</li>
-    <li><b>Stripe</b> processes online gifts. You enter card details on Stripe’s secure page; SR&amp;C receives only your name, email, the amount and whether it succeeded.</li>
-    <li><b>AI assistance for staff</b>: staff can ask an AI service (OpenAI) to search or summarize inquiries and field records. It receives short excerpts of messages and notes, never photos and never passwords. Results are shown only to staff, and a person reviews anything before it reaches someone outside SR&amp;C. Under the provider’s API terms, this data is not used to train its models.</li>
-  </ul>
-  <p>We may also share information if the law requires it. Your information is stored in Australia and may be viewed by SR&amp;C staff in the Solomon Islands and the United States.</p>
+      <section id="cookies">
+        <h2><span>04</span> Cookies</h2>
+        <p>We use only cookies the site needs to work. <b>No advertising or tracking cookies, and no third-party analytics.</b></p>
+        <dl class="pv-dl">
+          <dt>Sign-in cookie</dt>
+          <dd>Keeps staff, partners and funders signed in. It expires after 8 hours, or when you log out.</dd>
+          <dt>Confirmation cookies</dt>
+          <dd>Let us show “we received your inquiry” or “we received your gift” after you submit a form. They expire within a few minutes.</dd>
+        </dl>
+        <p>The Field app saves entries on the staff member’s phone until it has a signal, then sends them to us.</p>
+      </section>
 
-  <h2>How long we keep it</h2>
-  <p>We keep inquiries and gift records while we are in contact with you and for as long as we need them for our records, then delete them. Database backups are kept for 7 days. You can ask us to delete your information sooner (see below).</p>
+      <section id="sharing">
+        <h2><span>05</span> Who we share it with</h2>
+        <p>Only service providers who help us run the site, and only what each one needs:</p>
+        <dl class="pv-dl">
+          <dt>Amazon Web Services</dt>
+          <dd>Hosts the website and database (Sydney, Australia region).</dd>
+          <dt>Cloudflare</dt>
+          <dd>Provides our domain name service.</dd>
+          <dt>Amazon Simple Email Service</dt>
+          <dd>Delivers our emails: confirmations of inquiries, booked calls and gifts, and account emails such as invitations, password resets and sign-in codes. It receives the address and the message.</dd>
+          <dt>Stripe</dt>
+          <dd>Processes online gifts. You enter card details on Stripe’s secure page; SR&amp;C receives only your name, email, the amount and whether it succeeded.</dd>
+          <dt>AI assistance for staff</dt>
+          <dd>Staff can ask an AI service (OpenAI) to search or summarize inquiries and field records. It receives short excerpts of messages and notes, never photos and never passwords. Results are shown only to staff, and a person reviews anything before it reaches someone outside SR&amp;C. Under the provider’s API terms, this data is not used to train its models.</dd>
+        </dl>
+        <p>We may also share information if the law requires it. Your information is stored in Australia and may be viewed by SR&amp;C staff in the Solomon Islands and the United States.</p>
+      </section>
 
-  <h2>How we protect it</h2>
-  <p>The site uses HTTPS everywhere. Staff see only what their role allows. The database is encrypted and cannot be reached from the internet, passwords are hashed, and sign-in attempts are limited.</p>
+      <section id="keep">
+        <h2><span>06</span> How long we keep it</h2>
+        <dl class="pv-dl">
+          <dt>Inquiries and gift records</dt>
+          <dd><span class="pv-tag">As long as needed</span> We keep them while we are in contact with you and for as long as we need them for our records, then delete them.</dd>
+          <dt>Database backups</dt>
+          <dd><span class="pv-tag">7 days</span></dd>
+          <dt>Sign-in cookie</dt>
+          <dd><span class="pv-tag">8 hours</span> Or until you log out.</dd>
+          <dt>Confirmation cookies</dt>
+          <dd><span class="pv-tag">A few minutes</span></dd>
+        </dl>
+        <p>You can ask us to delete your information sooner (see <a href="#choices">Your choices</a>).</p>
+      </section>
 
-  <h2>Your choices</h2>
-  <ul>
-    <li>Stop newsletter emails at any time.</li>
-    <li>Ask to see, correct, or delete the information we hold about you.</li>
-    <li>Withdraw consent for a photo or story.</li>
-  </ul>
-  <p>Email <a href="mailto:<%= contact.email %>"><%= contact.email %></a> or call <%= org.phones %>. We will reply as soon as we can.</p>
+      <section id="protect">
+        <h2><span>07</span> How we protect it</h2>
+        <p>The site uses HTTPS everywhere. Staff see only what their role allows. The database is encrypted and cannot be reached from the internet, passwords are hashed, and sign-in attempts are limited.</p>
+      </section>
 
-  <h2>Children</h2>
-  <p>This website is meant for adults. We do not knowingly collect information from children through it. Children may appear in field photos and stories only with a parent’s or guardian’s consent.</p>
+      <section id="choices" class="pv-tint">
+        <h2><span>08</span> Your choices</h2>
+        <ul class="pv-list">
+          <li>Stop newsletter emails at any time.</li>
+          <li>Ask to see, correct, or delete the information we hold about you.</li>
+          <li>Withdraw consent for a photo or story.</li>
+        </ul>
+        <p>Email <a href="mailto:<%= contact.email %>"><%= contact.email %></a> or call <%= org.phones %>. We will reply as soon as we can.</p>
+      </section>
 
-  <h2>Changes to this policy</h2>
-  <p>If we change this policy we will update it here and change the date at the top.</p>
+      <section id="children">
+        <h2><span>09</span> Children</h2>
+        <p>This website is meant for adults. We do not knowingly collect information from children through it. Children may appear in field photos and stories only with a parent’s or guardian’s consent.</p>
+      </section>
 
-  <h2>Contact us</h2>
-  <p><%= org.name %><br><%- org.address.join('<br>') %><br><a href="mailto:<%= contact.email %>"><%= contact.email %></a></p>
+      <section id="changes">
+        <h2><span>10</span> Changes to this policy</h2>
+        <p>If we change this policy we will update it here and change the date at the top.</p>
+      </section>
+
+    </div>
+
+    <section id="contact" class="pv-contact">
+      <h2>Contact us</h2>
+      <p><%= org.name %><br><%- org.address.join('<br>') %><br><a href="mailto:<%= contact.email %>"><%= contact.email %></a></p>
+    </section>
+  </div>
 </div>
 <%- include('partials/footer') %>

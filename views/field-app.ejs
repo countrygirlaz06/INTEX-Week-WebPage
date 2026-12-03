@@ -2,11 +2,11 @@
 <%- include('partials/pagehead', { heading: 'Welcome, ' + user.first_name, lead: 'Record your work in the field and see the difference it makes.' }) %>
 <div class="sec" style="padding-top:28px"><div class="g2" style="align-items:start">
   <div class="card">
-    <div style="display:flex;gap:14px;align-items:center;margin-bottom:12px"><div style="width:52px;height:52px;border-radius:14px;background:#e3eee4;display:flex;align-items:center;justify-content:center;color:#1d4a42"><%- icon('phone', 26) %></div><h2 style="font-size:24px">SR&amp;C Field App</h2></div>
+    <div style="display:flex;gap:14px;align-items:center;margin-bottom:12px"><div style="width:52px;height:52px;border-radius:14px;background:#e3eee4;display:flex;align-items:center;justify-content:center;color:#123f35"><%- icon('phone', 26) %></div><h2 style="font-size:24px">SR&amp;C Field App</h2></div>
     <p style="margin:0 0 10px;color:#33443f">Record project visits, people served, business metrics, photos with consent, and notes, even with no signal. Entries sync automatically when your phone reconnects.</p>
-    <p style="margin:0 0 6px;display:flex;gap:10px;color:#33443f"><span style="color:#1d4a42"><%- icon('check', 18) %></span>Works offline, no log in needed to open it</p>
-    <p style="margin:0 0 6px;display:flex;gap:10px;color:#33443f"><span style="color:#1d4a42"><%- icon('check', 18) %></span>Installs on a low-cost Android phone</p>
-    <p style="margin:0 0 18px;display:flex;gap:10px;color:#33443f"><span style="color:#1d4a42"><%- icon('check', 18) %></span>Photos upload in the background</p>
+    <p style="margin:0 0 6px;display:flex;gap:10px;color:#33443f"><span style="color:#123f35"><%- icon('check', 18) %></span>Works offline, no log in needed to open it</p>
+    <p style="margin:0 0 6px;display:flex;gap:10px;color:#33443f"><span style="color:#123f35"><%- icon('check', 18) %></span>Installs on a low-cost Android phone</p>
+    <p style="margin:0 0 18px;display:flex;gap:10px;color:#33443f"><span style="color:#123f35"><%- icon('check', 18) %></span>Photos upload in the background</p>
     <% if (fieldAppUrl) { %><a class="btn" href="<%= fieldAppUrl %>" rel="noopener">Install the Field App <%- icon('arrow', 16) %></a>
     <% } else { %><p class="note" style="margin:0">The install link has not been set yet. Ask an administrator to set <code>FIELD_APP_URL</code>.</p><% } %>
   </div>
