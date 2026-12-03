@@ -40,10 +40,12 @@
         <td><%= r.pillar || 'Where needed most' %></td>
         <td><%= r.country || '—' %></td>
         <td class="donation-status">
-          <span class="<%= statusClass(r.status) %>"><%= r.status %></span>
           <% if (canEdit && r.payment_reference == null) { %>
             <details>
-              <summary class="btn ghost disclosure-button user-manage" aria-label="Update status for <%= r.name %>">Update</summary>
+              <summary class="disclosure-button donation-status-summary" aria-label="Update status for <%= r.name %> (<%= r.status %>)">
+                <span class="<%= statusClass(r.status) %>"><%= r.status %></span>
+                <span class="btn ghost user-manage">Update</span>
+              </summary>
               <form class="donation-status-form" method="post" action="/admin/donations/<%= r.pledge_id %>/status">
                 <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
                 <input type="hidden" name="expected_status" value="<%= r.status %>">
@@ -53,8 +55,9 @@
                 <button class="btn user-manage" type="submit">Save</button>
               </form>
             </details>
-          <% } else if (r.payment_reference != null) { %>
-            <small class="admin-subtext">Synced payment</small>
+          <% } else { %>
+            <span class="<%= statusClass(r.status) %>"><%= r.status %></span>
+            <% if (r.payment_reference != null) { %><small class="admin-subtext">Synced payment</small><% } %>
           <% } %>
         </td>
       </tr>

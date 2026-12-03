@@ -27,7 +27,7 @@
       <% if (!entries.length) { %><p class="admin-empty">No field entries synced yet. Employee submissions will appear here.</p><% } %>
       <ul class="admin-list"><% entries.forEach(function (e) { %><li>
         <div><a class="admin-item-title" href="/admin/field-entries/<%= e.entry_id %>"><%= e.project %></a><p><%= e.employee || 'Former employee' %> · <%= e.entry_type.replace(/_/g, ' ') %></p><small><%= adminWhen(e.received_at) %></small></div>
-        <div class="admin-item-end"><span class="admin-badge <%= e.status === 'Pending review' ? 'attention' : '' %>"><%= e.status %></span><a class="admin-subtext" href="/admin/field-entries/<%= e.entry_id %>" aria-label="More about <%= e.project %>">More →</a></div>
+        <div class="overview-field-actions"><span class="admin-badge <%= e.status === 'Pending review' ? 'attention' : '' %>"><%= e.status %></span><a class="btn ghost field-more" href="/admin/field-entries/<%= e.entry_id %>" aria-label="More about <%= e.project %>">More</a></div>
       </li><% }) %></ul>
     </section>
   </div>

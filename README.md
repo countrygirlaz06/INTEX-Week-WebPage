@@ -90,13 +90,13 @@ The suite refuses databases with an existing `srca` schema. It creates the schem
 
 The public inquiry form has an optional **Schedule a call** button. It lists open 30-minute times in Solomon Islands time (each also shown in the visitor's own time zone), from one day ahead up to two weeks out. The chosen time is saved with the inquiry in one transaction; a unique index on booked times means two people cannot book the same slot, and the second person is asked to pick again. The thank-you screen confirms the booked time.
 
-`/admin/calendar` shows booked calls two weeks at a time. Use **List view** or **Calendar view** and select a name to open the inquiry. Admins set weekly call hours and can cancel calls from either view. Editors and viewers can see both views. Booked calls also appear on the inquiry page and in the sidebar notifications.
+`/admin/calendar` shows booked calls two weeks at a time. Use **List View** or **Calendar View** and select a name to open the inquiry. Admins open **Update Call Hours** within either view and can save on the current page. Editors and viewers can see both views. Booked calls also appear on the inquiry page and in the sidebar notifications.
 
 This uses two tables in `db/schema.sql`, `schedule_hours` and `appointments`. Re-run `db/schema.sql` on an existing database before deploying this version; it only adds what is missing and keeps edited hours.
 
 ## Staff AI summary and search
 
-Overview, Field Entries and Inquiry CRM have a **Summary** control beside Refresh. It expands an inline panel above the stats or filters. The first opening generates short summary bullets with source links. Reopening reuses that summary until **Refresh summary** is selected or the page reloads. **Find specific records** accepts searches such as “pending entries received last week” and shows results below the summary. Use Summary or Close to collapse the panel. Inquiry CRM respects the current status, owner, and open filters during AI searches.
+Overview, Field Entries and Inquiry CRM have a **Summary** control beside Refresh. It expands an inline panel above the stats or filters. The first opening generates short summary bullets with source links. Use the circular refresh button next to Close to generate a fresh summary. **Sort Records** accepts searches such as “pending entries received last week” and shows results below the summary. Use Summary or Close to collapse the panel. Inquiry CRM respects the current status, owner, and open filters during AI searches.
 
 Set `OPENAI_API_KEY` as a server environment secret, and optionally `OPENAI_MODEL` (default `gpt-4.1-mini`, which must support structured outputs through the OpenAI Responses API). On Elastic Beanstalk, use an environment property backed by Secrets Manager. Do not put the key in a page, browser script or commit. Missing configuration produces an actionable message; ordinary lists and filters continue to work. No schema migration or new dependency is needed.
 
@@ -115,6 +115,23 @@ The model converts searches into an allowlist of status, entry/inquiry type, pro
 Summaries send aggregate status counts and at most 30 matching records per type to OpenAI. The panel states the sample size, full match count, and generation time. Names, field notes and up to 1,000 characters of inquiry messages may be processed by the provider; dedicated email/phone fields, photos, GPS, story bodies, passwords, tokens and session data are excluded. Free-text notes and messages can still contain personal details entered by staff or contacts. Review provider data-handling terms for your deployment; `store: false` is not a promise of zero provider retention. Record text is treated as untrusted data, references are checked against selected records, and output is rendered as plain text. Staff should verify the original records before acting on a generated summary.
 
 Tests use synthetic data and a stubbed provider: no real API key, live record transmission, or paid request is needed. Run both `npm run test:ai` and the PostgreSQL-backed `npm run test:admin` suite.
+
+### Diagnose an OpenAI connection failure
+
+In Elastic Beanstalk, confirm that `OPENAI_API_KEY` uses **Secrets Manager** as its source and the secret ARN as its value. The referenced secret should contain the plaintext key by itself. After changing the secret value, use an Elastic Beanstalk environment update or **Restart App Server(s)** to load it. [AWS secret refresh guide](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/AWSHowTo.secrets.env-vars.html#AWSHowTo.secrets.rotating-secrets)
+
+Reproduce the failure once with synthetic data. A record search for `Find inquiries containing SRCA-connectivity-check` exercises a structured OpenAI request with a synthetic query. Use a sample record in a test environment to reproduce a failure specific to Summary or Generate AI Draft.
+
+Find `[admin-ai] OpenAI request failed` in the environment's application logs. Use the CloudWatch group under `/aws/elasticbeanstalk/src-web-env/` when log streaming is enabled, or request recent logs from the environment's **Logs** tab. The line includes the operation, failure reason, and the OpenAI HTTP status, recognized error code, and request ID when available. Log entries omit keys, provider error messages, and inquiry content. [Elastic Beanstalk logs guide](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.logging.html)
+
+| Log reason | What to check |
+| --- | --- |
+| `missing_key` or `invalid_key_format` | Beanstalk's secret binding and the plaintext value in Secrets Manager |
+| `authentication` | Whether Beanstalk loaded the same active key used in a successful local test |
+| `model_access` or `permission` | The deployed `OPENAI_MODEL`, project model access, and key permissions for the Responses API |
+| `request_rejected` | The operation, error code, and parameter for the rejected request |
+| `quota` or `rate_limit` | Quota, billing, or request limits for the key's OpenAI project |
+| `network_error`, `timeout`, or `upstream_error` | Beanstalk outbound connectivity or a temporary provider failure |
 
 ## Inquiry replies
 
