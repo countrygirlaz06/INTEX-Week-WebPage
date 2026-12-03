@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
-const { createAssistant, validatePlan, buildWhere } = require('../lib/adminAi');
+const { createAssistant, createInquiryDrafter, validatePlan, buildWhere } = require('../lib/adminAi');
 const { makeAuth } = require('../lib/auth');
 const csrf = require('../lib/csrf');
 
@@ -64,7 +64,8 @@ test('empty summary avoids provider calls, and search returns no invented result
   assert.equal(search.total, 0); assert.deepEqual(search.records, []); assert.equal(calls, 1);
 });
 
-test('missing key, provider errors, timeout and incomplete answers give safe retry messages', async () => {
+test('missing key, provider errors, timeout and incomplete answers give safe retry messages', async (t) => {
+  t.mock.method(console, 'warn', () => {});
   const cases = [
     [{ config: () => ({}) }, 503],
     [{ fetchImpl: async () => ({ ok: false, status: 401 }) }, 502],
@@ -76,6 +77,59 @@ test('missing key, provider errors, timeout and incomplete answers give safe ret
     const assist = createAssistant({ pool: poolStub(), config, ...extra });
     await assert.rejects(assist({ page: 'field-entries', action: 'summary' }), error => error.status === status && !error.message.includes('secret'));
   }
+});
+
+test('provider failures distinguish causes and log only safe metadata across AI operations', async (t) => {
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const providerMessage = 'private inquiry text and test-key-never-real';
+  const cases = [
+    { status: 401, code: 'invalid_api_key', reason: 'authentication', message: /rejected the website’s API key/ },
+    { status: 403, code: 'permission_error', reason: 'permission', message: /Responses API permissions/ },
+    { status: 404, code: 'model_not_found', reason: 'model_access', message: /OPENAI_MODEL/ },
+    { status: 400, code: 'invalid_json_schema', param: 'text.format.schema', reason: 'request_rejected', message: /rejected the website’s AI request/ },
+    { status: 429, code: 'insufficient_quota', reason: 'quota', message: /quota or billing/ },
+    { status: 429, code: 'rate_limit_exceeded', reason: 'rate_limit', message: /busy/ },
+    { status: 503, code: 'server_error', reason: 'upstream_error', message: /try again/ },
+  ];
+  for (const [index, { status, code, param, reason, message }] of cases.entries()) {
+    const options = { config, fetchImpl: async () => new Response(
+      JSON.stringify({ error: { code, param, type: 'invalid_request_error', message: providerMessage } }),
+      { status, headers: { 'x-request-id': 'req_test123' } },
+    ) };
+    const operation = index === 0 ? 'inquiry_reply' : index === 2 ? 'admin_filters' : 'admin_summary';
+    const result = operation === 'inquiry_reply'
+      ? createInquiryDrafter(options)({ inquiry_type: 'donor', pillars: [], message: providerMessage })
+      : createAssistant({ pool: poolStub(), ...options })({
+        page: 'field-entries', action: operation === 'admin_filters' ? 'search' : 'summary', query: 'test',
+      });
+    await assert.rejects(result, error => error.status === (status === 429 ? 429 : 502) &&
+      message.test(error.message) && !error.message.includes(providerMessage));
+    const [prefix, entry] = warnings.mock.calls[index].arguments;
+    assert.match(prefix, /admin-ai/);
+    assert.deepEqual(JSON.parse(entry), {
+      operation, reason, http_status: status, error_code: code, error_type: 'invalid_request_error',
+      ...(param && { parameter: param }), request_id: 'req_test123',
+    });
+  }
+  assert.equal(warnings.mock.callCount(), cases.length);
+});
+
+test('malformed environment keys and untrusted provider fields stay out of diagnostics', async (t) => {
+  const warnings = t.mock.method(console, 'warn', () => {});
+  for (const key of ['arn:aws:secretsmanager:ap-southeast-2:123:secret:example', '{"OPENAI_API_KEY":"test-key"}', '"test-key"', 'Bearer test-key']) {
+    const assist = createAssistant({ pool: poolStub(), config: () => ({ key, model: 'test-model' }),
+      fetchImpl: async () => assert.fail('Malformed keys should be rejected before calling OpenAI') });
+    await assert.rejects(assist({ page: 'field-entries', action: 'summary' }), error => error.status === 503 && /unexpected format/.test(error.message));
+  }
+  const rejected = createAssistant({ pool: poolStub(), config, fetchImpl: async () => new Response(
+    JSON.stringify({ error: { code: 'test-key-never-real', param: 'private form text', type: 'private field' } }),
+    { status: 400, headers: { 'x-request-id': 'test-key-never-real' } },
+  ) });
+  await assert.rejects(rejected({ page: 'field-entries', action: 'summary' }), { status: 502 });
+  assert.deepEqual(warnings.mock.calls.map(call => JSON.parse(call.arguments[1])), [
+    ...Array.from({ length: 4 }, () => ({ operation: 'admin_summary', reason: 'invalid_key_format' })),
+    { operation: 'admin_summary', reason: 'request_rejected', http_status: 400, error_code: 'unrecognized' },
+  ]);
 });
 
 test('invalid requests and unsupported searches never reach the database', async () => {

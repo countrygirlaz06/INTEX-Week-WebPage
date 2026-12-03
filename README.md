@@ -116,6 +116,23 @@ Summaries send aggregate status counts and at most 30 matching records per type 
 
 Tests use synthetic data and a stubbed provider: no real API key, live record transmission, or paid request is needed. Run both `npm run test:ai` and the PostgreSQL-backed `npm run test:admin` suite.
 
+### Diagnose an OpenAI connection failure
+
+In Elastic Beanstalk, confirm that `OPENAI_API_KEY` uses **Secrets Manager** as its source and the secret ARN as its value. The referenced secret should contain the plaintext key by itself. After changing the secret value, use an Elastic Beanstalk environment update or **Restart App Server(s)** to load it. [AWS secret refresh guide](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/AWSHowTo.secrets.env-vars.html#AWSHowTo.secrets.rotating-secrets)
+
+Reproduce the failure once with synthetic data. A record search for `Find inquiries containing SRCA-connectivity-check` exercises a structured OpenAI request with a synthetic query. Use a sample record in a test environment to reproduce a failure specific to Summary or Generate AI Draft.
+
+Find `[admin-ai] OpenAI request failed` in the environment's application logs. Use the CloudWatch group under `/aws/elasticbeanstalk/src-web-env/` when log streaming is enabled, or request recent logs from the environment's **Logs** tab. The line includes the operation, failure reason, and the OpenAI HTTP status, recognized error code, and request ID when available. Log entries omit keys, provider error messages, and inquiry content. [Elastic Beanstalk logs guide](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.logging.html)
+
+| Log reason | What to check |
+| --- | --- |
+| `missing_key` or `invalid_key_format` | Beanstalk's secret binding and the plaintext value in Secrets Manager |
+| `authentication` | Whether Beanstalk loaded the same active key used in a successful local test |
+| `model_access` or `permission` | The deployed `OPENAI_MODEL`, project model access, and key permissions for the Responses API |
+| `request_rejected` | The operation, error code, and parameter for the rejected request |
+| `quota` or `rate_limit` | Quota, billing, or request limits for the key's OpenAI project |
+| `network_error`, `timeout`, or `upstream_error` | Beanstalk outbound connectivity or a temporary provider failure |
+
 ## Inquiry replies
 
 Open an inquiry as an admin and select **Reply by email** under **Contact & follow-up**. Write a reply manually or select **Generate AI draft**, then review the subject and message and select **Send reply**. The drafting request uses the inquiry type, areas of interest, up to 1,000 characters of its message, and the public program descriptions. Those descriptions give the model concrete options to offer in a follow-up. The app adds the greeting locally. The send uses the inquiry’s current email address and the configured `SRCA_CONTACT_EMAIL` as Reply-To. The Activity Log records the request, inquiry ID, staff member, and send outcome. Resubmitting the same form is blocked.
