@@ -22,9 +22,11 @@ if (isProduction && !process.env.SESSION_SECRET) {
   throw new Error('SESSION_SECRET must be set in production (use a long random value).');
 }
 
-// Elastic Beanstalk puts a load balancer in front of the app. Trust exactly one proxy hop so
-// req.ip, req.secure and secure cookies work, and rate limits see the visitor, not the balancer.
-app.set('trust proxy', 1);
+// Requests reach the app through three proxies: CloudFront -> the load balancer -> nginx on the
+// instance. Each adds an X-Forwarded-For hop, so trust exactly three. That way req.ip is the
+// visitor (activity log, login rate limits), not the balancer's 10.x address, and req.secure and
+// secure cookies still work. (Override with TRUST_PROXY_HOPS if the chain changes.)
+app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS) || 3);
 app.disable('x-powered-by');
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));

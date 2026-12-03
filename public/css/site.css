@@ -98,7 +98,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 th{text-align:left;padding:10px 10px;border-bottom:2px solid #e8dfc8;color:#33443f;font-size:12.5px;text-transform:uppercase;letter-spacing:.05em}
 td{padding:12px 10px;border-bottom:1px solid #eee6d2}
 label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px;color:#1b2a26}
-input[type=text],input[type=email],input[type=password],input[type=tel],input[type=date],select,textarea{width:100%;box-sizing:border-box;padding:12px;border:1px solid #7d8a85;border-radius:10px;font:14px Inter,sans-serif;background:#fff;color:#1b2a26}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=date],input[type=search],select,textarea{width:100%;box-sizing:border-box;padding:12px;border:1px solid #7d8a85;border-radius:10px;font:14px Inter,sans-serif;background:#fff;color:#1b2a26}
 .chips{display:flex;gap:10px;flex-wrap:wrap}
 .chip{border:1.5px solid #123f35;border-radius:999px;padding:10px 20px;font-weight:600;color:#123f35;background:#fffdf7}
 .chip.sel{background:#123f35;color:#fff}
@@ -372,3 +372,29 @@ body.drawer-open{overflow:hidden}
 .review-toast.err{background:#9b2c1f}
 .review-toast .linkbtn{color:#f2c879;font-weight:700}
 @media(max-width:760px){.field-entry-action{white-space:normal}.field-quick{display:flex;width:100%;margin:0 0 8px}.field-quick .btn{flex:1 1 0;white-space:nowrap;padding:12px 10px;font-size:14px}}
+/* Inquiry CRM: filters, overdue flag, notes and extra contacts */
+.crm-filters input[type=search]{min-width:220px}
+.crm-checks{display:flex;flex-direction:column;gap:2px}
+.crm-checks .admin-checkbox{margin:0}
+.crm-alert{margin:16px 0 0;padding:12px 16px;border-radius:10px;background:#fbeee0;border:1px solid #e2b98c;color:#5a3410}
+.crm-alert a{font-weight:700;margin-left:6px}
+.tag.crm-overdue{display:inline-block;margin-top:6px;background:#fbe3df;color:#8a2416;border-color:#e7b3aa}
+.crm-flags{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;font-weight:400;font-size:12px;text-transform:none;letter-spacing:normal}
+.crm-flags .tag{font-size:11px}
+.crm-open{font-size:12px}
+.crm-extra{margin-top:20px;align-items:start}
+.crm-extra>div{display:flex;flex-direction:column;gap:20px}
+.crm-form{display:flex;flex-direction:column;gap:6px;margin:12px 0 18px}
+.crm-form textarea,.crm-form input{width:100%}
+.crm-form .btn{align-self:flex-start;margin-top:6px}
+.crm-form .err{color:#9b2c1f;margin:0;font-size:13px}
+.crm-notes,.crm-contacts,.crm-history{list-style:none;margin:0;padding:0}
+.crm-notes li,.crm-contacts li{padding:12px 0;border-top:1px solid #e6e1d6}
+.crm-notes li:first-child,.crm-contacts li:first-child{border-top:0}
+.crm-note-meta{margin:0 0 4px;font-size:13px;color:#4c5a55}
+.crm-notes .admin-message{margin:0}
+.crm-history li{padding:6px 0}
+.crm-delete{color:#9b2c1f;font-size:13px}
+.crm-add summary{cursor:pointer;font-weight:600;margin-top:12px}
+.admin-stats{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.admin-stat-alert strong{color:#8a2416}

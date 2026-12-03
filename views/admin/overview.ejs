@@ -8,6 +8,7 @@
   <div class="admin-stats" role="group" aria-label="Current totals">
     <a class="card admin-stat" href="/admin/inquiries?status=New"><span><%- icon('mail', 20) %> New inquiries</span><strong><%= totals.new_inquiries %></strong><small>View new conversations <span aria-hidden="true">→</span></small></a>
     <a class="card admin-stat" href="/admin/inquiries?owner=unassigned&amp;open=yes"><span><%- icon('users', 20) %> Unassigned inquiries</span><strong><%= totals.unassigned_inquiries %></strong><small>Open inquiries without an owner <span aria-hidden="true">→</span></small></a>
+    <a class="card admin-stat<%= totals.overdue_inquiries ? ' admin-stat-alert' : '' %>" href="/admin/inquiries?overdue=yes"><span><%- icon('mail', 20) %> No response yet</span><strong><%= totals.overdue_inquiries %></strong><small>New for 5+ business days <span aria-hidden="true">→</span></small></a>
     <a class="card admin-stat" href="/admin/field-entries"><span><%- icon('book', 20) %> Pending field entries</span><strong><%= totals.pending_entries %></strong><small>Browse field submissions <span aria-hidden="true">→</span></small></a>
     <a class="card admin-stat" href="/admin/users"><span><%- icon('briefcase', 20) %> Active employees</span><strong><%= totals.active_employees %></strong><small>View staff accounts <span aria-hidden="true">→</span></small></a>
   </div>

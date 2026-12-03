@@ -14,7 +14,8 @@
 --   accounts/security  users, auth_tokens, audit_log
 --   projects/donations projects, donations
 --   field data         field_entries, field_photos
---   inquiries / CRM    inquiries, inquiry_pillars, inquiry_support_types, inquiry_views
+--   inquiries / CRM    inquiries, inquiry_pillars, inquiry_support_types, inquiry_views,
+--                      inquiry_notes, inquiry_contacts
 --   online giving      donation_pledges
 --   scheduling         schedule_hours, appointments
 -- =====================================================================
@@ -271,6 +272,32 @@ CREATE TABLE IF NOT EXISTS inquiry_views (
   viewed_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, inquiry_id)
 );
+
+-- inquiry_notes: staff notes on a CRM record (calls, emails, next steps).
+-- Internal only, never shown to the person who wrote in. inquiries 1 : 0..* notes.
+CREATE TABLE IF NOT EXISTS inquiry_notes (
+  note_id     BIGSERIAL PRIMARY KEY,
+  inquiry_id  BIGINT NOT NULL REFERENCES inquiries (inquiry_id) ON DELETE CASCADE,
+  author_id   BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  body        VARCHAR(2000) NOT NULL CHECK (length(btrim(body)) > 0),
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS inquiry_notes_inquiry_idx ON inquiry_notes (inquiry_id, created_at DESC);
+
+-- inquiry_contacts: more people at the same organization (an assistant, a
+-- program lead) beyond the person who filled in the form. inquiries 1 : 0..* contacts.
+CREATE TABLE IF NOT EXISTS inquiry_contacts (
+  contact_id  BIGSERIAL PRIMARY KEY,
+  inquiry_id  BIGINT NOT NULL REFERENCES inquiries (inquiry_id) ON DELETE CASCADE,
+  full_name   VARCHAR(120) NOT NULL CHECK (length(btrim(full_name)) > 0),
+  role        VARCHAR(120),
+  email       VARCHAR(254),
+  phone       VARCHAR(40),
+  added_by    BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (email IS NOT NULL OR phone IS NOT NULL)
+);
+CREATE INDEX IF NOT EXISTS inquiry_contacts_inquiry_idx ON inquiry_contacts (inquiry_id);
 
 -- ---------------------------------------------------------------------
 -- ONLINE GIFTS (pledges from the /donate form)

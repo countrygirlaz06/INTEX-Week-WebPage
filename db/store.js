@@ -11,9 +11,15 @@ async function saveInquiry(pool, inquiry, assignedContact, submissionKey, callAt
         country, state_province, university_program, giving_range, message, newsletter_opt_in,
         consent_to_contact, owner_id, submission_key
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-        -- owner: the site's named contact, if they have a staff account with that name
-        (SELECT u.user_id FROM srca.users u WHERE ${nameMatchesSql('u', '$17')} AND u.status <> 'disabled'
-          ORDER BY u.user_id LIMIT 1),
+        -- owner: a repeat submitter (same email) stays with whoever owns their latest inquiry, so
+        -- one person talks to one contact; otherwise the site's named contact, if they have a
+        -- staff account with that name
+        COALESCE(
+          (SELECT p.owner_id FROM srca.inquiries p JOIN srca.users o ON o.user_id = p.owner_id
+            WHERE lower(p.email) = lower($6::varchar) AND o.status = 'active'
+            ORDER BY p.received_at DESC, p.inquiry_id DESC LIMIT 1),
+          (SELECT u.user_id FROM srca.users u WHERE ${nameMatchesSql('u', '$17')} AND u.status <> 'disabled'
+            ORDER BY u.user_id LIMIT 1)),
         $18)
       ON CONFLICT (submission_key) DO NOTHING
       RETURNING inquiry_id`,

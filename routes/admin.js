@@ -8,6 +8,7 @@ const { roleKeys, ROLE_INFO } = require('../lib/roles');
 const { recentInquiryContacts } = require('../lib/inquirySource');
 const { withTransaction } = require('../lib/db');
 const dashboard = require('../lib/adminOverview');
+const crm = require('../lib/crm');
 const users = require('../lib/adminUsers');
 const schedule = require('../lib/schedule');
 const { inquiryTypes, contact } = require('../site-content');
@@ -159,14 +160,41 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     return res.redirect(`/admin/users${users.queryString(filters)}`);
   });
 
+  // CRM filters accept only known inquiry types and pillar keys.
+  async function crmFilters(source) {
+    const { rows: pillars } = await pool.query('SELECT pillar_key, label FROM srca.pillars ORDER BY pillar_id');
+    const filters = dashboard.inquiryFilters(source, { types: Object.keys(inquiryTypes), pillars: pillars.map((p) => p.pillar_key) });
+    return { filters, pillars };
+  }
+  // Admins and editors keep the conversation going (notes, extra contacts); viewers only read.
+  const noteTakers = auth.requireRole('admin', 'editor');
+  const canNote = (user) => ['admin', 'editor'].includes(user.role_key);
+
   router.get('/admin/inquiries', viewers, async (req, res) => {
-    const filters = dashboard.inquiryFilters(req.query);
+    const { filters, pillars } = await crmFilters(req.query);
     res.render('admin/inquiries', {
       page: 'admin', section: 'inquiries', title: 'Inquiry CRM | SR&C Admin',
-      filters, statuses: dashboard.INQUIRY_STATUSES, inquiryTypes, ...(await dashboard.inquiryList(pool, filters)),
-      canEdit: req.user.role_key === 'admin',
-      owners: req.user.role_key === 'admin' ? await dashboard.inquiryOwners(pool) : [],
+      filters, statuses: dashboard.INQUIRY_STATUSES, inquiryTypes, pillars,
+      ...(await dashboard.inquiryList(pool, filters, req.user.user_id)),
+      query: dashboard.inquiryQuery(filters), businessDays: dashboard.BUSINESS_DAYS,
+      canEdit: req.user.role_key === 'admin', canExport: req.user.role_key === 'admin',
+      owners: await dashboard.inquiryOwners(pool),
     });
+  });
+
+  // CSV export of the CRM, admins only (brief). Uses the same filters as the list, with no
+  // 100-row limit, and records who exported what in the activity log.
+  router.get('/admin/inquiries/export.csv', adminOnly, async (req, res) => {
+    const { filters } = await crmFilters(req.query);
+    const rows = await crm.exportRows(pool, filters, req.user.user_id);
+    const activeFilters = Object.fromEntries(Object.entries(filters).filter(([, v]) => v));
+    await audit(pool, req, 'crm_exported', null, { rows: rows.length, filters: activeFilters });
+    const stamp = new Date().toLocaleDateString('en-CA', { timeZone: 'Pacific/Guadalcanal' });
+    res.set({
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="srca-inquiries-${stamp}.csv"`,
+    });
+    res.send(crm.toCsv(rows, inquiryTypes));
   });
 
   router.get('/admin/inquiries/:id', viewers, async (req, res) => {
@@ -177,9 +205,12 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     if (!inquiry) return res.status(404).render('error', {
       page: 'admin', title: 'Inquiry not found', message: 'This inquiry could not be found.',
     });
+    const [notes, contacts, related] = await Promise.all([crm.notes(pool, id), crm.contacts(pool, id), crm.related(pool, id)]);
     res.render('admin/inquiry', {
-      page: 'admin', section: 'inquiries', title: 'Inquiry | SR&C Admin', inquiry,
-      statuses: dashboard.INQUIRY_STATUSES, canEdit: req.user.role_key === 'admin',
+      page: 'admin', section: 'inquiries', title: 'Inquiry | SR&C Admin', inquiry, notes, contacts, related, inquiryTypes,
+      statuses: dashboard.INQUIRY_STATUSES, canEdit: req.user.role_key === 'admin', canNote: canNote(req.user),
+      noteMax: crm.NOTE_MAX, contactErrors: {}, contactValues: {}, noteError: '', noteValue: '',
+      businessDays: dashboard.BUSINESS_DAYS,
       owners: req.user.role_key === 'admin' ? await dashboard.inquiryOwners(pool) : [],
     });
   });
@@ -218,6 +249,65 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     return res.redirect(`/admin/inquiries/${id}`);
   });
 
+  // Re-show the inquiry page with a form error (note or contact) instead of losing what was typed.
+  async function inquiryWithError(req, res, id, extra) {
+    const inquiry = await dashboard.inquiryDetail(pool, id);
+    if (!inquiry) return missingInquiry(res);
+    const [notes, contacts, related] = await Promise.all([crm.notes(pool, id), crm.contacts(pool, id), crm.related(pool, id)]);
+    return res.status(422).render('admin/inquiry', {
+      page: 'admin', section: 'inquiries', title: 'Inquiry | SR&C Admin', inquiry, notes, contacts, related, inquiryTypes,
+      statuses: dashboard.INQUIRY_STATUSES, canEdit: req.user.role_key === 'admin', canNote: canNote(req.user),
+      noteMax: crm.NOTE_MAX, contactErrors: {}, contactValues: {}, noteError: '', noteValue: '',
+      businessDays: dashboard.BUSINESS_DAYS,
+      owners: req.user.role_key === 'admin' ? await dashboard.inquiryOwners(pool) : [],
+      ...extra,
+    });
+  }
+
+  // Staff notes on an inquiry (calls, emails, next steps). Internal only.
+  router.post('/admin/inquiries/:id/notes', noteTakers, csrf.verify, async (req, res) => {
+    const id = req.params.id;
+    if (!validInquiryId(id)) return missingInquiry(res);
+    const note = crm.readNote(req.body);
+    if (note.error) return inquiryWithError(req, res, id, { noteError: note.error, noteValue: String(req.body.note || '').slice(0, crm.NOTE_MAX + 200) });
+    const noteId = await crm.addNote(pool, id, req.user.user_id, note.text);
+    if (!noteId) return missingInquiry(res);
+    await audit(pool, req, 'inquiry_note_added', null, { inquiry_id: id, note_id: noteId });
+    req.session.flash = { type: 'ok', text: 'Note added.' };
+    return res.redirect(`/admin/inquiries/${id}#notes`);
+  });
+
+  router.post('/admin/inquiries/:id/notes/:noteId/delete', noteTakers, csrf.verify, async (req, res) => {
+    const { id, noteId } = req.params;
+    if (!validInquiryId(id) || !validInquiryId(noteId)) return missingInquiry(res);
+    const removed = await crm.deleteNote(pool, id, noteId, req.user);
+    if (removed) await audit(pool, req, 'inquiry_note_deleted', null, { inquiry_id: id, note_id: noteId, preview: removed.preview });
+    req.session.flash = removed ? { type: 'ok', text: 'Note deleted.' } : { type: 'err', text: 'Only the person who wrote a note, or an admin, can delete it.' };
+    return res.redirect(`/admin/inquiries/${id}#notes`);
+  });
+
+  // More people at the same organization, beyond whoever filled in the form.
+  router.post('/admin/inquiries/:id/contacts', noteTakers, csrf.verify, async (req, res) => {
+    const id = req.params.id;
+    if (!validInquiryId(id)) return missingInquiry(res);
+    const { values, errors } = crm.readContact(req.body);
+    if (Object.keys(errors).length) return inquiryWithError(req, res, id, { contactErrors: errors, contactValues: values });
+    const contactId = await crm.addContact(pool, id, req.user.user_id, values);
+    if (!contactId) return missingInquiry(res);
+    await audit(pool, req, 'inquiry_contact_added', null, { inquiry_id: id, contact_id: contactId, name: values.full_name });
+    req.session.flash = { type: 'ok', text: `${values.full_name} added as a contact.` };
+    return res.redirect(`/admin/inquiries/${id}#contacts`);
+  });
+
+  router.post('/admin/inquiries/:id/contacts/:contactId/delete', noteTakers, csrf.verify, async (req, res) => {
+    const { id, contactId } = req.params;
+    if (!validInquiryId(id) || !validInquiryId(contactId)) return missingInquiry(res);
+    const removed = await crm.deleteContact(pool, id, contactId);
+    if (removed) await audit(pool, req, 'inquiry_contact_removed', null, { inquiry_id: id, contact_id: contactId, name: removed.full_name });
+    req.session.flash = removed ? { type: 'ok', text: `${removed.full_name} removed.` } : { type: 'err', text: 'That contact was already removed.' };
+    return res.redirect(`/admin/inquiries/${id}#contacts`);
+  });
+
   // Admins assign an owner and move the inquiry through its status. The Inquiry CRM list
   // sends only an owner (status unchanged) plus its filters, and goes back to the list.
   router.post('/admin/inquiries/:id', adminOnly, csrf.verify, async (req, res) => {
@@ -226,11 +316,8 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     const fromList = req.body.from === 'list';
     const status = fromList ? null : String(req.body.status || ''); // null = keep the current status
     const ownerRaw = String(req.body.owner_id || '');
-    const listFilters = dashboard.inquiryFilters(req.body);
-    const listQuery = new URLSearchParams(Object.entries({
-      status: listFilters.status, owner: listFilters.owner, open: listFilters.open ? 'yes' : '',
-    }).filter(([, v]) => v)).toString();
-    const back = fromList ? `/admin/inquiries${listQuery ? `?${listQuery}` : ''}#inquiry-${validId ? id : ''}`
+    const listQuery = dashboard.inquiryQuery((await crmFilters(req.body)).filters);
+    const back = fromList ? `/admin/inquiries${listQuery}#inquiry-${validId ? id : ''}`
       : validId ? `/admin/inquiries/${id}` : '/admin/inquiries';
     const ownerIds = (await dashboard.inquiryOwners(pool)).map((o) => String(o.user_id));
     if (!validId || (!fromList && !dashboard.INQUIRY_STATUSES.includes(status)) || (ownerRaw && !ownerIds.includes(ownerRaw))) {

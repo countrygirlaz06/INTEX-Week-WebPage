@@ -2,7 +2,7 @@
 <div class="admin-shell"><%- include('_side') %><div class="admin-content">
   <a href="/admin/inquiries">← All inquiries</a>
   <p class="admin-eyebrow">Inquiry #<%= inquiry.inquiry_id %> / <%= inquiry.inquiry_type %></p>
-  <div class="admin-heading"><div><h1><%= inquiry.contact_name %></h1><p class="lead"><%= inquiry.organization || 'Individual inquiry' %> · Received <%= adminWhen(inquiry.received_at) %> (Solomon Islands time)</p></div><div class="admin-heading-actions"><span class="admin-badge"><%= inquiry.status %></span><% if (canEdit) { %><a class="btn ghost" href="/admin/inquiries/<%= inquiry.inquiry_id %>/edit">Edit details</a><% } %></div></div>
+  <div class="admin-heading"><div><h1><%= inquiry.contact_name %></h1><p class="lead"><%= inquiry.organization || 'Individual inquiry' %> · Received <%= adminWhen(inquiry.received_at) %> (Solomon Islands time)</p></div><div class="admin-heading-actions"><span class="admin-badge"><%= inquiry.status %></span><% if (inquiry.overdue) { %><span class="tag crm-overdue">No response <%= businessDays %>+ business days</span><% } %><% if (canEdit) { %><a class="btn ghost" href="/admin/inquiries/<%= inquiry.inquiry_id %>/edit">Edit details</a><% } %></div></div>
   <div class="admin-columns">
     <section class="card admin-panel"><h2>Message</h2><p class="admin-message"><%= inquiry.message %></p>
       <h3>Areas of interest</h3><p><%= inquiry.pillars.join(', ') || 'None selected' %></p>
@@ -21,7 +21,7 @@
         <dt>Newsletter opt-in</dt><dd><%= inquiry.newsletter_opt_in ? 'Yes' : 'No' %></dd>
         <dt>Submitted from</dt><dd><%= inquiry.source_page %></dd>
       </dl>
-      <p class="hint">Email opens your email app. Replies are not recorded here.</p>
+      <p class="hint">Email opens your email app. Log calls and emails as notes below, and move the status to Contacted once someone has replied.</p>
       <% if (canEdit) { %>
       <h3>Owner &amp; status</h3>
       <form class="inquiry-edit" method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>">
@@ -42,4 +42,88 @@
       <% } else { %><p class="hint">Only admins can change the owner or status.</p><% } %>
     </section>
   </div>
-</div></div><%- include('../partials/footer') %>
+
+  <div class="admin-columns crm-extra">
+    <section class="card admin-panel" id="notes" aria-labelledby="notes-heading">
+      <h2 id="notes-heading">Notes <span class="field-count"><%= notes.length %></span></h2>
+      <p class="hint">For SR&amp;C staff only. The person who wrote in never sees these.</p>
+      <% if (canNote) { %>
+      <form class="crm-form" method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>/notes" novalidate>
+        <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+        <label for="note">Add a note</label>
+        <textarea id="note" name="note" rows="3" maxlength="<%= noteMax %>" required <% if (noteError) { %>aria-invalid="true" aria-describedby="note-error"<% } %> placeholder="Called and left a message; follow up Monday."><%= noteValue %></textarea>
+        <% if (noteError) { %><p class="err" id="note-error"><%= noteError %></p><% } %>
+        <button class="btn" type="submit">Save note</button>
+      </form>
+      <% } %>
+      <% if (!notes.length) { %><p class="admin-empty">No notes yet.</p><% } else { %>
+      <ol class="crm-notes">
+        <% notes.forEach(function (n) { %>
+        <li>
+          <p class="crm-note-meta"><strong><%= n.author || 'Former staff member' %></strong> · <%= adminWhen(n.created_at) %></p>
+          <p class="admin-message"><%= n.body %></p>
+          <% if (user.role_key === 'admin' || (canNote && String(n.author_id) === String(user.user_id))) { %>
+          <form method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>/notes/<%= n.note_id %>/delete" data-confirm="Delete this note?">
+            <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+            <button class="linkbtn crm-delete" type="submit" aria-label="Delete note from <%= adminWhen(n.created_at) %>">Delete</button>
+          </form>
+          <% } %>
+        </li>
+        <% }) %>
+      </ol>
+      <% } %>
+    </section>
+
+    <div>
+      <section class="card admin-panel" id="contacts" aria-labelledby="contacts-heading">
+        <h2 id="contacts-heading">Additional contacts <span class="field-count"><%= contacts.length %></span></h2>
+        <p class="hint">Other people at <%= inquiry.organization || 'this organization' %> to keep in the loop.</p>
+        <% if (contacts.length) { %>
+        <ul class="crm-contacts">
+          <% contacts.forEach(function (c) { %>
+          <li>
+            <strong><%= c.full_name %></strong><% if (c.role) { %> · <%= c.role %><% } %><br>
+            <% if (c.email) { %><a href="mailto:<%= encodeURIComponent(c.email) %>"><%= c.email %></a><% } %><% if (c.email && c.phone) { %> · <% } %><%= c.phone || '' %>
+            <% if (canNote) { %>
+            <form method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>/contacts/<%= c.contact_id %>/delete" data-confirm="Remove <%= c.full_name %>?">
+              <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+              <button class="linkbtn crm-delete" type="submit" aria-label="Remove <%= c.full_name %>">Remove</button>
+            </form>
+            <% } %>
+          </li>
+          <% }) %>
+        </ul>
+        <% } else { %><p class="admin-empty">No additional contacts.</p><% } %>
+        <% if (canNote) { %>
+        <details class="crm-add" <%= Object.keys(contactErrors).length ? 'open' : '' %>>
+          <summary>Add a contact</summary>
+          <form class="crm-form" method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>/contacts" novalidate>
+            <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+            <% [['full_name', 'Name', 'text', 'name', true], ['role', 'Role (optional)', 'text', 'organization-title', false], ['email', 'Email', 'email', 'email', false], ['phone', 'Phone', 'tel', 'tel', false]].forEach(function ([key, label, type, ac, req]) { %>
+            <label for="contact-<%= key %>"><%= label %></label>
+            <input id="contact-<%= key %>" name="<%= key %>" type="<%= type %>" autocomplete="off" value="<%= contactValues[key] || '' %>" <%= req ? 'required' : '' %> <% if (contactErrors[key]) { %>aria-invalid="true" aria-describedby="contact-<%= key %>-error"<% } %>>
+            <% if (contactErrors[key]) { %><p class="err" id="contact-<%= key %>-error"><%= contactErrors[key] %></p><% } %>
+            <% }) %>
+            <p class="hint">Add an email, a phone number, or both.</p>
+            <button class="btn" type="submit">Add contact</button>
+          </form>
+        </details>
+        <% } %>
+      </section>
+
+      <section class="card admin-panel" id="history" aria-labelledby="history-heading">
+        <h2 id="history-heading">Other inquiries from <%= inquiry.email %></h2>
+        <% if (!related.length) { %><p class="admin-empty">This is their only inquiry.</p><% } else { %>
+        <p class="hint">Matched by email address, so repeat submissions stay with one contact.</p>
+        <ul class="crm-history">
+          <% related.forEach(function (r) { %>
+          <li><a href="/admin/inquiries/<%= r.inquiry_id %>">#<%= r.inquiry_id %> · <%= inquiryTypes[r.inquiry_type] || r.inquiry_type %></a> · <%= adminWhen(r.received_at) %> · <%= r.status %></li>
+          <% }) %>
+        </ul>
+        <% } %>
+      </section>
+    </div>
+  </div>
+</div></div>
+<script src="/assets/js/confirm-submit.js" defer></script>
+<%- include('../partials/footer') %>

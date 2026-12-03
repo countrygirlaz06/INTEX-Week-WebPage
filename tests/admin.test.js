@@ -199,7 +199,7 @@ test('test setup applies the current split-name schema without legacy name colum
 
 test('overview totals, priority and employee activity reflect stored records', async () => {
   const result = await overview(db);
-  assert.deepEqual(result.totals, { new_inquiries: 2, unassigned_inquiries: 2, pending_entries: 1, active_employees: 1 });
+  assert.deepEqual(result.totals, { new_inquiries: 2, unassigned_inquiries: 2, overdue_inquiries: 0, pending_entries: 1, active_employees: 1 });
   assert.equal(result.inquiries.length, 3);
   assert.equal(result.inquiries[0].inquiry_id, contactId);
   assert.equal(result.inquiries[0].owner, null);
@@ -213,7 +213,8 @@ test('inquiry filters combine status, ownership and closed exclusion safely', as
   assert.equal((await inquiryList(db, inquiryFilters({}))).total, 4);
   assert.equal((await inquiryList(db, inquiryFilters({ owner: 'unassigned', open: 'yes' }))).total, 2);
   assert.equal((await inquiryList(db, inquiryFilters({ status: 'New', owner: 'unassigned' }))).total, 1);
-  assert.deepEqual(inquiryFilters({ status: "'; DROP TABLE srca.inquiries; --", owner: ['unassigned'] }), { status: '', owner: '', open: false });
+  assert.deepEqual(inquiryFilters({ status: "'; DROP TABLE srca.inquiries; --", owner: ['unassigned'] }),
+    { status: '', type: '', pillar: '', owner: '', open: false, overdue: false, q: '' });
   const detail = await inquiryDetail(db, contactId);
   assert.deepEqual(detail.pillars, ['Education']);
   assert.deepEqual(detail.support_types, ['Mentoring']);
@@ -581,4 +582,55 @@ test('story details handle withdrawn consent and links reject invalid or missing
       assert.equal((await request(`/admin/field-entries/${invalid}`)).status, 404);
     }
   } finally { await db.query('ROLLBACK TO SAVEPOINT field_story'); }
+});
+
+// ---- Inquiry CRM extras: CSV export, notes, additional contacts, overdue flag, repeat submitters
+const post = (url, role, values) => request(url, role, {
+  method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  body: new URLSearchParams(values).toString(),
+});
+
+test('CRM export: admins only, filters applied, formula cells neutralised, logged', async () => {
+  for (const role of ['editor', 'viewer', 'employee']) assert.equal((await request('/admin/inquiries/export.csv', role)).status, 403, role);
+  assert.equal((await request('/admin/inquiries/export.csv', '')).status, 302);
+  await db.query(`INSERT INTO srca.inquiries (submission_key, inquiry_type, first_name, last_name, email, country, message, consent_to_contact, source_page)
+    VALUES ($1, 'donor', '=cmd', 'Formula', 'formula@example.test', 'Fiji', '+SUM(A1)', true, 'inquiry')`, [randomUUID()]);
+  const response = await request('/admin/inquiries/export.csv?type=donor');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /^text\/csv/);
+  assert.match(response.headers.get('content-disposition'), /^attachment; filename="srca-inquiries-\d{4}-\d{2}-\d{2}\.csv"$/);
+  const lines = (await response.text()).replace(/^﻿/, '').trim().split(/\r\n/);
+  assert.equal(lines.length, 2, 'header + the one donor inquiry');
+  assert.ok(lines[1].includes(`"'=cmd"`) && lines[1].includes(`"'+SUM(A1)"`));
+  const logged = await db.query(`SELECT detail FROM srca.audit_log WHERE action = 'crm_exported' ORDER BY audit_id DESC LIMIT 1`);
+  assert.deepEqual(logged.rows[0].detail, { rows: 1, filters: { type: 'donor' } });
+});
+
+test('CRM notes and contacts: admins and editors add, viewers cannot, input checked', async () => {
+  const url = `/admin/inquiries/${contactId}`;
+  assert.equal((await post(`${url}/notes`, 'viewer', { _csrf: 'test-session-token', note: 'hi' })).status, 403);
+  assert.equal((await post(`${url}/notes`, 'editor', { _csrf: 'wrong', note: 'hi' })).status, 403);
+  assert.equal((await post(`${url}/notes`, 'editor', { _csrf: 'test-session-token', note: '   ' })).status, 422);
+  assert.equal((await post(`${url}/notes`, 'editor', { _csrf: 'test-session-token', note: 'Called <b>them</b>' })).status, 302);
+  assert.equal((await post('/admin/inquiries/999999/notes', 'admin', { _csrf: 'test-session-token', note: 'x' })).status, 404);
+  assert.equal((await post(`${url}/contacts`, 'admin', { _csrf: 'test-session-token', full_name: 'No Way To Reach' })).status, 422);
+  assert.equal((await post(`${url}/contacts`, 'admin', { _csrf: 'test-session-token', full_name: 'Bad Email', email: 'nope' })).status, 422);
+  assert.equal((await post(`${url}/contacts`, 'admin', { _csrf: 'test-session-token', full_name: 'Second Person', phone: '+677 555 1234' })).status, 302);
+  const html = await (await request(url, 'viewer')).text();
+  assert.ok(html.includes('Called &lt;b&gt;them&lt;/b&gt;') && html.includes('Second Person'));
+  assert.ok(!html.includes('name="note"'), 'viewers get no note form');
+  const audits = await db.query(`SELECT action FROM srca.audit_log WHERE action IN ('inquiry_note_added', 'inquiry_contact_added')`);
+  assert.equal(audits.rowCount, 2);
+});
+
+test('CRM overdue flag counts business days; repeat submitters are matched by email', async () => {
+  await db.query(`INSERT INTO srca.inquiries (submission_key, inquiry_type, first_name, last_name, email, country, message, consent_to_contact, source_page, received_at)
+    VALUES ($1, 'funder', 'Slow', 'Reply', 'CONTACT@example.test', 'Fiji', 'Waiting', true, 'inquiry', now() - interval '10 days')`, [randomUUID()]);
+  const overdue = await inquiryList(db, inquiryFilters({ overdue: 'yes' }));
+  assert.equal(overdue.total, 1);
+  assert.equal(overdue.overdueTotal, 1);
+  assert.equal(overdue.inquiries[0].first_name, 'Slow');
+  assert.equal(overdue.inquiries[0].same_email, 5, 'four fixtures + this one share the address, case-insensitively');
+  const html = await (await request(`/admin/inquiries/${contactId}`)).text();
+  assert.ok(html.includes('Other inquiries from contact@example.test'));
 });
