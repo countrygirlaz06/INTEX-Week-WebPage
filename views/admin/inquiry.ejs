@@ -37,11 +37,13 @@
             </div>
             <label>Subject <input type="text" name="subject" maxlength="<%= replyLimits.subject %>" value="<%= reply.subject %>" required></label>
             <label>Message <textarea name="body" rows="8" maxlength="<%= replyLimits.body %>" required><%= reply.body %></textarea></label>
-            <button type="submit" class="btn" <%= canSendReply && !reply.locked ? '' : 'disabled' %>>Send Reply</button>
+            <div class="inquiry-form-actions">
+              <button type="submit" class="btn" <%= canSendReply && !reply.locked ? '' : 'disabled' %>>Send Reply</button>
+              <a class="btn ghost" href="/admin/inquiries/<%= inquiry.inquiry_id %>" <%= reply.error ? '' : 'data-cancel-inquiry-edit' %>>Cancel</a>
+            </div>
           </form>
         </section>
       </details>
-      <script src="/assets/js/inquiry-reply.js" defer></script>
       <% } else if (reply.error) { %>
       <p role="alert" class="err-text"><%= reply.error %></p>
       <% } %>
@@ -68,11 +70,16 @@
                 <% statuses.forEach(function (s) { %><option <%= inquiry.status === s ? 'selected' : '' %>><%= s %></option><% }) %>
               </select>
             </label>
-            <button class="btn" type="submit">Save Changes</button>
+            <div class="inquiry-form-actions">
+              <button class="btn" type="submit">Save Changes</button>
+              <a class="btn ghost" href="/admin/inquiries/<%= inquiry.inquiry_id %>" data-cancel-inquiry-edit>Cancel</a>
+            </div>
           </form>
         </details>
         <% } %>
       </section>
     </section>
   </div>
-</div></div><%- include('../partials/footer') %>
+</div></div>
+<% if (canEdit) { %><script src="/assets/js/inquiry-reply.js?v=2" defer></script><% } %>
+<%- include('../partials/footer') %>

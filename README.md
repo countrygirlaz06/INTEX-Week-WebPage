@@ -90,13 +90,13 @@ The suite refuses databases with an existing `srca` schema. It creates the schem
 
 The public inquiry form has an optional **Schedule a call** button. It lists open 30-minute times in Solomon Islands time (each also shown in the visitor's own time zone), from one day ahead up to two weeks out. The chosen time is saved with the inquiry in one transaction; a unique index on booked times means two people cannot book the same slot, and the second person is asked to pick again. The thank-you screen confirms the booked time.
 
-`/admin/calendar` shows booked calls two weeks at a time. Use **List view** or **Calendar view** and select a name to open the inquiry. Admins set weekly call hours and can cancel calls from either view. Editors and viewers can see both views. Booked calls also appear on the inquiry page and in the sidebar notifications.
+`/admin/calendar` shows booked calls two weeks at a time. Use **List View** or **Calendar View** and select a name to open the inquiry. Admins open **Update Call Hours** within either view and can save on the current page. Editors and viewers can see both views. Booked calls also appear on the inquiry page and in the sidebar notifications.
 
 This uses two tables in `db/schema.sql`, `schedule_hours` and `appointments`. Re-run `db/schema.sql` on an existing database before deploying this version; it only adds what is missing and keeps edited hours.
 
 ## Staff AI summary and search
 
-Overview, Field Entries and Inquiry CRM have a **Summary** control beside Refresh. It expands an inline panel above the stats or filters. The first opening generates short summary bullets with source links. Reopening reuses that summary until **Refresh summary** is selected or the page reloads. **Find specific records** accepts searches such as “pending entries received last week” and shows results below the summary. Use Summary or Close to collapse the panel. Inquiry CRM respects the current status, owner, and open filters during AI searches.
+Overview, Field Entries and Inquiry CRM have a **Summary** control beside Refresh. It expands an inline panel above the stats or filters. The first opening generates short summary bullets with source links. Use the circular refresh button next to Close to generate a fresh summary. **Sort Records** accepts searches such as “pending entries received last week” and shows results below the summary. Use Summary or Close to collapse the panel. Inquiry CRM respects the current status, owner, and open filters during AI searches.
 
 Set `OPENAI_API_KEY` as a server environment secret, and optionally `OPENAI_MODEL` (default `gpt-4.1-mini`, which must support structured outputs through the OpenAI Responses API). On Elastic Beanstalk, use an environment property backed by Secrets Manager. Do not put the key in a page, browser script or commit. Missing configuration produces an actionable message; ordinary lists and filters continue to work. No schema migration or new dependency is needed.
 

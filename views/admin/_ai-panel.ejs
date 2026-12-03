@@ -1,11 +1,16 @@
 <section id="admin-ai-panel" class="card ai-panel" data-ai-panel data-page="<%= aiPage %>" aria-labelledby="ai-heading" tabindex="-1" hidden>
-  <div class="ai-panel-heading"><h2 id="ai-heading"><%- icon('sparkles', 16) %> Page Summary</h2><button class="icon-button" data-ai-close type="button" aria-label="Close AI summary"><%- icon('close', 16) %></button></div>
+  <div class="ai-panel-heading">
+    <h2 id="ai-heading"><%- icon('sparkles', 16) %> Page Summary</h2>
+    <div class="ai-panel-actions">
+      <button class="icon-button ai-refresh" data-ai-generate type="button" aria-label="Refresh summary" title="Refresh summary"><%- icon('refresh', 19) %></button>
+      <button class="icon-button" data-ai-close type="button" aria-label="Close AI summary" title="Close AI summary"><%- icon('close', 16) %></button>
+    </div>
+  </div>
   <p class="ai-status" data-ai-status role="status" aria-live="polite">Preparing your summary…</p>
   <p class="err-text" data-ai-error role="alert" hidden></p>
   <div data-ai-output hidden><p class="hint" data-ai-selection></p><ul class="ai-bullets" data-ai-bullets></ul><p class="hint" data-ai-coverage></p><details data-ai-matches><summary data-ai-result-heading>Source Records</summary><ul class="ai-results" data-ai-results aria-label="Summary source records"></ul></details></div>
-  <button class="ai-refresh" data-ai-generate type="button">Refresh Summary</button>
   <details class="ai-search-details" data-ai-search-details>
-    <summary>Find Specific Records</summary>
+    <summary class="btn ghost disclosure-button">Sort Records</summary>
     <form data-ai-search>
     <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
     <label for="ai-query">Find <%= aiPage === 'inquiries' ? 'inquiries' : aiPage === 'field-entries' ? 'field entries' : 'field entries or inquiries' %></label>

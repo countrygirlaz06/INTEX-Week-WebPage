@@ -161,7 +161,8 @@ test('inquiry drafts are admin-only and use minimal inquiry context', async () =
   assert.match(result.body, /^Hello <script>Contact<\/script>,/);
   assert.match(result.body, /tuition, school supplies and mentoring/);
   assert.deepEqual(Object.keys(draftInput).sort(), ['interests', 'message', 'programs', 'type']);
-  assert.match(draftInput.programs.find(program => program.label === 'Education').description, /Tuition, uniforms, books and mentoring/);
+  const education = require('../site-content').pillars.find(pillar => pillar.key === 'education');
+  assert.equal(draftInput.programs.find(program => program.label === education.label).description, education.text);
   assert.ok(!JSON.stringify(draftInput).includes('contact@example.test'));
   assert.equal(sentReplies.length, 0);
 });
@@ -231,6 +232,30 @@ test('donation status updates reject provider-managed records and stale forms', 
   assert.equal((await update(offline.pledge_id, 'Cancelled', 'Pending')).status, 302);
   const { rows } = await db.query('SELECT status FROM srca.donation_pledges ORDER BY pledge_id');
   assert.deepEqual(rows.map(row => row.status), ['Pending', 'Received']);
+});
+
+test('calendar hours return updated labels for inline saves and preserve the view for ordinary forms', async () => {
+  const fields = { _csrf: 'test-session-token', view: 'calendar', start: '2026-12-07' };
+  for (let weekday = 1; weekday <= 7; weekday++) {
+    fields[`start_${weekday}`] = '10:00';
+    fields[`end_${weekday}`] = '16:00';
+  }
+  fields.open_1 = 'yes';
+  const saveHours = (values, accept) => request('/admin/calendar/hours', 'admin', {
+    method: 'POST', headers: { Accept: accept }, body: new URLSearchParams(values),
+  });
+  const invalid = await saveHours({ ...fields, end_1: '09:00' }, 'application/json');
+  assert.equal(invalid.status, 422);
+  assert.match((await invalid.json()).error, /Monday/);
+  const saved = await saveHours(fields, 'application/json');
+  assert.equal(saved.status, 200);
+  const { hours } = await saved.json();
+  assert.equal(hours[0].label.replace(/\u00a0/g, ' '), '10:00 am – 4:00 pm');
+  assert.equal(hours[1].label, 'Closed');
+  const { rows: [monday] } = await db.query('SELECT start_time FROM srca.schedule_hours WHERE weekday = 1');
+  assert.equal(monday.start_time, '10:00:00');
+  const fallback = await saveHours(fields, 'text/html');
+  assert.equal(fallback.headers.get('location'), '/admin/calendar?view=calendar&start=2026-12-07&hours=edit#hours');
 });
 
 test('AI requires existing staff permissions, completed password setup and CSRF before provider use', async () => {

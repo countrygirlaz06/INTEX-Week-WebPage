@@ -339,10 +339,11 @@ module.exports = function adminRoutes({
   const CAL_DAYS = 14;
   const validDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
     && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
-  const calendarUrl = (view, start) => {
+  const calendarUrl = (view, start, editHours = false) => {
     const params = new URLSearchParams();
     if (view === 'calendar') params.set('view', view);
     if (validDate(start)) params.set('start', start);
+    if (editHours) params.set('hours', 'edit');
     return params.size ? `/admin/calendar?${params}` : '/admin/calendar';
   };
   router.get('/admin/calendar', viewers, async (req, res) => {
@@ -355,6 +356,7 @@ module.exports = function adminRoutes({
     res.render('admin/calendar', {
       page: 'admin', section: 'calendar', title: 'Calendar | SR&C Admin',
       days, hours, start, today, view, currentStart, calendarUrl, weekdays: schedule.WEEKDAYS,
+      editHours: req.query.hours === 'edit',
       prev: schedule.addDays(start, -CAL_DAYS), next: schedule.addDays(start, CAL_DAYS),
       canEdit: req.user.role_key === 'admin',
     });
@@ -362,27 +364,41 @@ module.exports = function adminRoutes({
 
   router.post('/admin/calendar/hours', adminOnly, csrf.verify, async (req, res) => {
     const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+    const wantsJson = req.accepts(['html', 'json']) === 'json';
+    const back = calendarUrl(req.body.view, req.body.start, true) + '#hours';
     const rows = schedule.WEEKDAYS.map((name, i) => {
-      const n = i + 1;
-      return { weekday: n, name, open: req.body[`open_${n}`] === 'yes', start: String(req.body[`start_${n}`] || ''), end: String(req.body[`end_${n}`] || '') };
+      const weekday = i + 1;
+      return {
+        weekday, name,
+        is_open: req.body[`open_${weekday}`] === 'yes',
+        start_time: String(req.body[`start_${weekday}`] || ''),
+        end_time: String(req.body[`end_${weekday}`] || ''),
+      };
     });
-    const bad = rows.find((r) => !TIME.test(r.start) || !TIME.test(r.end) || r.end <= r.start);
+    const bad = rows.find((r) => !TIME.test(r.start_time) || !TIME.test(r.end_time) || r.end_time <= r.start_time);
     if (bad) {
-      req.session.flash = { type: 'err', text: `Check ${bad.name}: the end time must be after the start time.` };
-      return res.redirect('/admin/calendar#hours');
+      const error = `Check ${bad.name}. Enter a start time and a later end time.`;
+      if (wantsJson) return res.status(422).json({ error });
+      req.session.flash = { type: 'err', text: error };
+      return res.redirect(back);
     }
     await withTransaction(pool, async (client) => {
       for (const r of rows) {
         await client.query(`INSERT INTO srca.schedule_hours (weekday, is_open, start_time, end_time) VALUES ($1, $2, $3, $4)
           ON CONFLICT (weekday) DO UPDATE SET is_open = EXCLUDED.is_open, start_time = EXCLUDED.start_time, end_time = EXCLUDED.end_time`,
-        [r.weekday, r.open, r.start, r.end]);
+        [r.weekday, r.is_open, r.start_time, r.end_time]);
       }
     });
     await audit(pool, req, 'schedule_hours_updated', null, {
-      hours: rows.map((r) => (r.open ? `${r.name} ${r.start}-${r.end}` : `${r.name} closed`)),
+      hours: rows.map((r) => (r.is_open ? `${r.name} ${r.start_time}-${r.end_time}` : `${r.name} closed`)),
     });
-    req.session.flash = { type: 'ok', text: 'Call hours saved. Already-booked calls are not changed.' };
-    return res.redirect('/admin/calendar#hours');
+    const message = 'Call hours saved.';
+    if (wantsJson) {
+      const date = validDate(req.body.start) ? req.body.start : schedule.localDate(new Date());
+      return res.json({ message, hours: rows.map(r => ({ weekday: r.weekday, label: schedule.callHoursLabel(date, r) })) });
+    }
+    req.session.flash = { type: 'ok', text: message };
+    return res.redirect(back);
   });
 
   router.post('/admin/calendar/:id/cancel', adminOnly, csrf.verify, async (req, res) => {
