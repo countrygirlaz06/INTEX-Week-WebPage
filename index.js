@@ -8,7 +8,7 @@ const { createPool } = require('./lib/db');
 const { makeAuth } = require('./lib/auth');
 const csrf = require('./lib/csrf');
 const { icon, logo } = require('./lib/icons');
-const { money, dateLong, imageSrc, paragraphs } = require('./lib/format');
+const { money, dateLong, imageSrc, paragraphs, photoStyle } = require('./lib/format');
 const { ROLE_INFO } = require('./lib/roles');
 const seo = require('./lib/seo');
 const { listProjects } = require('./lib/projects');
@@ -33,7 +33,7 @@ app.set('views', path.join(__dirname, 'views'));
 
 Object.assign(app.locals, content, {
   countries, givingRanges, organizationTypes, organizationRequiredTypes, demoMode,
-  icon, logo, money, dateLong, imageSrc, paragraphs, ROLE_INFO, page: '',
+  icon, logo, money, dateLong, imageSrc, paragraphs, photoStyle, ROLE_INFO, page: '',
 });
 
 // Health check for the load balancer: no database, no redirect, no session.

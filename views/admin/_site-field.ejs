@@ -61,6 +61,25 @@
         <p class="hint" id="<%= id %>-alt-hint">What’s in the photo, for people using screen readers.</p>
         <% if (altErr) { %><p class="err-text" id="<%= id %>-alt-error"><%= altErr %></p><% } %>
       </div>
+      <% if (f.adjust) { const frame = values[`${f.name}_frame`] || ''; const zoom = Number(frame.split(' ')[2]) || 100; %>
+      <div class="site-adjust" data-adjust <%= v ? '' : 'hidden' %>>
+        <input type="hidden" name="<%= f.name %>_frame" value="<%= frame %>" data-frame-input>
+        <div>
+          <p class="site-sublabel">Adjust the Photo</p>
+          <p class="hint" id="<%= id %>-adjust-hint">Drag the photo to choose what stays in view, and zoom in to crop closer. This is how it will look on the story cards and at the top of the page.<% if (editable) { %> With the photo selected, the arrow keys move it too.<% } %></p>
+        </div>
+        <div class="site-adjust-frame<%= editable ? '' : ' locked' %>" data-adjust-frame <% if (editable) { %>tabindex="0" aria-label="Photo position" aria-describedby="<%= id %>-adjust-hint"<% } %>>
+          <img src="<%= v ? imageSrc(v) : '' %>" alt="" draggable="false" data-adjust-img style="<%= photoStyle(frame) %>">
+          <% if (editable) { %><span class="site-adjust-chip" aria-hidden="true">Drag to move</span><% } %>
+        </div>
+        <div class="site-adjust-tools">
+          <label for="<%= id %>-zoom">Zoom</label>
+          <input type="range" id="<%= id %>-zoom" min="100" max="250" step="5" value="<%= zoom %>" data-adjust-zoom <%= editable ? '' : 'disabled' %>>
+          <output data-adjust-zoom-out for="<%= id %>-zoom"><%= zoom %>%</output>
+          <% if (editable) { %><button type="button" class="btn ghost sm" data-adjust-reset>Reset</button><% } %>
+        </div>
+      </div>
+      <% } %>
     </div>
   <% } %>
   <% if (err) { %><p class="err-text" id="<%= id %>-error"><%= err %></p><% } %>

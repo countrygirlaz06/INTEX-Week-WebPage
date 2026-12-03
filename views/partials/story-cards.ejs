@@ -2,7 +2,7 @@
 <div class="story-grid">
 <% items.forEach(function (s) { %>
   <article class="story-card">
-    <% if (s.photo) { %><img src="<%= imageSrc(s.photo) %>" alt="<%= s.photo_alt %>" loading="lazy"><% } else { %><div class="story-card-plain" aria-hidden="true"><%- icon('heart', 28) %></div><% } %>
+    <% if (s.photo) { %><span class="story-card-photo"><img src="<%= imageSrc(s.photo) %>" alt="<%= s.photo_alt %>" loading="lazy" style="<%= photoStyle(s.photo_frame) %>"></span><% } else { %><div class="story-card-plain" aria-hidden="true"><%- icon('heart', 28) %></div><% } %>
     <div class="story-card-bd">
       <% const sp = pillars.find(function (p) { return p.key === s.pillar; }); %>
       <% if (sp) { %><p class="story-card-meta"><%= sp.label %></p><% } %>
