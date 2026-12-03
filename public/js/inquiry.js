@@ -4,14 +4,18 @@
 (function () {
   var form = document.getElementById('inquiry-form');
   if (!form) return;
-  var regions = JSON.parse(form.dataset.regions || '{}');
+  var regions = JSON.parse(form.dataset.regions || '{}'); // country -> list of states (from lib/regions.js)
+  // People who turned off animations in their system settings get instant scrolling.
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+  // The ticked inquiry type ('donor', 'university', ...), and every field box on the form.
   var currentType = function () { var c = form.querySelector('input[name="type"]:checked'); return c ? c.value : ''; };
   var fields = function () { return Array.prototype.slice.call(form.querySelectorAll('[data-field]')); };
 
   // ---- which fields are required right now ----
+  // Each field says when it's required in data-required: "always", "types:partner university"
+  // (only for those types), or "country:Other" (only when that country is picked).
   function isRequired(field) {
     var rule = field.dataset.required || '';
     if (rule === 'always') return true;
@@ -19,8 +23,11 @@
     if (rule.indexOf('country:') === 0) return form.elements.country.value === rule.slice(8);
     return false;
   }
+  // Hidden fields (or ones inside a hidden section) are never checked.
   function isHidden(field) { return field.hidden || !!field.closest('[hidden]'); }
 
+  // Shows only the fields that apply to the chosen type and country (data-show-types), and
+  // relabels Organization as University for university partners.
   function updateVisibility() {
     var type = currentType();
     form.querySelectorAll('[data-show-types]').forEach(function (el) {
@@ -39,6 +46,7 @@
   }
 
   // ---- state list follows the country ----
+  // Rebuilds the State dropdown for the chosen country, keeping the old choice if it still fits.
   function updateStates() {
     var country = form.elements.country.value;
     var select = form.elements.state;
@@ -59,6 +67,8 @@
   }
 
   // ---- checking ----
+  // True when a field has an acceptable answer. data-kind says what sort of field it is: radio
+  // buttons, a checkbox group (at least one ticked), a single checkbox, or a text/select box.
   function valueOk(field) {
     var kind = field.dataset.kind;
     if (kind === 'radio') return !!field.querySelector('input:checked');
@@ -71,6 +81,7 @@
     return true;
   }
 
+  // Marks a field red with its error message (role=alert so screen readers read it out), or clears that.
   function setInvalid(field, text) {
     field.classList.add('invalid');
     var p = field.querySelector('[data-error-for]');
@@ -85,12 +96,15 @@
     field.querySelectorAll('[aria-invalid]').forEach(function (c) { c.removeAttribute('aria-invalid'); });
   }
 
+  // Scrolls a field to the middle of the screen and puts the cursor in it.
   function goTo(field) {
     var target = field.querySelector('input, select, textarea') || field;
     field.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
     try { target.focus({ preventScroll: true }); } catch (e) { target.focus(); }
   }
 
+  // On submit: find every visible required field without a good answer. If there are any, stop
+  // the submit, mark them, show a summary at the top, and jump to the first one.
   form.addEventListener('submit', function (event) {
     updateVisibility();
     var missing = fields().filter(function (f) {
@@ -123,6 +137,7 @@
   // ---- call scheduler: one day at a time, with each time also shown in the visitor's own zone ----
   var daySelect = document.getElementById('slotDay');
   if (daySelect) {
+    // Without JavaScript every day's times are listed. With it, a day dropdown shows one day at a time.
     var showDay = function () {
       form.querySelectorAll('.slot-day').forEach(function (day) { day.hidden = day.dataset.day !== daySelect.value; });
     };
@@ -131,6 +146,7 @@
     form.querySelectorAll('.slot-day-name').forEach(function (name) { name.hidden = true; });
     daySelect.addEventListener('change', showDay);
     showDay();
+    // Visitors outside the Solomon Islands also see each time in their own time zone.
     try {
       var zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       if (zone && zone !== 'Pacific/Guadalcanal') {
@@ -144,6 +160,7 @@
     } catch (e) { /* older browsers: Solomon Islands times only */ }
   }
 
+  // Set the form up for whatever is already chosen (e.g. after the server sent it back).
   updateStates();
   updateVisibility();
 

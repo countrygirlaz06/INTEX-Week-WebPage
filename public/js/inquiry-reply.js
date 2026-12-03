@@ -1,4 +1,7 @@
+// Inquiry page (admin): the reply box's "Draft with AI" button, and Cancel links on the
+// inquiry's fold-out forms.
 (() => {
+  // Cancel: undo what was typed and fold the form away (instead of following the link).
   document.querySelectorAll('[data-cancel-inquiry-edit]').forEach(link => {
     const form = link.closest('form');
     const details = form.closest('details');
@@ -16,12 +19,14 @@
   const status = form.querySelector('[data-draft-status]');
   const subject = form.elements.namedItem('subject');
   const message = form.elements.namedItem('body');
-  let pendingDraft;
+  let pendingDraft; // the AbortController of the draft request in progress, if any
+  // Shows a message under the button (read out by screen readers).
   const setStatus = (text) => {
     status.textContent = text;
     status.hidden = false;
   };
 
+  // Resetting the form also cancels a draft that's still being generated.
   form.addEventListener('reset', () => {
     pendingDraft?.abort();
     pendingDraft = undefined;
@@ -29,6 +34,9 @@
     status.hidden = true;
     status.textContent = '';
   });
+  // The button is hidden until this script runs (it needs JavaScript). Clicking asks before
+  // replacing anything already typed, then fetches a draft. If staff typed while waiting, their
+  // text is kept rather than overwritten.
   button.hidden = false;
   button.addEventListener('click', async () => {
     const previousSubject = subject.value;

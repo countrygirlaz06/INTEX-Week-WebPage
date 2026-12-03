@@ -29,6 +29,7 @@
   map.on('click focus', function () { map.scrollWheelZoom.enable(); });
   map.getContainer().addEventListener('mouseleave', function () { map.scrollWheelZoom.disable(); });
 
+  // Makes text safe to put in the map's HTML labels and pop-ups.
   function esc(text) {
     return String(text).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; });
   }
@@ -74,6 +75,7 @@
     });
   });
 
+  // Zoomed out: island markers with project counts. Zoomed in: one pin per project.
   function showLayers() {
     var close = map.getZoom() >= PROJECT_ZOOM;
     if (close) { map.removeLayer(regionLayer); projectLayer.addTo(map); }
@@ -82,6 +84,7 @@
   map.on('zoomend', showLayers);
   showLayers();
 
+  // The map area that fits all of an island's project pins (or just its marker if none have a place).
   function boundsFor(key) {
     var area = regions.filter(function (a) { return a.key === key; })[0];
     if (!area) return null;
@@ -89,12 +92,14 @@
     return points.length ? L.latLngBounds(points) : L.latLngBounds([[area.lat, area.lng], [area.lat, area.lng]]);
   }
 
+  // Smoothly zooms to an island, or back out to the whole country for 'all'.
   function flyTo(key) {
     var bounds = key === 'all' ? null : boundsFor(key);
     if (!bounds) { map.flyToBounds(COUNTRY, { duration: 0.8 }); return; }
     map.flyToBounds(bounds.pad(0.4), { maxZoom: 11, duration: 0.8 });
   }
 
+  // Marks the selected island's marker.
   function highlight(key) {
     Object.keys(regionMarkers).forEach(function (k) {
       var el = regionMarkers[k].getElement();
@@ -108,6 +113,7 @@
     if (button && button.getAttribute('aria-pressed') !== 'true') button.click();
     else highlight(key);
   }
+  // Clicking an island marker: filter the list and zoom to it.
   function chooseArea(key) { selectInList(key); flyTo(key); }
 
   if (group) {

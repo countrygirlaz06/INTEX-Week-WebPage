@@ -1,4 +1,8 @@
+<%# Site Content editor (/admin/site/:id): one item's fields, its state (draft, live, changed,
+    hidden), unpublished changes, recent versions, and Save / Publish / Preview / Hide buttons.
+    Autosave and the photo picker come from public/js/site-editor.js. -%>
 <%- include('../partials/head', { page: 'admin' }) %>
+<%# Helpers: the item's type and state, the Publish button's wording, fields grouped into their sections, and errors as a list. -%>
 <%
   const t = item.content_type;
   const st = item.state.key;
@@ -22,6 +26,7 @@
     </div>
   </div>
 
+<%# Messages at the top: errors, an edit conflict, a restored version, withdrawn consent, live-figure info. -%>
   <% if (notice || errorList.length) { %>
     <div class="site-notice err" role="alert" tabindex="-1" data-focus-on-load>
       <strong><%= notice || 'Some fields need attention.' %></strong>
@@ -44,6 +49,7 @@
     <div class="site-notice info" role="status">This figure shows on the public site until approved field reports provide a live total. Once they do, the field total replaces it automatically.</div>
   <% } %>
 
+<%# The form: every field, grouped into sections. Autosaves in the background (public/js/site-editor.js). -%>
   <div class="site-edit-grid">
     <form id="site-form" class="site-edit-main" method="post" action="/admin/site/<%= item.content_id %>" novalidate
           data-site-editor data-editable="<%= editable ? 'yes' : 'no' %>">
@@ -58,6 +64,7 @@
       <% }) %>
     </form>
 
+<%# Side panel: Publish (with a note), Preview, recent history, and settings (web address, discard, hide, withdraw, delete). -%>
     <aside class="site-edit-side" aria-label="Publishing">
       <section class="card site-publish" aria-labelledby="publish-heading">
         <h2 id="publish-heading">Publish</h2>

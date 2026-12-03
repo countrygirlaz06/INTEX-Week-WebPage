@@ -7,10 +7,12 @@ const { phoneError } = require('./lib/phone');
 
 const presetAmounts = [50, 100, 250, 500];          // dollars, shown as buttons
 const frequencies = { 'one-time': 'One Time', monthly: 'Monthly' };
+// Where a gift can go: one of the three pillars, or "where it's needed most".
 const designations = [...pillars.map(({ key, label }) => ({ key, label })), { key: 'needed-most', label: 'Where it’s needed most' }];
 const MIN_CENTS = 100;            // $1
 const MAX_CENTS = 10_000_000;     // $100,000: larger gifts go through the inquiry form
 
+// A form value as trimmed text; anything that isn't text becomes ''.
 function readText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
@@ -23,6 +25,9 @@ function toCents(text) {
   return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
 }
 
+// Builds the pledge from the posted form. The amount is either a preset button ($50, $100, ...)
+// or "other" with a typed amount; either way it's stored in cents. Unknown frequency or
+// designation values fall back to one-time / needed most.
 function readPledge(data) {
   const amountChoice = readText(data.amount);
   const customAmount = readText(data.customAmount);
@@ -51,6 +56,7 @@ function readPledge(data) {
   };
 }
 
+// Checks a pledge from readPledge. Returns { fieldName: error message }; empty means it can be saved.
 function validatePledge(pledge) {
   const errors = {};
   if (!pledge.amountChoice) errors.amount = 'Choose an amount.';
@@ -64,6 +70,7 @@ function validatePledge(pledge) {
   if (pledge.country === 'Other' && !pledge.otherCountry) errors.otherCountry = 'Enter your country.';
   if (!pledge.consent) errors.consent = 'Confirm that SR&C may email you about this gift.';
 
+  // Length limits (matching the database columns) and no null characters, for every text field.
   for (const [field, limit] of Object.entries({
     firstName: 60, middleName: 60, lastName: 60, email: 254, phone: 40, otherCountry: 120, state: 120, note: 500, customAmount: 20,
   })) {

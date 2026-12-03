@@ -11,16 +11,19 @@
     select.addEventListener('change', () => select.form.requestSubmit ? select.form.requestSubmit() : select.form.submit());
   });
 
+  // Put the cursor in a chosen box when the page opens (e.g. the title of a new item).
   const focusTarget = document.querySelector('[data-focus-on-load]');
   if (focusTarget) focusTarget.focus();
 
   const form = document.querySelector('[data-site-editor]');
-  if (!form) return;
-  const editable = form.dataset.editable === 'yes';
+  if (!form) return; // not the editor page
+  const editable = form.dataset.editable === 'yes'; // false for viewers: preview only, no saving
+  // The save status line, and the hidden draft revision number sent with every save.
   const status = document.querySelector('[data-save-status]');
   const rev = form.querySelector('[data-rev]');
 
   // ---- counters and growing text boxes ------------------------------------------------------
+  // Updates a box's "123 / 300" counter, turning it amber near the limit and red over it.
   function count(input) {
     const out = document.querySelector(`[data-count-for="${input.id}"]`);
     if (!out) return;
@@ -29,18 +32,22 @@
     out.classList.toggle('over', input.value.length > max);
     out.classList.toggle('near', input.value.length <= max && input.value.length > max * 0.9);
   }
+  // Makes a text box as tall as its text (up to 900px), so long stories don't need inner scrolling.
   function grow(area) {
     area.style.height = 'auto';
     area.style.height = `${Math.min(area.scrollHeight + 2, 900)}px`;
   }
   form.querySelectorAll('input[type=text], textarea').forEach((input) => count(input));
   form.querySelectorAll('textarea[data-autogrow]').forEach((area) => { grow(area); area.addEventListener('input', () => grow(area)); });
+  // One-line fields shown as wrapping boxes: Enter does nothing, and pasted line breaks become spaces.
   form.querySelectorAll('textarea[data-single-line]').forEach((area) => {
     area.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
     area.addEventListener('input', () => { if (/\n/.test(area.value)) area.value = area.value.replace(/\s*\n\s*/g, ' '); });
   });
 
   // ---- fields shown only for some choices (e.g. the business profile when Type = business) --------
+  // Each [data-show-if] holds a rule like {"kind":"business"}; hide fields whose rule doesn't
+  // match, and hide a whole section when all its fields are hidden.
   function applyShowIf() {
     form.querySelectorAll('[data-show-if]').forEach((wrap) => {
       const rule = JSON.parse(wrap.dataset.showIf);
@@ -59,6 +66,7 @@
   if (titleInput && liveTitle) titleInput.addEventListener('input', () => { liveTitle.textContent = titleInput.value.trim() || 'Untitled'; });
 
   // ---- photo fields: preview follows the menu ------------------------------------------------
+  // Shows the preview of the photo chosen in a photo field's menu (or "no photo").
   function showPhoto(field) {
     const select = field.querySelector('[data-image-select]');
     const img = field.querySelector('[data-image-preview]');
@@ -113,12 +121,15 @@
       fr.x = Math.round(Math.min(limX, Math.max(-limX, fr.x)));
       fr.y = Math.round(Math.min(limY, Math.max(-limY, fr.y)));
     }
+    // Sets the zoom slider's range for this photo, starting at the current zoom.
     function setSliderRange() {
       const cover = coverZoom();
       zoomInput.min = MIN_ZOOM;
       zoomInput.max = Math.max(300, Math.round(cover * 2.5));
       zoomInput.value = fr ? fr.zoom : cover;
     }
+    // Draws the photo at its framing and writes the framing into the hidden field. With
+    // `announce`, also fires a change event so the draft autosaves.
     function paint(announce) {
       if (fr) {
         img.style.objectFit = 'contain';
@@ -147,6 +158,8 @@
     });
     if (!editable) return;
 
+    // Dragging the photo with a mouse or finger (pointer events cover both). `drag` remembers
+    // where the drag started.
     let drag = null;
     box.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || box.classList.contains('empty')) return;
@@ -168,6 +181,7 @@
     const end = () => { if (!drag) return; drag = null; box.classList.remove('dragging'); paint(true); };
     box.addEventListener('pointerup', end);
     box.addEventListener('pointercancel', end);
+    // Keyboard users move the photo with the arrow keys (Shift for bigger steps).
     box.addEventListener('keydown', (e) => {
       const step = e.shiftKey ? 10 : 2;
       const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
@@ -192,18 +206,20 @@
   if (!editable) return;
 
   // ---- autosave ---------------------------------------------------------------------------------
-  let timer = null;
-  let saving = false;
-  let again = false;
-  let dirty = false;
+  let timer = null;     // the pending autosave
+  let saving = false;   // a save is in progress
+  let again = false;    // more changes arrived during a save: save once more after it
+  let dirty = false;    // there are changes not yet saved
   let blocked = false; // after a conflict: stop autosaving so nobody's work is overwritten silently
-  let submitting = false;
+  let submitting = false; // a normal button (Save, Publish) was pressed: don't warn about leaving
+  // Sets the save status line ('ok' green, 'err' red).
   const say = (text, tone = '') => { status.textContent = text; status.dataset.tone = tone; };
   const pill = document.querySelector('[data-state-pill]');
   const stateHelp = document.querySelector('[data-state-help]');
   const pendingCount = document.querySelector('[data-pending-count]');
   const pendingList = document.querySelector('[data-pending-list]');
 
+  // Errors from an autosave are shown under the fields they belong to (and cleared on the next good save).
   function clearFieldErrors() {
     form.querySelectorAll('.site-field .err-text[data-live]').forEach((el) => el.remove());
     form.querySelectorAll('[aria-invalid="true"][data-live-invalid]').forEach((el) => { el.removeAttribute('aria-invalid'); el.removeAttribute('data-live-invalid'); });
@@ -220,6 +236,9 @@
     });
   }
 
+  // Saves the draft in the background (never publishes). On success, updates the status, the
+  // item's state badge and the list of unpublished changes. On a conflict or ended session it
+  // stops autosaving; on a network problem it tries again in 10 seconds.
   async function save() {
     if (blocked) return;
     if (saving) { again = true; return; }
@@ -227,7 +246,7 @@
     say('Saving…');
     try {
       const body = new URLSearchParams(new FormData(form));
-      body.delete('note');
+      body.delete('note'); // the "what changed" note belongs to a publish, not a draft
       const res = await fetch(form.action, { method: 'POST', body, headers: { Accept: 'application/json' }, credentials: 'same-origin' });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
@@ -262,8 +281,11 @@
       if (again) schedule(400);
     }
   }
+  // (Re)starts the autosave countdown: by default 1.8 seconds after the last keystroke.
   function schedule(ms = 1800) { clearTimeout(timer); timer = setTimeout(save, ms); }
 
+  // Typing schedules an autosave; changing a menu or checkbox saves sooner. Coming back online
+  // saves anything waiting.
   form.addEventListener('input', (event) => {
     if (event.target.name === 'note') return;
     if (event.target.matches('input[type=text], textarea')) count(event.target);
@@ -281,6 +303,7 @@
   });
   window.addEventListener('online', () => { if (dirty) schedule(200); });
 
+  // Warn before leaving the page with unsaved changes, and make Ctrl/Cmd+S save the draft.
   form.addEventListener('submit', () => { submitting = true; clearTimeout(timer); });
   window.addEventListener('beforeunload', (event) => {
     if ((dirty || saving) && !submitting) { event.preventDefault(); event.returnValue = ''; }
@@ -301,12 +324,14 @@
   });
 
   // ---- photo picker -------------------------------------------------------------------------------
+  // A pop-up (<dialog>) with two tabs: Browse (library and built-in photos, with search) and Upload.
   const picker = document.querySelector('[data-picker]');
   if (!picker || typeof picker.showModal !== 'function') return;
   let target = null; // the image field being chosen for
   const tabs = picker.querySelectorAll('[data-picker-tab]');
   const panels = { browse: picker.querySelector('#pick-browse'), upload: picker.querySelector('#pick-upload') };
 
+  // Switches tabs. Left/Right arrow keys move between tabs, as screen-reader users expect.
   function showTab(name) {
     tabs.forEach((t) => { const on = t.dataset.pickerTab === name; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; });
     Object.entries(panels).forEach(([k, p]) => { p.hidden = k !== name; });
@@ -320,6 +345,8 @@
     });
   });
 
+  // Uses a photo in the field the picker was opened for: adds it to that field's menu if it's new,
+  // fills in its description, closes the picker and triggers an autosave.
   function choose(value, src, alt) {
     const select = target.querySelector('[data-image-select]');
     if (![...select.options].some((o) => o.value === value)) {
@@ -337,6 +364,7 @@
     (alt ? target.querySelector('[data-image-browse]') : altInput).focus();
   }
 
+  // Each photo field's "Browse" button opens the picker for that field, with its current photo marked.
   form.querySelectorAll('[data-image-field]').forEach((field) => {
     const browse = field.querySelector('[data-image-browse]');
     if (!browse) return;
@@ -353,6 +381,7 @@
   picker.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => choose(b.dataset.pick, b.dataset.src, b.dataset.alt)));
   picker.querySelector('[data-picker-close]').addEventListener('click', () => picker.close());
   picker.addEventListener('click', (e) => { if (e.target === picker) picker.close(); }); // click outside the box
+  // Search filters the photo grid by description and file name.
   picker.querySelector('[data-picker-search]').addEventListener('input', (e) => {
     const q = e.target.value.trim().toLowerCase();
     let shown = 0;

@@ -1,3 +1,5 @@
+<%# One table of field entries (pending, approved or rejected) on the Field Entries page. Each row
+    has a More link that unfolds _field-entry-details.ejs, and pending rows get quick review buttons. -%>
 <% const reviewHeading = groupName === 'Approved' ? 'Approved by' : groupName === 'Rejected' ? 'Rejected by' : ''; %>
 <div class="tblwrap field-table-wrap" tabindex="0" role="region" aria-label="<%= groupName %> entries">
 <table class="field-entry-table">

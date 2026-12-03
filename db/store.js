@@ -1,5 +1,11 @@
+// Database writes and reads for the public site: saving inquiries and donation pledges, Stripe
+// payment status, and the impact numbers shown on the home page.
 const { nameMatchesSql } = require('../lib/names');
 
+// Saves a submitted inquiry, its pillar and support choices, and its booked call (if any), all
+// in one transaction. Returns the new inquiry id, or null if this exact form was already saved
+// (same submissionKey: a double-click or a retry). `assignedContact` is the site's named contact,
+// used to pick an owner.
 async function saveInquiry(pool, inquiry, assignedContact, submissionKey, callAt = null) {
   const client = await pool.connect();
   try {
@@ -61,10 +67,11 @@ async function saveInquiry(pool, inquiry, assignedContact, submissionKey, callAt
     await client.query('COMMIT');
     return id;
   } catch (error) {
+    // Anything failed: undo everything, so there's never half an inquiry saved.
     await client.query('ROLLBACK').catch(() => {});
     throw error;
   } finally {
-    client.release();
+    client.release(); // give the connection back to the pool
   }
 }
 
@@ -73,6 +80,7 @@ async function saveInquiry(pool, inquiry, assignedContact, submissionKey, callAt
 //   education  people served in approved Education entries
 //   employees  each business's most recent approved headcount, added up
 // Anything not calculated here keeps the figure built into lib/results.js.
+// "latest_staff" uses DISTINCT ON to keep one row per business: its newest approved report.
 async function getPublishedResults(pool) {
   const { rows } = await pool.query(
     `WITH approved AS (

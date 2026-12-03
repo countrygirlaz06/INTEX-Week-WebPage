@@ -52,9 +52,13 @@ function badInput(message) {
   return Object.assign(new Error(message), { status: 400 });
 }
 
+// Builds the store. Every function below has two branches: the database (pool) one, and an
+// in-memory one for the laptop demo. Returns the functions field.js uses.
 function createFieldStore(pool) {
+  // In-memory "tables" for demo mode, with counters standing in for database ids.
   const mem = { entries: [], photos: [], nextEntry: 1, nextPhoto: 1 };
   const mode = pool ? 'database' : 'memory';
+  // How many photos an in-memory entry has.
   const memPhotoCount = (e) => mem.photos.filter((p) => p.entry_client_id === e.client_id).length;
 
   // "Your name" on the phone -> the staff account with that name, typed as
@@ -73,12 +77,14 @@ function createFieldStore(pool) {
     return rows[0].user_id;
   }
 
+  // A project's slug from the phone ("cafe") -> its database id. Unknown slug = bad input (400).
   async function projectId(slug) {
     const { rows } = await pool.query('SELECT project_id FROM srca.projects WHERE slug = $1', [slug]);
     if (!rows.length) throw badInput(`unknown project "${slug}"`);
     return rows[0].project_id;
   }
 
+  // One entry by the phone's own id for it (client_id, a UUID made on the phone), or null.
   async function getEntry(clientId) {
     if (pool) {
       const { rows } = await pool.query(`${ENTRY_SELECT} WHERE e.client_id = $1`, [clientId]);
@@ -201,6 +207,7 @@ function createFieldStore(pool) {
     return { entries, serverTime: now };
   }
 
+  // True if an entry / a photo with this phone id has already been received.
   async function entryExists(clientId) {
     if (pool) {
       const { rowCount } = await pool.query('SELECT 1 FROM srca.field_entries WHERE client_id = $1', [clientId]);
@@ -308,6 +315,7 @@ function createFieldStore(pool) {
     return Boolean(entry);
   }
 
+  // Consent withdrawn for one photo of an entry. Returns false if nothing changed.
   async function withdrawPhoto(entryId, photoId) {
     if (pool) {
       const { rowCount } = await pool.query(`UPDATE srca.field_photos SET withdrawn_at = now()
@@ -320,6 +328,7 @@ function createFieldStore(pool) {
     return Boolean(photo);
   }
 
+  // True if the photo with this file name has had its consent withdrawn.
   async function photoWithdrawn(fileName) {
     if (pool) {
       const { rows } = await pool.query('SELECT withdrawn_at FROM srca.field_photos WHERE file_name = $1', [fileName]);

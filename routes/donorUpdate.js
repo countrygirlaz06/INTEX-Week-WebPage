@@ -12,10 +12,12 @@ module.exports = function donorUpdateRoutes({ pool, auth, csrf, draftDonorUpdate
   if (!pool) return router;
   const staff = auth.requireRole('admin', 'editor');
 
+  // Shows the Donor Update page with whatever we have so far (period, figures, draft, errors).
   const render = (res, { status = 200, range, data = null, draft = null, error = '', aiError = '' }) => res.status(status).render('admin/donor-update', {
     page: 'admin', section: 'donor-update', title: 'Donor Update | SR&C Admin', range, data, draft, error, aiError,
   });
 
+  // Loads the figures and stories for the period. Returns { data } or { error }.
   async function load(range) {
     try {
       return { data: await donorUpdate.gather(pool, range) };
@@ -25,6 +27,7 @@ module.exports = function donorUpdateRoutes({ pool, auth, csrf, draftDonorUpdate
     }
   }
 
+  // The page: pick a period (last month by default) and see its figures. No AI yet.
   router.get('/admin/donor-update', staff, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const range = donorUpdate.readRange(req.query);
@@ -33,6 +36,9 @@ module.exports = function donorUpdateRoutes({ pool, auth, csrf, draftDonorUpdate
     return render(res, { status: error ? 503 : 200, range, data, error });
   });
 
+  // "Draft with AI": recompute the figures, ask the AI for a draft (10 per person every 5 minutes),
+  // and show it with every figure linked to its source entries. If the AI fails, the figures are
+  // still shown so staff can write the update themselves.
   router.post('/admin/donor-update', staff, csrf.verify,
     rateLimit({ windowMs: 5 * 60 * 1000, limit: 10, keyGenerator: (req) => String(req.user.user_id),
       standardHeaders: 'draft-8', legacyHeaders: false,

@@ -3,6 +3,7 @@
 (function () {
   var form = document.querySelector('form[action="/donate"]');
   if (!form) return;
+  // Shows or hides the optional boxes to match the current choices. Runs on every change.
   function update() {
     var checked = form.querySelector('input[name="amount"]:checked');
     var amount = checked ? checked.value : '';

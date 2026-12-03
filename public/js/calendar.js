@@ -24,6 +24,7 @@ document.querySelectorAll('form[data-confirm]').forEach(function (form) {
   });
 })();
 
+// Weekly call hours form: saves in the background and updates each day's hours on the page.
 (() => {
   const form = document.querySelector('[data-calendar-hours-form]');
   if (!form) return;

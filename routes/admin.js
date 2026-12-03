@@ -1,5 +1,9 @@
 // Admin area: create accounts, choose each person's account type, disable, resend invitations.
 // Admins can change things. Editors and viewers can look but not change (read-only).
+//
+// Also in this file (in order): the Overview page, Users & Roles, the Inquiry CRM (list, CSV
+// export, detail page, email replies, editing, owner/status, AI triage, notes and contacts),
+// field entry review, donations, the call Calendar, and the Activity Log.
 const { randomUUID } = require('node:crypto');
 const { Router, json } = require('express');
 const { rateLimit } = require('express-rate-limit');
@@ -18,32 +22,40 @@ const { inquiryTypes, pillars: sitePillars } = require('../site-content');
 const siteContent = require('../lib/siteContent');
 // The contact email published in Site Content ("Contact & organization details"); replies go there.
 const contactEmail = async (pool) => siteContent.orgDetails(await siteContent.publishedSite(pool)).contact.email;
+// Pillar key -> label, e.g. { education: 'Education', ... }.
 const pillarLabels = Object.fromEntries(sitePillars.map((p) => [p.key, p.label]));
 const { readInquiry, validateInquiry, regions } = require('../inquiries');
 const { createInquiryDrafter, createInquiryTriager, TRIAGE_PILLARS, TRIAGE_VALUES } = require('../lib/adminAi');
 const triage = require('../lib/inquiryTriage');
 const { claimReply, readReply, replyLimits, validReplyKey, validRecipient } = require('../lib/inquiryReplies');
 
-const INVITE_HOURS = 72;
+const INVITE_HOURS = 72; // an invitation link works for 3 days
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PLEDGE_STATUSES = ['Pending', 'Received', 'Cancelled']; // must match donation_pledges.status in db/schema.sql
 
+// The AI drafter, mailer and triager can be swapped for fakes in tests.
 module.exports = function adminRoutes({
   pool, auth, csrf, draftInquiryReply = createInquiryDrafter(), inquiryMailer = mailer, triageInquiry = createInquiryTriager(),
 }) {
   const router = Router();
   if (!pool) return router;
 
+  // viewers = any staff account (read-only pages); adminOnly = pages and actions that change things.
   const viewers = auth.requireRole('admin', 'editor', 'viewer');
   const adminOnly = auth.requireRole('admin');
+  // Back to Users & Roles, keeping the admin's search and filters.
   const backToUsers = (req, res) => res.redirect(`/admin/users${users.queryString(users.filters(req.body))}`);
 
+  // The accounts matching the Users & Roles filters.
   async function loadPage(filters) {
     return users.list(pool, filters);
   }
 
+  // Shows the Users & Roles page (extra = an open edit form, errors, etc.).
   const renderAdmin = async (req, res, extra = {}) => res.render('admin/users', await pageData(req, extra));
 
+  // For every admin page: never cache (they hold private data), and give the views two date
+  // formatters in Solomon Islands time.
   router.use('/admin', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     res.locals.callWhen = (value) => (value ? schedule.whenLabel(new Date(value)) : '');
@@ -69,12 +81,14 @@ module.exports = function adminRoutes({
       res.locals.newInquiryCount = count;
       res.locals.newInquiries = recent;
     } catch (err) {
+      // The bell is a nice-to-have: if it fails, show no notifications rather than break the page.
       res.locals.newInquiryCount = 0;
       res.locals.newInquiries = [];
     }
     next();
   });
 
+  // ---------- Overview (the admin home page) ----------
   router.get('/admin', viewers, async (req, res) => {
     const [data, siteWaiting] = await Promise.all([dashboard.overview(pool), require('../lib/siteContent').waitingCount(pool)]);
     res.render('admin/overview', {
@@ -82,12 +96,15 @@ module.exports = function adminRoutes({
     });
   });
 
+  // ---------- Users & Roles ----------
   router.get('/admin/users', viewers, (req, res) => renderAdmin(req, res));
 
   const missingAccount = (res) => res.status(404).render('error', {
     page: 'admin', title: 'Account not found', message: 'This account could not be found.',
   });
 
+  // Everything the Create Account page needs: a blank form (partner by default), the account
+  // types, and recent inquiry contacts to pick from.
   async function createData(req, extra = {}) {
     const filters = users.filters(req.method === 'POST' ? req.body : req.query);
     return {
@@ -98,6 +115,7 @@ module.exports = function adminRoutes({
     };
   }
 
+  // The Create Account page.
   router.get('/admin/users/new', adminOnly, async (req, res) => {
     res.render('admin/create-user', await createData(req));
   });
@@ -119,6 +137,7 @@ module.exports = function adminRoutes({
       email: typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '',
       role_key: typeof req.body.role_key === 'string' ? req.body.role_key : '',
     };
+    // The page can save by script (JSON) or by a normal form post (HTML page); both are handled.
     const wantsJson = req.accepts(['html', 'json']) === 'json';
     const invalid = async (status, message, current = account) => {
       if (wantsJson) return res.status(status).json({ error: message, current });
@@ -135,6 +154,8 @@ module.exports = function adminRoutes({
       result = await withTransaction(pool, async (client) => {
         const current = await users.find(client, id, true);
         if (!current) return { kind: 'missing' };
+        // The form sends the values it was opened with. If the saved ones differ, someone else
+        // changed the account meanwhile ("stale"), so don't overwrite their change.
         if (current.email !== req.body.original_email || current.role_key !== req.body.original_role) {
           return { kind: 'stale', current };
         }
@@ -145,6 +166,7 @@ module.exports = function adminRoutes({
         await client.query(`UPDATE srca.users SET email = $2,
           role_id = (SELECT role_id FROM srca.roles WHERE role_key = $3) WHERE user_id = $1`,
         [id, editForm.email, editForm.role_key]);
+        // New email: links already sent to the old address stop working.
         if (emailChanged) {
           await client.query('UPDATE srca.auth_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [id]);
         }
@@ -160,6 +182,7 @@ module.exports = function adminRoutes({
         return { kind: 'saved' };
       });
     } catch (error) {
+      // 23505 = unique index violation: the email belongs to another account.
       if (error.code === '23505') return invalid(422, 'An account with that email already exists. Choose another email.');
       throw error;
     }
@@ -190,6 +213,8 @@ module.exports = function adminRoutes({
     }
   }
 
+  // ---------- Inquiry CRM ----------
+  // The list, with filters, owner dropdowns (admins), and AI triage accuracy (admins).
   router.get('/admin/inquiries', viewers, async (req, res) => {
     const { filters, pillars } = await crmFilters(req.query);
     res.render('admin/inquiries', {
@@ -220,10 +245,14 @@ module.exports = function adminRoutes({
 
   // Validate as text first: bigint IDs must not lose precision in JavaScript.
   const validRecordId = (id) => /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
+  // One inquiry's details, or null for a bad or unknown id.
   const loadInquiry = (id) => validRecordId(id) ? dashboard.inquiryDetail(pool, id) : null;
   const missingInquiry = (res) => res.status(404).render('error', {
     page: 'admin', title: 'Inquiry not found', message: 'This inquiry could not be found.',
   });
+  // Shows one inquiry's page: its details, AI triage, notes, extra contacts, other inquiries from
+  // the same email, and (admins) the owner/status form and the reply box. `reply` and `crmForm`
+  // carry back what was typed when re-showing the page with an error.
   async function renderInquiry(req, res, inquiry, { status = 200, reply, crmForm } = {}) {
     const canEdit = req.user.role_key === 'admin';
     const id = inquiry.inquiry_id;
@@ -249,11 +278,14 @@ module.exports = function adminRoutes({
     });
   }
 
+  // One inquiry's page.
   router.get('/admin/inquiries/:id', viewers, async (req, res) => {
     const inquiry = await loadInquiry(req.params.id);
     return inquiry ? renderInquiry(req, res, inquiry) : missingInquiry(res);
   });
 
+  // "Draft with AI" in the reply box (called by the page's script, answers JSON). 12 drafts per
+  // admin every 5 minutes. Only for inquiries that agreed to be contacted.
   router.post('/admin/inquiries/:id/reply/draft', adminOnly, json({ limit: '2kb' }), csrf.verify,
     rateLimit({ windowMs: 5 * 60 * 1000, limit: 12, keyGenerator: req => String(req.user.user_id),
       standardHeaders: 'draft-8', legacyHeaders: false,
@@ -272,6 +304,9 @@ module.exports = function adminRoutes({
       }
     });
 
+  // Sending a reply email. The reply is "claimed" in the database first (lib/inquiryReplies.js),
+  // so the same reply can never be sent twice, even if the button is pressed again. If the email
+  // service doesn't confirm the send, the reply box is locked and staff are told to check first.
   router.post('/admin/inquiries/:id/reply', adminOnly, csrf.verify, async (req, res) => {
     const id = req.params.id;
     const inquiry = await loadInquiry(id);
@@ -319,6 +354,7 @@ module.exports = function adminRoutes({
     page: 'admin', section: 'inquiries', title: 'Edit Inquiry | SR&C Admin', inquiryId, values, errors, regions,
   });
 
+  // The Edit Details form, filled in with the inquiry as saved.
   router.get('/admin/inquiries/:id/edit', adminOnly, async (req, res) => {
     const id = req.params.id;
     const loaded = validRecordId(id) ? await dashboard.inquiryFormValues(pool, id) : null;
@@ -326,6 +362,8 @@ module.exports = function adminRoutes({
     return renderInquiryEdit(res, { inquiryId: id, values: loaded.values });
   });
 
+  // Saving Edit Details: same checks as the public form. Only changed fields are written, and
+  // their names go in the activity log.
   router.post('/admin/inquiries/:id/edit', adminOnly, csrf.verify, async (req, res) => {
     const id = req.params.id;
     if (!validRecordId(id)) return missingInquiry(res);
@@ -333,6 +371,7 @@ module.exports = function adminRoutes({
     const errors = validateInquiry(values);
     if (Object.keys(errors).length) return renderInquiryEdit(res, { status: 422, inquiryId: id, values, errors });
     const changed = await withTransaction(pool, async (client) => {
+      // Lock the inquiry so two admins saving at once can't mix their changes.
       await client.query('SELECT 1 FROM srca.inquiries WHERE inquiry_id = $1 FOR UPDATE', [id]);
       const before = await dashboard.inquiryFormValues(client, id);
       if (!before) return null;
@@ -363,6 +402,7 @@ module.exports = function adminRoutes({
     return res.redirect(`/admin/inquiries/${id}#notes`);
   });
 
+  // Deleting a note (only its author or an admin).
   router.post('/admin/inquiries/:id/notes/:noteId/delete', noteTakers, csrf.verify, async (req, res) => {
     const { id, noteId } = req.params;
     if (!validRecordId(id) || !validRecordId(noteId)) return missingInquiry(res);
@@ -385,6 +425,7 @@ module.exports = function adminRoutes({
     return res.redirect(`/admin/inquiries/${id}#contacts`);
   });
 
+  // Removing an extra contact.
   router.post('/admin/inquiries/:id/contacts/:contactId/delete', noteTakers, csrf.verify, async (req, res) => {
     const { id, contactId } = req.params;
     if (!validRecordId(id) || !validRecordId(contactId)) return missingInquiry(res);
@@ -410,7 +451,9 @@ module.exports = function adminRoutes({
       req.session.flash = { type: 'err', text: 'Choose a valid owner and status.' };
       return res.redirect(back);
     }
-    const ownerId = ownerRaw || null;
+    const ownerId = ownerRaw || null; // '' (no owner chosen) is saved as "unassigned"
+    // One statement that updates the inquiry and also returns the old values (from the locked
+    // "old" sub-query), so the activity log can record what changed from and to.
     const { rows } = await pool.query(
       `UPDATE srca.inquiries i SET status = COALESCE($2, old.status), owner_id = $3
          FROM (SELECT status, owner_id FROM srca.inquiries WHERE inquiry_id = $1 FOR UPDATE) old
@@ -475,6 +518,7 @@ module.exports = function adminRoutes({
     if (!validRecordId(id)) return missingInquiry(res);
     const back = `/admin/inquiries/${id}#triage`;
     const ownerIds = (await dashboard.inquiryOwners(pool)).map((o) => String(o.user_id));
+    // "Accept" uses the AI's values as they are; otherwise read the values staff chose.
     let review;
     if (req.body.accept === 'yes') {
       const row = await triage.load(pool, id);
@@ -522,6 +566,7 @@ module.exports = function adminRoutes({
   // Calendar: calls visitors booked from the inquiry form, two weeks at a time, plus the
   // weekly hours that decide which times the form offers. Admins edit hours and cancel calls.
   const CAL_DAYS = 14;
+  // True for a real YYYY-MM-DD date (also used by the Activity Log filters below).
   const validDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
     && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
   // view 'calendar' (the default): one week as a time grid. view 'list': two weeks as a list.
@@ -532,6 +577,8 @@ module.exports = function adminRoutes({
     if (editHours) params.set('hours', 'edit');
     return `/admin/calendar?${params}`;
   };
+  // The Calendar page. ?view=calendar (a week grid, Monday first) or ?view=list (two weeks),
+  // ?start= the first day shown, ?hours=edit opens the weekly hours form.
   router.get('/admin/calendar', viewers, async (req, res) => {
     const now = new Date();
     const today = schedule.localDate(now);
@@ -551,12 +598,14 @@ module.exports = function adminRoutes({
     if (!Number.isFinite(gridStart)) { gridStart = 9 * 60; gridEnd = 17 * 60; }
     gridStart = Math.floor(gridStart / 60) * 60;
     gridEnd = Math.ceil(gridEnd / 60) * 60;
+    // Labels down the side of the grid, e.g. "9 am" (":00" dropped).
     const hourLabel = (mins) => schedule.timeLabel(schedule.toUtc(today, mins)).replace(':00', '');
     const grid = {
       start: gridStart, rows: (gridEnd - gridStart) / schedule.SLOT_MINUTES, slot: schedule.SLOT_MINUTES,
       hours: Array.from({ length: (gridEnd - gridStart) / 60 }, (_, i) => ({ mins: gridStart + i * 60, label: hourLabel(gridStart + i * 60) })),
       nowDate: today, nowMins: schedule.localMinutes(now),
     };
+    // The heading, e.g. "30 November – 6 December" (weekday names removed). 720 = noon, in minutes.
     const rangeLabel = `${schedule.dayLabel(schedule.toUtc(start, 720)).replace(/^\w+ /, '')} – ${schedule.dayLabel(schedule.toUtc(schedule.addDays(start, span - 1), 720)).replace(/^\w+ /, '')} ${start.slice(0, 4)}`;
 
     res.render('admin/calendar', {
@@ -570,8 +619,11 @@ module.exports = function adminRoutes({
     });
   });
 
+  // Saving the weekly call hours. The form has open_1..7, start_1..7 and end_1..7 (1 = Monday).
+  // Every day needs valid times with the end after the start (even closed days, so reopening a
+  // day keeps sensible hours). All 7 rows are saved together in one transaction.
   router.post('/admin/calendar/hours', adminOnly, csrf.verify, async (req, res) => {
-    const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+    const TIME = /^([01]\d|2[0-3]):[0-5]\d$/; // 24-hour "HH:MM"
     const wantsJson = req.accepts(['html', 'json']) === 'json';
     const back = calendarUrl(req.body.view, req.body.start, true) + '#hours';
     const rows = schedule.WEEKDAYS.map((name, i) => {
@@ -609,6 +661,8 @@ module.exports = function adminRoutes({
     return res.redirect(back);
   });
 
+  // Cancelling a booked call: the time opens up again on the form, and the person is emailed.
+  // Only a call that is still Booked can be cancelled.
   router.post('/admin/calendar/:id/cancel', adminOnly, csrf.verify, async (req, res) => {
     const id = req.params.id;
     const back = calendarUrl(req.body.view, req.body.start);
@@ -635,6 +689,8 @@ module.exports = function adminRoutes({
   // and a date range in Solomon Islands time. All filters go into the query as parameters.
   const ACTIVITY_LIMIT = 200;
   router.get('/admin/activity', viewers, async (req, res) => {
+    // The choices for the filter dropdowns: every action that has happened, and everyone who
+    // appears in the log.
     const [{ rows: actionRows }, { rows: people }] = await Promise.all([
       pool.query('SELECT DISTINCT action FROM srca.audit_log ORDER BY action'),
       pool.query(`SELECT u.user_id, concat_ws(' ', u.first_name, u.last_name) AS name, u.email FROM srca.users u
@@ -648,6 +704,8 @@ module.exports = function adminRoutes({
       from: validDate(req.query.from) ? req.query.from : '',
       to: validDate(req.query.to) ? req.query.to : '',
     };
+    // count(*) OVER () adds the total number of matches to every row, so one query gives both the
+    // rows and the "showing X of Y" total.
     const { rows } = await pool.query(
       `SELECT a.occurred_at, a.action, a.detail, a.ip, actor.email AS actor, target.email AS target, count(*) OVER () AS total
          FROM srca.audit_log a
@@ -685,6 +743,8 @@ module.exports = function adminRoutes({
     });
   });
 
+  // Marking a gift Received or Cancelled by hand (only gifts that didn't go through Stripe).
+  // `expected_status` is the status the admin saw; if it changed meanwhile, nothing is updated.
   router.post('/admin/donations/:id/status', adminOnly, csrf.verify, async (req, res) => {
     const id = req.params.id;
     const status = String(req.body.status || '');
@@ -697,6 +757,7 @@ module.exports = function adminRoutes({
         WHERE pledge_id = $1 AND payment_reference IS NULL AND status = $4 AND status <> $2`,
       [id, status, req.user.user_id, expectedStatus],
     );
+    // Nothing updated: work out why, to show the right message.
     if (rowCount) {
       await audit(pool, req, 'pledge_status_changed', null, { pledge_id: id, status });
       req.session.flash = { type: 'ok', text: `Donation marked ${status}.` };
@@ -710,7 +771,10 @@ module.exports = function adminRoutes({
   });
 
   // Create an account and send the invitation.
+  // The account starts with a temporary password (typed by the admin, or generated) that must be
+  // changed at first log in, plus a 72-hour invitation link. Both are saved in one transaction.
   router.post('/admin/users', adminOnly, csrf.verify, async (req, res) => {
+    // Each value trimmed and cut to its column's length.
     const form = {
       first_name: String(req.body.first_name || '').trim().slice(0, 60),
       middle_name: String(req.body.middle_name || '').trim().slice(0, 60),
@@ -789,6 +853,8 @@ module.exports = function adminRoutes({
     return backToUsers(req, res);
   });
 
+  // Everything the Users & Roles page needs. An account being edited is kept in the list even if
+  // the current filters would hide it, so the admin doesn't lose the form they're working in.
   async function pageData(req, extra = {}) {
     const filters = users.filters(req.method === 'POST' ? req.body : req.query);
     const data = await loadPage(filters);
@@ -805,6 +871,9 @@ module.exports = function adminRoutes({
     };
   }
 
+  // Emails the invitation (unless the admin unticked "send email"), and returns the message to
+  // show the admin. If no email went out, the message includes the temporary password so the
+  // admin can pass it on themselves.
   async function deliverInvite({ to, roleKey, temp, token, sendEmail }) {
     if (!sendEmail) {
       return { type: 'ok', text: `Account created for ${to.email}. No email was sent. Temporary password: ${temp}` };
@@ -851,6 +920,7 @@ module.exports = function adminRoutes({
       req.session.flash = { type: 'err', text: 'You cannot disable your own account.' };
       return backToUsers(req, res);
     }
+    // Re-enabling puts them back to 'invited' if they never set their own password, else 'active'.
     await pool.query(
       `UPDATE srca.users SET status = CASE WHEN $2 THEN 'disabled'
                                                     WHEN must_change_password THEN 'invited' ELSE 'active' END WHERE user_id = $1`,
@@ -900,6 +970,7 @@ module.exports = function adminRoutes({
     const temp = passwords.generateTemporaryPassword();
     const { token, tokenHash } = passwords.newToken();
     const passwordHash = await passwords.hash(temp);
+    // Cancel the old invite link, set the new temporary password, and save the new link, together.
     await withTransaction(pool, async (client) => {
       await client.query(`UPDATE srca.auth_tokens SET used_at = now() WHERE user_id = $1 AND purpose = 'invite' AND used_at IS NULL`, [id]);
       await client.query(

@@ -1,3 +1,5 @@
+<%# A pillar's projects: buttons to switch between them (when there's more than one) and each
+    project's full details. Used on the pillar pages and Our Work. -%>
 <% if (pillar.projects.length) { %>
   <div class="project-explorer" data-view-group data-initial-view="<%= pillar.projects[0].slug %>">
     <% if (pillar.projects.length > 1) { %>

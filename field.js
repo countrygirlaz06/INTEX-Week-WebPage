@@ -49,6 +49,8 @@ function num(v) {
   return v === undefined || v === null || v === '' ? null : Number(v);
 }
 
+// Builds the field app's router. auth and csrf come from the main site; `production` turns off
+// the developer shortcut that lets the app run in a normal browser tab.
 function fieldApp({ pool, auth, csrf, production }) {
   const router = express.Router();
   const store = createFieldStore(pool);
@@ -85,9 +87,11 @@ function fieldApp({ pool, auth, csrf, production }) {
   // anyone using it in a plain browser tab back here (see views/field.ejs).
   // allowBrowser lets developers use /field/app?dev=1 on a laptop.
   const canRecord = (user) => !!user && FIELD_ROLES.includes(user.role_key) && !user.must_change_password;
+  // The install page. Shows whether the visitor is signed in with an account that can record.
   router.get('/field', (req, res) => res.render('field-install', {
     signedIn: !!req.user, linkName: canRecord(req.user) ? req.user.full_name : null,
   }));
+  // The app itself.
   router.get('/field/app', (req, res) => res.render('field', { allowBrowser: !production }));
 
   // the service worker lives under /field but needs to control the page
@@ -183,6 +187,7 @@ self.addEventListener('activate', (e) => e.waitUntil(
     res.set('Cache-Control', 'no-store');
     return res.status(401).json({ error: NOT_LINKED, code: 'not_linked' });
   }
+  // Every sync request must come from a linked app.
   router.use('/api/field-entries', deviceUser);
 
   // ---------------------------------------------------------------------
@@ -400,6 +405,7 @@ self.addEventListener('activate', (e) => e.waitUntil(
   // "resume if interrupted" part of the brief.
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } });
 
+  // ---- phone sends ONE photo for an entry, with its consent details ----
   router.post('/api/field-entries/:entryId/photos', upload.single('photo'), async (req, res) => {
     if (!storeReady(res)) return;
     const entryId = String(req.params.entryId).toLowerCase();
@@ -477,6 +483,7 @@ self.addEventListener('activate', (e) => e.waitUntil(
     }
   });
 
+  // The Field Entries page: pending review, approved and rejected lists.
   router.get('/admin/field-entries', staffOnly, async (req, res) => {
     try {
       const entries = await store.listEntries();
@@ -491,6 +498,7 @@ self.addEventListener('activate', (e) => e.waitUntil(
     }
   });
 
+  // One entry's full details, with review and consent-withdrawal buttons for those allowed.
   router.get('/admin/field-entries/:id', staffOnly, async (req, res) => {
     const entry = fieldView.validId(req.params.id) ? await store.getAdminEntry(req.params.id) : null;
     if (!entry) return res.status(404).render('error', {
@@ -506,6 +514,7 @@ self.addEventListener('activate', (e) => e.waitUntil(
   // Admins approve or reject an entry. Only Approved entries count toward public results.
   const adminOnly = pool && auth ? auth.requireRole('admin') : (req, res, next) => next();
   const verifyCsrf = csrf ? csrf.verify : (req, res, next) => next();
+  // The review buttons' values -> the status they set.
   const REVIEW = { approve: 'Approved', reject: 'Rejected', reopen: 'Pending review' };
   // used from the full entry page AND straight from the list (from=list),
   // so a reviewer can go down the pending list approving and rejecting.
@@ -535,6 +544,9 @@ self.addEventListener('activate', (e) => e.waitUntil(
     return res.redirect(`/admin/field-entries/${id}`);
   });
 
+  // Approve, reject or reopen an entry, from the list or the entry's own page. A click from the
+  // list can come from the page's script (x-requested-with: fetch) and get JSON back, so the list
+  // updates without reloading.
   router.post('/admin/field-entries/:id/review', adminOnly, verifyCsrf, async (req, res) => {
     const id = req.params.id;
     const status = REVIEW[req.body.decision];

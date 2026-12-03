@@ -70,6 +70,7 @@ module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = cr
     next();
   });
 
+  // Home, About, Founders and Accountability: wording from Site Content, drawn by lib/publicRender.js.
   router.get('/', async (req, res) => render.home(res, await site()));
   router.get('/about', async (req, res) => render.about(res, await site()));
   router.get('/about/founders', async (req, res) => render.founders(res, await site()));
@@ -81,21 +82,27 @@ module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = cr
     description: 'What Solomon Rise & Care collects, why, who it is shared with, and how to ask us to change or delete it.',
   }));
 
+  // Old addresses from before "Businesses" became "Our Work". 301 = moved permanently, so search
+  // engines and bookmarks update.
   router.get('/businesses', (req, res) => res.redirect(301, '/our-work'));
   router.get('/businesses/:slug', (req, res) => res.redirect(301, '/our-work/projects/' + encodeURIComponent(req.params.slug)));
 
+  // Our Work: all three pillars and their projects.
   router.get('/our-work', async (req, res) => render.ourWork(res, await site()));
 
   const missingProject = (res) => res.status(404).render('error', {
     title: 'Page not found', message: 'We could not find that program or project.',
   });
 
+  // One project's page. Two projects were renamed; their old addresses redirect to the new ones.
   router.get('/our-work/projects/:slug', async (req, res) => {
     const legacy = { 'classroom-support': 'education-support', 'water-tanks': 'water-shelter' }[req.params.slug];
     if (legacy) return res.redirect(301, '/our-work/projects/' + legacy);
     return (await render.project(res, await site(), req.params.slug)) || missingProject(res);
   });
 
+  // One pillar's page (/our-work/education etc.). This comes after /our-work/projects/:slug so
+  // "projects" is never mistaken for a pillar name.
   router.get('/our-work/:pillar', async (req, res) => (await render.pillar(res, await site(), req.params.pillar)) || missingProject(res));
 
   // Stories and news, written and published in Site Content.
@@ -136,6 +143,9 @@ module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = cr
   });
 
   // ---- Inquiry form (unchanged behaviour from the original index.js) ----
+  // Shows the inquiry form (or its thank-you receipt). Loads the open call times for the scheduler;
+  // if that fails the form still works, just without a call time to pick. Each form gets a random
+  // submissionKey so a double-submitted form is only saved once.
   async function renderInquiry(res, { status = 200, values, errors = {}, receipt = '', submissionKey = randomUUID(), bookedCall = '' }) {
     let callDays = [];
     if (!receipt) {
@@ -152,11 +162,13 @@ module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = cr
     });
   }
 
+  // Never cache inquiry pages: each form has its own one-time key, and the receipt is personal.
   router.use('/inquiry', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
   });
 
+  // The blank form. ?type=donor and ?source=home pre-select the type and record where they came from.
   router.get('/inquiry', (req, res) => {
     return renderInquiry(res, { values: readInquiry({ type: req.query.type, source: req.query.source }) });
   });
@@ -177,13 +189,21 @@ module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = cr
     rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, handler: inquiryTooMany }),
   ];
 
+  // Submitting the inquiry form:
+  //   1. read and check the answers (and the chosen call time, which must still be open)
+  //   2. any problem: show the form again with the answers kept and errors beside each box
+  //   3. save the inquiry (and its call) in one transaction, start AI triage in the background,
+  //      and send the confirmation and staff alert emails
+  //   4. redirect to the receipt page (so refreshing can't post the form again)
   router.post('/inquiry', inquiryLimits, async (req, res) => {
     const values = readInquiry(req.body || {});
     const errors = validateInquiry(values);
+    // Keep the form's one-time key if it looks like a UUID; otherwise make a new one.
     const submittedKey = req.body?.submissionKey;
     const submissionKey = typeof submittedKey === 'string' &&
       /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(submittedKey) ? submittedKey : randomUUID();
 
+    // Spam trap ("honeypot"): "website" is a box hidden from people, so only bots fill it in.
     if (req.body?.website) errors.form = 'Please leave the website field empty.';
     const slotGone = 'That call time is no longer available. Choose another time, or send your inquiry without one.';
     let callAt = null;
@@ -200,6 +220,7 @@ module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = cr
       return renderInquiry(res, { status: 422, values, errors, submissionKey });
     }
 
+    // Demo mode (no database): pretend it worked so the flow can be tried.
     if (demoMode) return renderInquiry(res, { values: readInquiry({}), receipt: 'demo', bookedCall: callAt ? schedule.whenLabel(callAt) : '' });
 
     try {
@@ -209,6 +230,8 @@ module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = cr
       // AI triage runs after the response, so a slow or unavailable AI service never affects the visitor.
       if (inquiryId) triageInBackground(pool, inquiryId, triageInquiry);
       if (inquiryId) await inquiryEmails(pool, inquiryId, values, callAt); // null = a retried form, already emailed
+      // Short-lived (2 minute) cookies let the receipt page show "received" and the booked call
+      // time without putting anything personal in the URL.
       const cookie = {
         httpOnly: true, sameSite: 'lax', secure: req.secure || app.get('env') === 'production', maxAge: 120_000, path: '/inquiry/received',
       };
@@ -217,6 +240,7 @@ module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = cr
       else res.clearCookie('srca_inquiry_call', { path: '/inquiry/received' });
       return res.redirect(303, '/inquiry/received');
     } catch (error) {
+      // 23505 = unique index violation: someone else booked this exact call time a moment ago.
       if (error.code === '23505' && error.constraint === 'appointments_booked_slot_idx') {
         values.callAt = '';
         return renderInquiry(res, { status: 409, values, submissionKey, errors: { callAt: slotGone } });
@@ -229,6 +253,8 @@ module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = cr
     }
   });
 
+  // The thank-you receipt after submitting. Without the receipt cookie (e.g. a bookmarked link),
+  // go back to the blank form.
   router.get('/inquiry/received', (req, res) => {
     const cookies = (req.get('cookie') || '').split(';').map((cookie) => cookie.trim());
     if (!pool || !cookies.includes('srca_inquiry_receipt=1')) return res.redirect('/inquiry');
@@ -259,18 +285,23 @@ module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = cr
     next();
   });
 
+  // The donation form. ?amount= and ?for=<pillar> pre-select the amount and where it goes;
+  // ?cancelled=1 means they came back from Stripe without paying.
   router.get('/donate', (req, res) => {
     renderQuickDonate(res, { values: readPledge({ amount: req.query.amount || '50', designation: req.query.for }), cancelled: req.query.cancelled === '1' });
   });
 
+  // Submitting the donation form: check it, save it as a pledge, then send them to Stripe to pay
+  // (or, with no Stripe key, to a receipt saying staff will follow up).
   router.post('/donate', async (req, res) => {
     const values = readPledge(req.body || {});
     const errors = validatePledge(values);
+    // The form's one-time key, so a double-submit saves only one pledge.
     const submittedKey = req.body?.submissionKey;
     const submissionKey = typeof submittedKey === 'string' &&
       /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(submittedKey) ? submittedKey : randomUUID();
 
-    if (req.body?.website) errors.form = 'Please leave the website field empty.';
+    if (req.body?.website) errors.form = 'Please leave the website field empty.'; // spam trap, as on the inquiry form
     if (Object.keys(errors).length) return renderQuickDonate(res, { status: 422, values, errors, submissionKey });
 
     const receipt = { amountCents: values.amountCents, frequency: values.frequency, demo: demoMode };
@@ -304,6 +335,7 @@ module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = cr
     }
   });
 
+  // The thank-you page: either back from Stripe (?session_id=...) or the no-Stripe receipt cookie.
   router.get('/donate/received', async (req, res, next) => {
     // Back from Stripe: ask Stripe what happened rather than trusting the URL.
     const sessionId = typeof req.query.session_id === 'string' && /^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(req.query.session_id) ? req.query.session_id : '';
@@ -321,6 +353,7 @@ module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = cr
         return next(error);
       }
     }
+    // No Stripe: the receipt cookie holds "<cents>.<frequency>" for the thank-you message.
     const cookie = (req.get('cookie') || '').split(';').map((c) => c.trim())
       .find((c) => c.startsWith('srca_pledge_receipt='));
     const match = cookie && /^srca_pledge_receipt=(\d{1,10})\.(one-time|monthly)$/.exec(cookie);

@@ -1,3 +1,5 @@
+<%# Overview (/admin), the admin home page: count cards, inquiries needing attention, the newest
+    field entries, employee activity, and Site Content items waiting to publish. -%>
 <%- include('../partials/head', { page: 'admin' }) %>
 <div class="admin-shell">
 <%- include('_side') %>
@@ -13,6 +15,7 @@
     <a class="card admin-stat" href="/admin/site<%= siteWaiting ? '?state=waiting' : '' %>"><span><%- icon('globe', 20) %> Website Changes</span><strong><%= siteWaiting %></strong><small><%= siteWaiting ? 'Waiting to Be Published' : 'Edit the Public Website' %> <span aria-hidden="true">→</span></small></a>
     <a class="card admin-stat" href="/admin/users"><span><%- icon('briefcase', 20) %> Active Employees</span><strong><%= totals.active_employees %></strong><small>View Staff Accounts <span aria-hidden="true">→</span></small></a>
   </div>
+<%# Two columns: inquiries needing follow-up, and the latest field entries. -%>
   <div class="admin-columns">
     <section class="card admin-panel" aria-labelledby="inquiry-heading">
       <div class="admin-heading"><h2 id="inquiry-heading">Inquiry Follow-Up</h2><a href="/admin/inquiries">View All Inquiries →</a></div>
@@ -33,6 +36,7 @@
       </li><% }) %></ul>
     </section>
   </div>
+<%# Employee activity: last sync, entries this week, waiting for review. -%>
   <section class="card admin-panel" aria-labelledby="employee-heading">
     <div class="admin-heading"><h2 id="employee-heading">Employee Activity</h2><a href="/admin/users">Users &amp; Roles →</a></div>
     <p class="hint">Up to 10 active or invited employees, most recent submission first. Entry counts reflect submissions, including entries awaiting review.</p>

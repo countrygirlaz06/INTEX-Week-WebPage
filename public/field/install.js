@@ -17,6 +17,7 @@ const help = document.getElementById("install-help");
 if (btn) {
     let installPrompt = null;
 
+    // Shows a status message on the install page.
     function say(text) {
         help.textContent = text;
         help.hidden = false;

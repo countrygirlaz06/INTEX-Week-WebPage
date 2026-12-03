@@ -10,8 +10,11 @@ const { inquiryTypes } = require('../site-content');
 const { staff, samples } = require('./triage-eval-samples');
 
 const FIELDS = ['type', 'pillars', 'value', 'spam', 'owner'];
+// True when two pillar lists hold the same pillars, in any order.
 const samePillars = (a = [], b = []) => [...a].sort().join(',') === [...b].sort().join(',');
 
+// Checks the sample set itself before spending any AI calls: at least 30 samples, and every
+// expected value is one the app allows. Throws with the first problem found.
 function validateSamples(list = samples, people = staff) {
   const ids = new Set(people.map((person) => person.user_id));
   if (list.length < 30) throw new Error(`Need at least 30 samples, found ${list.length}.`);
@@ -37,6 +40,7 @@ function scoreSample(expected, actual) {
   };
 }
 
+// Accuracy per field (correct / scored) and overall, from every sample's score.
 function summarize(results) {
   const fields = Object.fromEntries(FIELDS.map((field) => {
     const scored = results.filter((r) => r.score && r.score[field] !== null);
@@ -51,9 +55,11 @@ function summarize(results) {
   return { fields, spam, errors: results.filter((r) => r.error).length, total: results.length };
 }
 
+// Formatting for the report: a percentage, and any value as readable text.
 const pct = ({ correct, total }) => (total ? `${Math.round((100 * correct) / total)}%` : 'n/a');
 const show = (v) => (Array.isArray(v) ? (v.join(', ') || 'none') : v === null || v === undefined ? 'none' : String(v));
 
+// The results as a Markdown report (docs/ai-triage-eval.md): the summary table, then every sample.
 function report(results, summary, model) {
   const lines = [
     '# AI inquiry triage: accuracy test', '',
@@ -76,6 +82,8 @@ function report(results, summary, model) {
   return lines.join('\n') + '\n';
 }
 
+// Reads the command-line options, runs each sample through the AI, scores it, and prints or
+// writes the report.
 async function main() {
   validateSamples();
   const args = process.argv.slice(2);

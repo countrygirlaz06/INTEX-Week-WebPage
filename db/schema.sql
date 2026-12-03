@@ -127,6 +127,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
   ip             TEXT,
   occurred_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- The Activity Log page lists newest first.
 CREATE INDEX IF NOT EXISTS audit_log_time_idx ON audit_log (occurred_at DESC);
 
 -- ---------------------------------------------------------------------
@@ -170,6 +171,7 @@ CREATE TABLE IF NOT EXISTS donations (
   recorded_by  BIGINT REFERENCES users (user_id),
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- The partner portal lists one person's gifts, newest first.
 CREATE INDEX IF NOT EXISTS donations_user_idx ON donations (user_id, donated_on DESC);
 
 -- ---------------------------------------------------------------------
@@ -212,6 +214,8 @@ CREATE TABLE IF NOT EXISTS field_entries (
   last_edit_id        UUID,     -- the phone's id for its last edit, so a resent edit isn't a "conflict" with itself
   CHECK (entry_type <> 'story' OR (story IS NOT NULL AND story_consent_by IS NOT NULL AND story_consent_at IS NOT NULL))
 );
+-- Indexes: phones ask "what changed since...?" (updated_at), and the employee page totals one
+-- person's approved entries (recorded_by, status).
 CREATE INDEX IF NOT EXISTS field_entries_updated_idx ON field_entries (updated_at);
 CREATE INDEX IF NOT EXISTS field_entries_recorded_by_idx ON field_entries (recorded_by, status);
 
@@ -266,9 +270,12 @@ CREATE TABLE IF NOT EXISTS inquiries (
                       CHECK (status IN ('New', 'Contacted', 'In conversation', 'Partner/Donor', 'Closed')),
   owner_id            BIGINT REFERENCES users (user_id) ON DELETE SET NULL
 );
+-- Indexes for the CRM: newest-first lists, and finding every inquiry from one email address.
 CREATE INDEX IF NOT EXISTS inquiries_received_idx ON inquiries (received_at DESC);
 CREATE INDEX IF NOT EXISTS inquiries_email_idx ON inquiries (lower(email));
 
+-- Link tables: an inquiry can pick several pillars and several kinds of support (many-to-many).
+-- One row per choice. Deleting an inquiry deletes its choices too (ON DELETE CASCADE).
 CREATE TABLE IF NOT EXISTS inquiry_pillars (
   inquiry_id  BIGINT NOT NULL REFERENCES inquiries (inquiry_id) ON DELETE CASCADE,
   pillar_id   SMALLINT NOT NULL REFERENCES pillars (pillar_id),
@@ -300,6 +307,7 @@ CREATE TABLE IF NOT EXISTS inquiry_notes (
   body        VARCHAR(2000) NOT NULL CHECK (length(btrim(body)) > 0),
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- One inquiry's notes, newest first.
 CREATE INDEX IF NOT EXISTS inquiry_notes_inquiry_idx ON inquiry_notes (inquiry_id, created_at DESC);
 
 -- inquiry_contacts: more people at the same organization (an assistant, a
@@ -315,6 +323,7 @@ CREATE TABLE IF NOT EXISTS inquiry_contacts (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   CHECK (email IS NOT NULL OR phone IS NOT NULL)
 );
+-- One inquiry's extra contacts.
 CREATE INDEX IF NOT EXISTS inquiry_contacts_inquiry_idx ON inquiry_contacts (inquiry_id);
 
 -- inquiry_triage: the AI's triage suggestion for an inquiry (ai_*) and, once staff
@@ -356,6 +365,7 @@ CREATE TABLE IF NOT EXISTS inquiry_triage_overrides (
   overridden_by  BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
   overridden_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- One inquiry's override history.
 CREATE INDEX IF NOT EXISTS inquiry_triage_overrides_inquiry_idx ON inquiry_triage_overrides (inquiry_id);
 
 -- ---------------------------------------------------------------------
@@ -392,6 +402,7 @@ CREATE TABLE IF NOT EXISTS donation_pledges (
   updated_by          BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
   updated_at          TIMESTAMPTZ
 );
+-- The Donations page lists newest first; lookups by email ignore capital letters.
 CREATE INDEX IF NOT EXISTS donation_pledges_received_idx ON donation_pledges (received_at DESC);
 CREATE INDEX IF NOT EXISTS donation_pledges_email_idx ON donation_pledges (lower(email));
 
@@ -427,6 +438,8 @@ CREATE TABLE IF NOT EXISTS appointments (
   cancelled_by    BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
   cancelled_at    TIMESTAMPTZ
 );
+-- At most one BOOKED call per start time (a "partial" unique index: cancelled calls don't count,
+-- so a cancelled time can be booked again). This is what stops two visitors booking the same slot.
 CREATE UNIQUE INDEX IF NOT EXISTS appointments_booked_slot_idx
   ON appointments (starts_at) WHERE status = 'Booked';
 
@@ -474,6 +487,9 @@ CREATE TABLE IF NOT EXISTS site_media (
   CHECK (NOT shows_children OR (shows_people AND guardian_consent))
 );
 
+-- site_content: one row per editable item (a page, pillar, figure, project, story, news post or
+-- partner). `draft` holds unpublished changes as JSON; draft_rev counts saves so two editors
+-- can't overwrite each other. What's live is the newest row in site_versions.
 CREATE TABLE IF NOT EXISTS site_content (
   content_id          BIGSERIAL PRIMARY KEY,
   content_type        TEXT NOT NULL CHECK (content_type IN ('page', 'pillar', 'result', 'project', 'story', 'update')),
@@ -497,6 +513,8 @@ ALTER TABLE site_content DROP CONSTRAINT IF EXISTS site_content_content_type_che
 ALTER TABLE site_content ADD CONSTRAINT site_content_content_type_check
   CHECK (content_type IN ('page', 'pillar', 'result', 'project', 'story', 'update', 'partner'));
 
+-- site_versions: every publish of an item, numbered 1, 2, 3... (the version history). Never
+-- edited afterwards; restoring copies an old version into the draft instead.
 CREATE TABLE IF NOT EXISTS site_versions (
   version_id     BIGSERIAL PRIMARY KEY,
   content_id     BIGINT NOT NULL REFERENCES site_content (content_id) ON DELETE CASCADE,
@@ -517,6 +535,7 @@ CREATE TABLE IF NOT EXISTS session (
   sess   JSON NOT NULL,
   expire TIMESTAMP(6) NOT NULL
 );
+-- Lets expired sessions be found and cleared quickly.
 CREATE INDEX IF NOT EXISTS session_expire_idx ON session (expire);
 
 COMMIT;
