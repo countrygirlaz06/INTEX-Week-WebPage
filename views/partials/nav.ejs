@@ -1,9 +1,8 @@
 <%# SR&C main header. Styles in public/css/redesign.css, behaviour in public/js/site-nav.js (both loaded in head.ejs). %>
 <% const chev = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
-   const isStaff = page === 'admin' || (user && ['admin', 'editor', 'viewer'].includes(user.role_key)); %>
+%>
 <header class="sn" id="sn">
   <div class="sn-in">
-    <% if (isStaff) { %><button class="mobile-staff-toggle" type="button" data-open-drawer="staff-menu" aria-label="Open staff navigation" aria-controls="staff-menu" aria-expanded="false" hidden><%- icon('menu', 22) %></button><% } %>
     <a class="sn-brand" href="/">
       <%- logo(40) %>
       <span class="sn-brand-name">Solomon Rise <span>&amp; Care</span></span>

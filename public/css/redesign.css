@@ -431,8 +431,49 @@ img[src*="water-tank-family.jpg"]{object-position:center 65%}
 .calx-hours-row{display:grid;grid-template-columns:86px minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center}
 .calx-hours-row label{margin:0;min-width:0}
 .calx-hours:has(.calx-edit[open]) .calx-hours-list{display:none}
-.calx-swipe{display:none}
-@media (max-width:820px){.calx-swipe{display:block;margin:-8px 0 10px}}
+.calx-call .t-short,.calx-pop-close{display:none}
+/* Phones: the whole week fits the screen. Narrow columns, time-only call blocks, and the call
+   details open as a panel along the bottom of the screen. */
+@media (max-width:700px){
+  .calx-main{padding:16px 10px}
+  .calx-toolbar,.calx-legend,.calx-tip{padding-inline:4px}
+  .calx-scroll{overflow:visible}
+  .calx-grid{--slot-h:28px;grid-template-columns:30px repeat(7,minmax(0,1fr));min-width:0}
+  .calx-dayhead{padding:7px 0 6px;gap:2px}
+  .calx-dow{font-size:10px;letter-spacing:.02em}
+  .calx-date{width:26px;height:26px;font-size:14px}
+  .calx-dayhours{display:none}
+  .calx-times span{padding-right:4px;font-size:9.5px;white-space:nowrap}
+  .calx-slotcalls{padding:1px 2px;gap:1px}
+  .calx-call>summary{padding:0;text-align:center;font-size:10.5px;line-height:calc(var(--slot-h) - 4px);border-radius:4px;text-overflow:clip}
+  .calx-call>summary .n,.calx-call .t-full{display:none}
+  .calx-call .t-short{display:inline}
+  .calx-slotcalls:has(.calx-call[open]){z-index:30}
+  .calx-pop,.calx-call.pop-left .calx-pop{position:fixed;inset:auto 0 0 0;width:auto;max-height:70vh;overflow-y:auto;padding:20px 20px calc(20px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0;border-width:1px 0 0;box-shadow:0 -12px 40px rgba(0,0,0,.28)}
+  .calx-pop-close{display:grid;place-items:center;position:absolute;top:10px;right:12px;width:36px;height:36px;border:0;border-radius:50%;background:#eef1ec;color:#123f35;font:400 24px/1 Inter,sans-serif;cursor:pointer}
+  .calx-pop-when{padding-right:44px}
+  .calx-pop-actions .btn{flex:1;justify-content:center;height:42px}
+}
+
+/* ---------- Admin pages on phones: section picker under the header (views/admin/_picker.ejs) ---------- */
+.admin-picker{display:none}
+@media (max-width:760px){
+  .admin-shell>.side{display:none}
+  .admin-picker{display:block;position:sticky;top:var(--nav-h);z-index:40;background:#123f35;color:#fff;border-top:1px solid rgba(255,255,255,.12);box-shadow:0 4px 12px rgba(0,0,0,.15)}
+  .admin-picker>summary{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 var(--gut,16px);list-style:none;cursor:pointer}
+  .admin-picker>summary::-webkit-details-marker{display:none}
+  .admin-picker-tag{padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.14);font:700 10.5px Inter,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#cfe3d6}
+  .admin-picker-here{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15.5px}
+  .admin-picker-chev{margin-left:auto;transition:transform .15s}
+  .admin-picker[open] .admin-picker-chev{transform:rotate(180deg)}
+  .admin-picker>summary:focus-visible{outline:3px solid #f2c879;outline-offset:-3px}
+  .admin-picker-menu{position:absolute;left:0;right:0;top:100%;display:grid;gap:2px;padding:10px var(--gut,16px) 16px;background:#123f35;border-top:1px solid rgba(255,255,255,.12);box-shadow:0 16px 30px rgba(0,0,0,.3);max-height:calc(100dvh - var(--nav-h) - 48px);overflow-y:auto}
+  .admin-picker-menu>a{display:flex;align-items:center;gap:12px;padding:12px;border-radius:10px;color:#dbe8df;text-decoration:none;font-size:15px}
+  .admin-picker-menu>a:hover{background:rgba(255,255,255,.08)}
+  .admin-picker-menu>a.on{background:#2f6a5f;color:#fff;font-weight:600}
+  .admin-picker-menu :focus-visible{outline:3px solid #f2c879;outline-offset:2px}
+  .admin-picker-menu .notify{margin-bottom:6px}
+}
 .calx-hours-row input[type=time]{box-sizing:border-box;width:100%;max-width:100%;min-width:0;margin:0;padding:6px 6px;font-size:13.5px}
 .calx-hours-row .to{font-size:12.5px;color:#6b7a73}
 .calx-hours-row:has(.calx-switch input:not(:checked)) input[type=time]{opacity:.4}

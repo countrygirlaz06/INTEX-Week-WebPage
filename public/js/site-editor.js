@@ -84,10 +84,10 @@
   form.querySelectorAll('[data-adjust]').forEach((panel) => {
     const field = panel.closest('[data-image-field]');
     const input = panel.querySelector('[data-frame-input]');
-    const box = panel.querySelector('[data-adjust-frame]');
-    const img = panel.querySelector('[data-adjust-img]');
+    const box = field.querySelector('[data-adjust-frame]');
+    const img = field.querySelector('[data-image-preview]');
     const zoomInput = panel.querySelector('[data-adjust-zoom]');
-    const zoomOut = panel.querySelector('[data-adjust-zoom-out]');
+    let shown = img.getAttribute('src') || '';
     const CENTRE = { x: 50, y: 50, zoom: 100 };
     const parts = (input.value || '').split(' ').map(Number);
     let fr = parts.length === 3 && parts.every(Number.isFinite) ? { x: parts[0], y: parts[1], zoom: parts[2] } : { ...CENTRE };
@@ -99,7 +99,6 @@
       img.style.transformOrigin = at;
       img.style.transform = fr.zoom > 100 ? `scale(${fr.zoom / 100})` : '';
       zoomInput.value = fr.zoom;
-      zoomOut.textContent = `${fr.zoom}%`;
       const plain = fr.x === 50 && fr.y === 50 && fr.zoom === 100;
       input.value = plain ? '' : `${fr.x} ${fr.y} ${fr.zoom}`;
       if (announce) input.dispatchEvent(new Event('change', { bubbles: true })); // autosave
@@ -111,7 +110,7 @@
       const opt = event.target.selectedOptions[0];
       const src = opt && opt.dataset.src;
       panel.hidden = !src;
-      if (src && img.getAttribute('src') !== src) { img.src = src; fr = { ...CENTRE }; paint(true); }
+      if (src && src !== shown) { shown = src; fr = { ...CENTRE }; paint(true); }
     });
     if (!editable) return;
 

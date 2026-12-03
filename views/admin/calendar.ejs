@@ -35,7 +35,6 @@
       </ul>
       <p class="hint calx-tip">Select a call to see who booked it, open their inquiry<%= canEdit ? ', or cancel it' : '' %>.</p>
 
-      <p class="hint calx-swipe">Swipe the calendar sideways to see the whole week.</p>
       <div class="calx-scroll" tabindex="0" role="region" aria-label="Week of calls, <%= rangeLabel %>">
         <div class="calx-grid" style="--rows:<%= grid.rows %>">
           <div class="calx-corner"></div>
@@ -70,8 +69,9 @@
             <div class="calx-slotcalls" style="grid-row:<%= (Number(mins) - grid.start) / grid.slot + 1 %>">
               <% calls.forEach(function (call) { %>
               <details class="calx-call <%= call.status === 'Cancelled' ? 'cancelled' : 'booked' %><%= day.weekday >= 5 ? ' pop-left' : '' %>">
-                <summary><span class="t"><%= call.time %></span> <span class="n"><%= call.contact_name %></span><% if (call.status === 'Cancelled') { %><span class="sr-only"> (cancelled)</span><% } %></summary>
+                <summary><span class="t"><span class="t-full"><%= call.time %></span><span class="t-short" aria-hidden="true"><%= call.time.replace(/\s?[ap]m$/i, '') %></span></span> <span class="n"><%= call.contact_name %></span><% if (call.status === 'Cancelled') { %><span class="sr-only"> (cancelled)</span><% } %></summary>
                 <div class="calx-pop" role="group" aria-label="Call with <%= call.contact_name %>">
+                  <button type="button" class="calx-pop-close" data-pop-close aria-label="Close">×</button>
                   <p class="calx-pop-when"><%= day.label %> · <%= call.time %> (30 minutes)</p>
                   <p class="calx-pop-name"><%= call.contact_name %></p>
                   <p class="calx-pop-meta"><%= call.inquiry_type %><%= call.organization ? ' · ' + call.organization : '' %></p>
@@ -154,4 +154,4 @@
       </section>
     </aside>
   </div>
-</div></div><script src="/assets/js/calendar.js?v=3" defer></script><%- include('../partials/footer') %>
+</div></div><script src="/assets/js/calendar.js?v=4" defer></script><%- include('../partials/footer') %>

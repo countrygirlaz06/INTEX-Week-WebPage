@@ -8,7 +8,7 @@
 (function () {
   var PENDING = 'srca-back';     // set by a click, read by the next page
   var RETURN = 'srca-return';    // set by the Back button, read by the page it returns to
-  var TABS = '#sn, aside.side, #staff-menu, .skip, .back-link';
+  var TABS = '#sn, aside.side, .admin-picker, .skip, .back-link';
   var here = location.pathname + location.search;
 
   function read(key) {
