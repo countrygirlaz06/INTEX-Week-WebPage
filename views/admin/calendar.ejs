@@ -2,37 +2,46 @@
 <div class="admin-shell"><%- include('_side') %><div class="admin-content">
   <p class="admin-eyebrow">SR&amp;C / Conversations</p>
   <div class="admin-heading"><h1>Calendar</h1></div>
-  <p class="lead">Calls that people booked from the public inquiry form, in Solomon Islands time. Open a name to see their inquiry.</p>
 
   <section class="card admin-panel">
-    <div class="cal-nav">
-      <a class="btn ghost" href="/admin/calendar?start=<%= prev %>">← Previous 2 weeks</a>
-      <% if (start !== today) { %><a class="btn ghost" href="/admin/calendar">Today</a><% } %>
-      <a class="btn ghost" href="/admin/calendar?start=<%= next %>">Next 2 weeks →</a>
+    <div class="cal-toolbar">
+      <nav class="cal-nav" aria-label="Appointment dates">
+        <a class="btn ghost" href="<%= calendarUrl(view, prev) %>">← Previous 2 weeks</a>
+        <% if (start !== currentStart) { %><a class="btn ghost" href="<%= calendarUrl(view) %>">Today</a><% } %>
+        <a class="btn ghost" href="<%= calendarUrl(view, next) %>">Next 2 weeks →</a>
+      </nav>
+      <nav class="cal-nav" aria-label="Appointment view">
+        <a class="btn <%= view === 'list' ? '' : 'ghost' %>" href="<%= calendarUrl('list', start) %>" <%- view === 'list' ? 'aria-current="page"' : '' %>>List view</a>
+        <a class="btn <%= view === 'calendar' ? '' : 'ghost' %>" href="<%= calendarUrl('calendar', start) %>" <%- view === 'calendar' ? 'aria-current="page"' : '' %>>Calendar view</a>
+      </nav>
     </div>
+    <p class="hint cal-note">Solomon Islands time. Select a name to open the inquiry.</p>
+    <% if (view === 'calendar') { %>
+    <div class="tblwrap" tabindex="0" role="region" aria-label="Two-week appointment calendar">
+      <table class="cal-grid">
+        <thead><tr><% weekdays.forEach(function (weekday) { %><th scope="col"><%= weekday %></th><% }) %></tr></thead>
+        <tbody>
+          <% for (let i = 0; i < days.length; i += 7) { %>
+          <tr>
+            <% days.slice(i, i + 7).forEach(function (day) { %>
+            <td class="<%= day.date === today ? 'cal-today' : '' %>">
+              <h3><time datetime="<%= day.date %>"><%= day.label.slice(day.label.indexOf(' ') + 1) %></time><% if (day.date === today) { %> · Today<% } %></h3>
+              <%- include('_calendar-calls', { day }) %>
+            </td>
+            <% }) %>
+          </tr>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+    <% } else { %>
     <% days.forEach(function (day) { %>
     <div class="cal-day<%= day.hours === 'Closed' && !day.calls.length ? ' closed' : '' %>">
       <h3><span><%= day.label %><%= day.date === today ? ' · Today' : '' %></span><small>Call hours: <%= day.hours %></small></h3>
-      <% if (!day.calls.length) { %><p class="hint">No calls booked.</p><% } else { %>
-      <ul class="cal-calls">
-        <% day.calls.forEach(function (call) { %>
-        <li class="<%= call.status === 'Cancelled' ? 'cancelled' : '' %>">
-          <span class="cal-time"><%= call.time %></span>
-          <a href="/admin/inquiries/<%= call.inquiry_id %>"><%= call.contact_name %></a>
-          <span class="hint" style="margin:0"><%= call.inquiry_type %><%= call.organization ? ' · ' + call.organization : '' %><%= call.status === 'Cancelled' ? ' · Cancelled' : '' %></span>
-          <% if (canEdit && call.status === 'Booked') { %>
-          <form method="post" action="/admin/calendar/<%= call.appointment_id %>/cancel" data-confirm="Cancel the call with <%= call.contact_name %> at <%= call.time %>? The time opens up again on the inquiry form.">
-            <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
-            <input type="hidden" name="start" value="<%= start %>">
-            <button class="linkbtn" type="submit">Cancel call</button>
-          </form>
-          <% } %>
-        </li>
-        <% }) %>
-      </ul>
-      <% } %>
+      <%- include('_calendar-calls', { day }) %>
     </div>
     <% }) %>
+    <% } %>
   </section>
 
   <section class="card admin-panel" id="hours" style="margin-top:20px">

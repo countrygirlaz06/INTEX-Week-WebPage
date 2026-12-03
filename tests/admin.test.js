@@ -11,7 +11,7 @@ const { makeAuth } = require('../lib/auth');
 const csrf = require('../lib/csrf');
 const { icon, logo } = require('../lib/icons');
 const { ROLE_INFO } = require('../lib/roles');
-const { dateLong } = require('../lib/format');
+const { dateLong, money } = require('../lib/format');
 const { overview, inquiryFilters, inquiryList, inquiryDetail } = require('../lib/adminOverview');
 const userList = require('../lib/adminUsers');
 const { createFieldStore } = require('../db/field-store');
@@ -19,6 +19,8 @@ const fieldView = require('../lib/adminFieldEntries');
 
 let db, server, origin, contactId, aiCalls = 0;
 let aiPlan = {};
+let draftInput, mailEnabled = true, mailFailure = false;
+const sentReplies = [];
 before(async () => {
   const connectionString = process.env.ADMIN_TEST_DATABASE_URL;
   assert.ok(connectionString, 'Set ADMIN_TEST_DATABASE_URL to an empty, disposable PostgreSQL database.');
@@ -61,7 +63,7 @@ before(async () => {
   const app = express();
   app.set('view engine', 'ejs');
   app.set('views', path.join(__dirname, '../views'));
-  Object.assign(app.locals, require('../site-content'), { icon, logo, dateLong, page: '', demoMode: false });
+  Object.assign(app.locals, require('../site-content'), { icon, logo, dateLong, money, page: '', demoMode: false });
   // Test-only identities. The production app continues to load users from its session store.
   app.use((req, res, next) => {
     req.session = { csrf: 'test-session-token' };
@@ -86,7 +88,25 @@ before(async () => {
       };
     },
   };
-  app.use(require('../routes/admin')({ pool, auth: makeAuth(db), csrf }));
+  const draftInquiryReply = require('../lib/adminAi').createInquiryDrafter({
+    config: () => ({ key: 'synthetic-test-key', model: 'synthetic-test-model' }),
+    fetchImpl: async (url, options) => {
+      const body = JSON.parse(options.body);
+      assert.equal(body.store, false);
+      draftInput = JSON.parse(body.input);
+      const value = { subject: 'Thank you for reaching out', body: 'Our education work includes tuition, school supplies and mentoring. Which of these interests you most?' };
+      return { ok: true, json: async () => ({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify(value) }] }] }) };
+    },
+  });
+  const inquiryMailer = {
+    configured: () => mailEnabled,
+    send: async (to, message, options) => {
+      sentReplies.push({ to, message, options });
+      if (mailFailure) throw new Error('Test transport error');
+      return { delivered: true };
+    },
+  };
+  app.use(require('../routes/admin')({ pool, auth: makeAuth(db), csrf, draftInquiryReply, inquiryMailer }));
   const assistant = require('../lib/adminAi').createAssistant({ pool,
     config: () => ({ key: 'synthetic-test-key', model: 'synthetic-test-model' }),
     fetchImpl: async (url, options) => {
@@ -119,6 +139,98 @@ const request = (url, role = 'admin', options = {}) => fetch(origin + url, {
 const aiRequest = (body, role = 'admin') => request('/admin/ai', role, {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ _csrf: 'test-session-token', page: 'field-entries', action: 'summary', ...body }),
+});
+
+const replyRequest = (body, role = 'admin') => request(`/admin/inquiries/${contactId}/reply`, role, {
+  method: 'POST', body: new URLSearchParams({ _csrf: 'test-session-token', ...body }),
+});
+
+test('inquiry drafts are admin-only and use minimal inquiry context', async () => {
+  const draft = (role, token) => request(`/admin/inquiries/${contactId}/reply/draft`, role, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ _csrf: token }),
+  });
+  assert.equal((await draft('editor', 'test-session-token')).status, 403);
+  assert.equal((await draft('viewer', 'test-session-token')).status, 403);
+  assert.equal((await draft('admin', 'wrong')).status, 403);
+  assert.equal(draftInput, undefined);
+  const response = await draft('admin', 'test-session-token');
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const result = await response.json();
+  assert.equal(result.subject, 'Thank you for reaching out');
+  assert.match(result.body, /^Hello <script>Contact<\/script>,/);
+  assert.match(result.body, /tuition, school supplies and mentoring/);
+  assert.deepEqual(Object.keys(draftInput).sort(), ['interests', 'message', 'programs', 'type']);
+  assert.match(draftInput.programs.find(program => program.label === 'Education').description, /Tuition, uniforms, books and mentoring/);
+  assert.ok(!JSON.stringify(draftInput).includes('contact@example.test'));
+  assert.equal(sentReplies.length, 0);
+});
+
+test('only admins can send to the current recipient and a duplicate POST is blocked', async () => {
+  const fields = { reply_key: randomUUID(), recipient: 'contact@example.test', subject: 'Reviewed subject', body: 'Reviewed reply.' };
+  const detail = await (await request(`/admin/inquiries/${contactId}`)).text();
+  assert.match(detail, /Generate AI draft/);
+  assert.match(detail, /Send reply/);
+  assert.doesNotMatch(await (await request(`/admin/inquiries/${contactId}`, 'viewer')).text(), /Generate AI draft/);
+  assert.equal((await replyRequest(fields, 'editor')).status, 403);
+  assert.equal((await replyRequest({ ...fields, _csrf: 'wrong' })).status, 403);
+  assert.equal((await replyRequest({ ...fields, subject: 'First\nSecond' })).status, 422);
+  assert.equal((await replyRequest({ ...fields, recipient: 'other@example.test' })).status, 409);
+  mailEnabled = false;
+  try {
+    assert.equal((await replyRequest(fields)).status, 503);
+  } finally { mailEnabled = true; }
+  assert.equal(sentReplies.length, 0);
+
+  const response = await replyRequest(fields);
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get('location'), `/admin/inquiries/${contactId}#inquiry-reply`);
+  assert.deepEqual(sentReplies[0].to, { address: fields.recipient });
+  assert.deepEqual(sentReplies[0].message, { subject: fields.subject, text: fields.body });
+  assert.equal(sentReplies[0].options.replyTo, require('../site-content').contact.email);
+  assert.equal((await replyRequest(fields)).status, 409);
+  assert.equal(sentReplies.length, 1);
+  const { rows } = await db.query("SELECT action, detail FROM srca.audit_log WHERE action LIKE 'inquiry_reply_%' ORDER BY audit_id");
+  assert.deepEqual(rows.map(row => row.action), ['inquiry_reply_requested', 'inquiry_reply_sent']);
+  assert.equal(rows[1].detail.inquiry_id, String(contactId));
+  assert.ok(!JSON.stringify(rows).includes(fields.body));
+});
+
+test('an unconfirmed send keeps the edited draft and blocks an automatic resend', async () => {
+  const fields = { reply_key: randomUUID(), recipient: 'contact@example.test', subject: 'Follow-up', body: 'Keep <this> message.' };
+  const previousSends = sentReplies.length;
+  mailFailure = true;
+  let response;
+  try {
+    response = await replyRequest(fields);
+  } finally { mailFailure = false; }
+  assert.equal(response.status, 502);
+  const page = await response.text();
+  assert.match(page, /Keep &lt;this&gt; message\./);
+  assert.match(page, /could not confirm this send/);
+  assert.equal((await replyRequest(fields)).status, 409);
+  assert.equal(sentReplies.length, previousSends + 1);
+});
+
+test('donation status updates reject provider-managed records and stale forms', async () => {
+  const { rows: [synced, offline] } = await db.query(`INSERT INTO srca.donation_pledges
+    (submission_key, first_name, last_name, email, amount_cents, frequency, consent_to_contact, payment_reference)
+    VALUES ($1, 'Online', 'Example', 'online@example.test', 5000, 'one-time', true, 'cs_test_synced'),
+           ($2, 'Offline', 'Example', 'offline@example.test', 1000, 'one-time', true, NULL)
+    RETURNING pledge_id`, [randomUUID(), randomUUID()]);
+  const update = (id, status, expectedStatus) => request(`/admin/donations/${id}/status`, 'admin', {
+    method: 'POST',
+    body: new URLSearchParams({ _csrf: 'test-session-token', status, expected_status: expectedStatus }),
+  });
+  const page = await (await request('/admin/donations')).text();
+  assert.match(page, /Synced payment/);
+  assert.ok(!page.includes(`/admin/donations/${synced.pledge_id}/status`));
+  assert.ok(page.includes(`/admin/donations/${offline.pledge_id}/status`));
+  assert.equal((await update(synced.pledge_id, 'Received', 'Pending')).status, 302);
+  assert.equal((await update(offline.pledge_id, 'Received', 'Pending')).status, 302);
+  assert.equal((await update(offline.pledge_id, 'Cancelled', 'Pending')).status, 302);
+  const { rows } = await db.query('SELECT status FROM srca.donation_pledges ORDER BY pledge_id');
+  assert.deepEqual(rows.map(row => row.status), ['Pending', 'Received']);
 });
 
 test('AI requires existing staff permissions, completed password setup and CSRF before provider use', async () => {

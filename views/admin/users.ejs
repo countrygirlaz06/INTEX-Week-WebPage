@@ -18,7 +18,7 @@
     <p class="hint">Recent shows newest accounts first. Times are shown in Solomon Islands time.</p>
     <p class="admin-empty" data-account-empty <%= accounts.length ? 'hidden' : '' %>>No accounts match these filters. <a href="/admin/users">Clear filters</a>.</p>
     <div class="tblwrap" tabindex="0" role="region" aria-label="Accounts table" data-account-table <%= accounts.length ? '' : 'hidden' %>><table class="users-table <%= canEdit ? '' : 'read-only' %>">
-      <thead><tr><% if (canEdit) { %><th scope="col"><span class="sr-only">Disable or enable</span></th><% } %><th scope="col">Full name</th><th scope="col">Email</th><th scope="col">Account type</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col">Last login</th><% if (canEdit) { %><th scope="col">Actions</th><% } %></tr></thead>
+      <thead><tr><% if (canEdit) { %><th scope="col"><span class="sr-only">Disable or enable</span></th><% } %><th scope="col">Full name</th><th scope="col">Email</th><th scope="col">Account type</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col">Last login</th><% if (canEdit) { %><th scope="col" class="user-row-actions">Actions</th><% } %></tr></thead>
       <tbody><% accounts.forEach(function (a) {
         const isSelf = String(a.user_id) === String(user.user_id);
         const editing = canEdit && String(a.user_id) === editingId;

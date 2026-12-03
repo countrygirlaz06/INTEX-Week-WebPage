@@ -3,14 +3,13 @@
   <a href="/admin/inquiries">← All inquiries</a>
   <p class="admin-eyebrow">Inquiry #<%= inquiry.inquiry_id %> / <%= inquiry.inquiry_type %></p>
   <div class="admin-heading"><div><h1><%= inquiry.contact_name %></h1><p class="lead"><%= inquiry.organization || 'Individual inquiry' %> · Received <%= adminWhen(inquiry.received_at) %> (Solomon Islands time)</p></div><div class="admin-heading-actions"><span class="admin-badge"><%= inquiry.status %></span><% if (canEdit) { %><a class="btn ghost" href="/admin/inquiries/<%= inquiry.inquiry_id %>/edit">Edit details</a><% } %></div></div>
-  <div class="admin-columns">
+  <div class="admin-columns inquiry-detail-columns">
     <section class="card admin-panel"><h2>Message</h2><p class="admin-message"><%= inquiry.message %></p>
       <h3>Areas of interest</h3><p><%= inquiry.pillars.join(', ') || 'None selected' %></p>
       <h3>Ways to help</h3><p><%= inquiry.support_types.join(', ') || 'None selected' %></p>
     </section>
     <section class="card admin-panel"><h2>Contact &amp; follow-up</h2>
       <dl class="admin-details">
-        <dt>Owner</dt><dd><%= inquiry.owner || 'Unassigned' %></dd>
         <dt>Call</dt><dd><% if (inquiry.call_at) { %><%= callWhen(inquiry.call_at) %> (Solomon Islands time)<%= inquiry.call_status === 'Cancelled' ? ' · Cancelled' : '' %> · <a href="/admin/calendar?start=<%= new Date(new Date(inquiry.call_at).getTime() + 11 * 3600e3).toISOString().slice(0, 10) %>">View calendar</a><% } else { %>No call booked<% } %></dd>
         <dt>Email</dt><dd><a href="mailto:<%= encodeURIComponent(inquiry.email) %>"><%= inquiry.email %></a></dd>
         <dt>Phone</dt><dd><%= inquiry.phone || 'Not provided' %></dd>
@@ -21,25 +20,59 @@
         <dt>Newsletter opt-in</dt><dd><%= inquiry.newsletter_opt_in ? 'Yes' : 'No' %></dd>
         <dt>Submitted from</dt><dd><%= inquiry.source_page %></dd>
       </dl>
-      <p class="hint">Email opens your email app. Replies are not recorded here.</p>
-      <% if (canEdit) { %>
-      <h3>Owner &amp; status</h3>
-      <form class="inquiry-edit" method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>">
-        <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
-        <label>Owner
-          <select name="owner_id">
-            <option value="">Unassigned</option>
-            <% owners.forEach(function (o) { %><option value="<%= o.user_id %>" <%= String(inquiry.owner_id) === String(o.user_id) ? 'selected' : '' %>><%= o.full_name %></option><% }) %>
-          </select>
-        </label>
-        <label>Status
-          <select name="status">
-            <% statuses.forEach(function (s) { %><option <%= inquiry.status === s ? 'selected' : '' %>><%= s %></option><% }) %>
-          </select>
-        </label>
-        <button class="btn" type="submit">Save</button>
-      </form>
-      <% } else { %><p class="hint">Only admins can change the owner or status.</p><% } %>
+      <% if (canReply) { %>
+      <details id="inquiry-reply" class="inquiry-reply-disclosure" <%= reply.error ? 'open' : '' %>>
+        <summary class="btn ghost disclosure-button">Reply by email</summary>
+        <section class="inquiry-reply-fields" aria-label="Reply by email">
+          <p>To <strong><%= inquiry.email %></strong></p>
+          <% if (!canSendReply) { %><p class="hint">Email sending is unavailable until the server’s email service is configured.</p><% } %>
+          <% if (reply.error) { %><p role="alert" class="err-text"><%= reply.error %></p><% } %>
+          <form class="inquiry-edit" method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>/reply" data-reply-form>
+            <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+            <input type="hidden" name="reply_key" value="<%= reply.key %>">
+            <input type="hidden" name="recipient" value="<%= inquiry.email %>">
+            <div>
+              <button type="button" class="btn ghost" data-generate-reply hidden>Generate AI draft</button>
+              <p class="hint" data-draft-status role="status" hidden></p>
+            </div>
+            <label>Subject <input type="text" name="subject" maxlength="<%= replyLimits.subject %>" value="<%= reply.subject %>" required></label>
+            <label>Message <textarea name="body" rows="8" maxlength="<%= replyLimits.body %>" required><%= reply.body %></textarea></label>
+            <button type="submit" class="btn" <%= canSendReply && !reply.locked ? '' : 'disabled' %>>Send reply</button>
+          </form>
+        </section>
+      </details>
+      <script src="/assets/js/inquiry-reply.js" defer></script>
+      <% } else if (reply.error) { %>
+      <p role="alert" class="err-text"><%= reply.error %></p>
+      <% } %>
+
+      <section class="inquiry-assignment" aria-labelledby="inquiry-assignment-title">
+        <h3 id="inquiry-assignment-title">Owner &amp; status</h3>
+        <dl class="admin-details">
+          <dt>Owner</dt><dd><%= inquiry.owner || 'Unassigned' %></dd>
+          <dt>Status</dt><dd><%= inquiry.status %></dd>
+        </dl>
+        <% if (canEdit) { %>
+        <details>
+          <summary class="btn ghost disclosure-button">Update</summary>
+          <form class="inquiry-edit" method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>">
+            <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+            <label>Owner
+              <select name="owner_id">
+                <option value="">Unassigned</option>
+                <% owners.forEach(function (o) { %><option value="<%= o.user_id %>" <%= String(inquiry.owner_id) === String(o.user_id) ? 'selected' : '' %>><%= o.full_name %></option><% }) %>
+              </select>
+            </label>
+            <label>Status
+              <select name="status">
+                <% statuses.forEach(function (s) { %><option <%= inquiry.status === s ? 'selected' : '' %>><%= s %></option><% }) %>
+              </select>
+            </label>
+            <button class="btn" type="submit">Save changes</button>
+          </form>
+        </details>
+        <% } %>
+      </section>
     </section>
   </div>
 </div></div><%- include('../partials/footer') %>

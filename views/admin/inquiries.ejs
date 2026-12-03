@@ -17,12 +17,7 @@
 
   <div class="admin-content">
     <p class="admin-eyebrow">SR&amp;C / Conversations</p>
-    <div class="admin-heading"><h1>Inquiry CRM</h1><div class="admin-heading-actions"><%- include('_ai-button') %><a class="btn ghost" href="/admin/inquiries">Refresh inquiries</a></div></div>
-    <p class="lead">
-      See who has reached out, their status, and who owns the conversation.
-      Open a name for contact details and the full message.
-    </p>
-
+    <div class="admin-heading"><div><h1>Inquiry CRM</h1><p class="lead">See who has reached out, their status, and who owns the conversation.</p></div><div class="admin-heading-actions"><%- include('_ai-button') %><a class="btn ghost" href="/admin/inquiries">Refresh inquiries</a></div></div>
     <%- include('_ai-panel', { aiPage: 'inquiries' }) %>
     <form
       class="card admin-filters"
@@ -83,6 +78,7 @@
           <table>
             <thead>
               <tr>
+                <th scope="col"><span class="sr-only">View inquiry</span></th>
                 <th scope="col">Contact</th>
                 <th scope="col">Type</th>
                 <th scope="col">Received</th>
@@ -94,6 +90,9 @@
             <tbody>
               <% inquiries.forEach(function (inquiry) { %>
                 <tr id="inquiry-<%= inquiry.inquiry_id %>" style="vertical-align:top">
+                  <td class="inquiry-open-cell">
+                    <a href="/admin/inquiries/<%= inquiry.inquiry_id %>" aria-label="View inquiry for <%= inquiry.contact_name %>">View</a>
+                  </td>
                   <th scope="row">
                     <details>
                       <summary style="cursor:pointer;font-weight:600">
