@@ -55,26 +55,37 @@
       <div>
         <a class="footer-wordmark" href="/"><%- logo(36, '#ffffff', '#f2c879') %><span>Solomon Rise and Care</span></a>
         <p>&copy; <%= new Date().getFullYear() %> <%= org.name %>. <%= org.legal %>.</p>
+        <a class="footer-privacy" href="/privacy">Privacy notice</a>
       </div>
       <div id="footer-contact">
         <h2>Contact information</h2>
         <address>
-          <p><%= org.address[0] %><br><%= org.address[2] %>, <%= org.address[1] %></p>
-          <ul class="footer-phones" aria-label="Phone numbers">
-            <% org.phones.split(' or ').forEach(function (phone) { %>
-            <li><a href="tel:<%= phone.replace(/\s/g, '') %>"><%= phone %></a></li>
-            <% }) %>
-          </ul>
-          <a href="mailto:<%= org.email %>"><%= org.email %></a>
+          <dl class="footer-contact-details">
+            <div>
+              <dt>Office address</dt>
+              <dd><%= org.address[0] %><br><%= org.address[1] %></dd>
+            </div>
+            <div>
+              <dt>Mailing address</dt>
+              <dd><%= org.address[2] %><br><%= org.address[1] %></dd>
+            </div>
+            <div>
+              <dt>Phone</dt>
+              <dd>
+                <ul>
+                  <% org.phones.split(' or ').forEach(function (phone) { %>
+                  <li><a href="tel:<%= phone.replace(/\s/g, '') %>"><%= phone %></a></li>
+                  <% }) %>
+                </ul>
+              </dd>
+            </div>
+            <div>
+              <dt>Email</dt>
+              <dd><a href="mailto:<%= org.email %>"><%= org.email %></a></dd>
+            </div>
+          </dl>
         </address>
       </div>
-      <nav aria-label="Policies and feedback">
-        <ul>
-          <li><a href="/privacy">Privacy notice</a></li>
-          <li><a href="mailto:<%= org.email %>?subject=Website%20accessibility">Accessibility feedback</a></li>
-          <li><a href="mailto:<%= org.email %>?subject=Website%20security">Report a security problem</a></li>
-        </ul>
-      </nav>
     </div>
   </div>
 </footer>
