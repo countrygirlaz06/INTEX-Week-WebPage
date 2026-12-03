@@ -48,6 +48,9 @@
           <% if (choices.media.length) { %><optgroup label="Photo library">
             <% choices.media.forEach(function (m) { %><option value="media:<%= m.media_id %>" data-src="/media/<%= m.media_id %>" data-alt="<%= m.alt_text %>" <%= v === `media:${m.media_id}` ? 'selected' : '' %>><%= m.alt_text.length > 60 ? m.alt_text.slice(0, 57) + '…' : m.alt_text %></option><% }) %>
           </optgroup><% } %>
+          <% if (choices.field && choices.field.length) { %><optgroup label="From field entries">
+            <% choices.field.forEach(function (p) { %><option value="field:<%= p.photo_id %>" data-src="/admin/photos/<%= encodeURIComponent(p.file_name) %>" data-alt=""><%= p.project %> · <%= dateLong(p.entry_date) %> · consent: <%= p.consent_by %></option><% }) %>
+          </optgroup><% } %>
           <optgroup label="Photos that came with the site">
             <% choices.builtIn.forEach(function (b) { %><option value="<%= b %>" data-src="/assets/images/<%= b %>" <%= v === b ? 'selected' : '' %>><%= b.replace(/\.[a-z]+$/, '').replace(/-/g, ' ') %></option><% }) %>
           </optgroup>

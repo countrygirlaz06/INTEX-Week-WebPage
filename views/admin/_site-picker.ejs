@@ -20,6 +20,19 @@
         </button>
       <% }) %>
     </div>
+    <% if (choices.field && choices.field.length) { %>
+    <h3 class="site-picker-group">From field entries</h3>
+    <p class="site-muted site-picker-note">Taken by field staff, each with its own consent record, which carries over. Choosing one adds it to the photo library when the draft saves.</p>
+    <div class="site-picker-grid" data-picker-grid="field">
+      <% choices.field.forEach(function (p) { const label = `${p.project} · ${dateLong(p.entry_date)}`; %>
+        <button type="button" class="site-picker-item" data-pick="field:<%= p.photo_id %>" data-src="/admin/photos/<%= encodeURIComponent(p.file_name) %>" data-alt="" data-search="<%= (label + ' ' + p.consent_by + ' field').toLowerCase() %>">
+          <img src="/admin/photos/<%= encodeURIComponent(p.file_name) %>" alt="" loading="lazy">
+          <span><%= label %></span>
+          <small class="site-picker-meta">Consent: <%= p.consent_by %><%= p.shows_children ? ' · child (guardian agreed)' : '' %><%= p.status === 'Pending review' ? ' · entry pending review' : '' %></small>
+        </button>
+      <% }) %>
+    </div>
+    <% } %>
     <h3 class="site-picker-group">Photos that came with the site</h3>
     <div class="site-picker-grid">
       <% choices.builtIn.forEach(function (b) { const name = b.replace(/\.[a-z]+$/, '').replace(/-/g, ' '); %>

@@ -803,6 +803,49 @@ test('an approved field story can be shared from Field Entries and the Site Cont
   } finally { await db.query('ROLLBACK TO SAVEPOINT share_story'); }
 });
 
+test('field entry photos appear in the Site Content photo picker and are copied into the library with consent', async () => {
+  await db.query('SAVEPOINT field_gallery');
+  try {
+    const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32, 7), Buffer.from([0xff, 0xd9])]);
+    const { rows: [entry] } = await db.query(`INSERT INTO srca.field_entries
+      (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, status, people_served)
+      VALUES ($1, 1, 2, 'people_served', current_date, now(), 'Pending review', 4) RETURNING entry_id`, [randomUUID()]);
+    const { rows: [photo] } = await db.query(`INSERT INTO srca.field_photos
+      (client_id, entry_id, photo_num, file_name, consent_by, consent_at, shows_children, guardian_consent, bytes)
+      VALUES ($1, $2, 1, 'gallery-test.jpg', 'Gallery consent giver', now(), TRUE, TRUE, $3) RETURNING photo_id`,
+    [randomUUID(), entry.entry_id, JPEG]);
+    const made = await request('/admin/site/new/story', 'editor', {
+      method: 'POST', body: new URLSearchParams({ _csrf: 'test-session-token', title: 'Gallery test story' }) });
+    assert.equal(made.status, 303);
+    const editorUrl = made.headers.get('location');
+    const page = await (await request(editorUrl, 'editor')).text();
+    assert.ok(page.includes('From field entries') && page.includes(`field:${photo.photo_id}`));
+    const rev = /name="rev" value="(\d+)"/.exec(page)[1];
+    const save = () => request(editorUrl, 'editor', { method: 'POST', headers: { Accept: 'application/json' },
+      body: new URLSearchParams({ _csrf: 'test-session-token', rev, title: 'Gallery test story', photo: `field:${photo.photo_id}`, photo_alt: 'Kids by the tank' }) });
+    const first = await save();
+    assert.equal(first.status, 200);
+    const { rows: media } = await db.query(`SELECT media_id, alt_text, consent_by, shows_people, shows_children, guardian_consent
+      FROM srca.site_media WHERE source_photo_id = $1`, [photo.photo_id]);
+    assert.equal(media.length, 1);
+    assert.deepEqual({ ...media[0], media_id: undefined }, { media_id: undefined, alt_text: 'Kids by the tank', consent_by: 'Gallery consent giver',
+      shows_people: true, shows_children: true, guardian_consent: true });
+    const { rows: [item] } = await db.query(`SELECT draft->>'photo' AS photo FROM srca.site_content WHERE content_id = $1`, [editorUrl.split('/').pop()]);
+    assert.equal(item.photo, `media:${media[0].media_id}`);
+    // Saving again (autosave still holds field:N) reuses the same library photo, and the picker now lists it under the library.
+    const again = await request(editorUrl, 'editor', { method: 'POST', headers: { Accept: 'application/json' },
+      body: new URLSearchParams({ _csrf: 'test-session-token', rev: String(Number(rev) + 1), title: 'Gallery test story', photo: `field:${photo.photo_id}`, photo_alt: 'Kids by the tank' }) });
+    assert.equal(again.status, 200);
+    assert.equal((await db.query('SELECT 1 FROM srca.site_media WHERE source_photo_id = $1', [photo.photo_id])).rowCount, 1);
+    const after = await (await request(editorUrl, 'editor')).text();
+    assert.ok(!after.includes(`field:${photo.photo_id}`) && after.includes(`media:${media[0].media_id}`));
+    // A withdrawn field photo is never offered.
+    await db.query('UPDATE srca.field_photos SET withdrawn_at = now() WHERE photo_id = $1', [photo.photo_id]);
+    await db.query('DELETE FROM srca.site_media WHERE source_photo_id = $1', [photo.photo_id]);
+    assert.ok(!(await (await request(editorUrl, 'editor')).text()).includes(`field:${photo.photo_id}`));
+  } finally { await db.query('ROLLBACK TO SAVEPOINT field_gallery'); }
+});
+
 test('admins and editors can withdraw story and photo consent; viewers cannot', async () => {
   await db.query('SAVEPOINT withdraw_consent');
   try {

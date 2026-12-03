@@ -184,6 +184,14 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
 
   // Read the editor form: values, format errors, and the rev the person started from.
   async function readEditor(req, item) {
+    // A photo picked from field entries arrives as "field:N": copy it into the library (with its consent) first.
+    const body = req.body || {};
+    for (const f of item.fields.filter((x) => x.kind === 'image')) {
+      const picked = /^field:([1-9]\d{0,17})$/.exec(body[f.name] || '');
+      if (!picked) continue;
+      const mediaId = await site.importFieldPhoto(pool, picked[1], { userId: req.user.user_id, alt: body[`${f.name}_alt`] });
+      if (mediaId) body[f.name] = `media:${mediaId}`; // otherwise readForm reports it as an unknown photo
+    }
     const [choices, projects] = await Promise.all([site.imageChoices(pool), projectOptions()]);
     const { values, errors } = site.readForm(item.fields, req.body || {}, { projects, images: choices.allowed });
     const restored = Number(req.body.restored_from);
