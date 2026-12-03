@@ -33,9 +33,9 @@ html{scroll-behavior:smooth}
 .sn ul{list-style:none;margin:0;padding:0}
 .sn-in{display:flex;align-items:center;gap:24px;min-height:var(--nav-h);padding-inline:var(--gut)}
 .sn-brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:#fff;flex:none}
-.sn-brand svg{width:32px;height:32px}
-.sn-brand-name{font:700 clamp(21px,2.1vw,28px)/1.08 Lora,Georgia,serif;color:#fff;white-space:nowrap}
-.footer-wordmark{display:flex;gap:10px;align-items:center;margin-bottom:10px;font:700 22px/1.15 Lora,Georgia,serif;color:#fff}
+.sn-brand svg{width:40px;height:40px}
+.sn-brand-name{font:500 clamp(20px,2vw,26px)/1.1 Lora,Georgia,serif;letter-spacing:-.02em;color:#fff;white-space:nowrap}
+.footer-wordmark{display:flex;gap:10px;align-items:center;margin-bottom:10px;font:500 22px/1.15 Lora,Georgia,serif;letter-spacing:-.02em;color:#fff}
 .footer-wordmark svg{flex:none}
 .sn-menu{display:flex;align-items:center;flex:1;justify-content:flex-end;gap:20px;min-width:0}
 .sn-links{display:flex;align-items:center;gap:10px;flex:none}
@@ -44,6 +44,10 @@ html{scroll-behavior:smooth}
 .sn-lnk:hover,.sn-dd.open>.sn-lnk{background:rgba(255,255,255,.14)}
 /* Current page: shaded pill with a thin light-yellow outline (hover is shading only) */
 .sn-lnk.on{background:rgba(255,255,255,.16);box-shadow:inset 0 0 0 1.5px rgba(242,200,121,.75)}
+/* Inquire (gold) and Donate (solid gold box, dark green text) stand out from the other tabs */
+.sn-lnk.sn-gold{color:var(--accent)}
+.sn-lnk.sn-donate{color:var(--ink);background:var(--accent);box-shadow:none;font-weight:600}
+.sn-lnk.sn-donate:hover,.sn-lnk.sn-donate.on{background:var(--accent-hover)}
 .sn-lnk svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
 .sn-dd.open>.sn-lnk svg{transform:rotate(180deg)}
 .sn-panel{display:none;position:absolute;top:100%;left:0;padding-top:8px;z-index:5}
@@ -82,7 +86,7 @@ html{scroll-behavior:smooth}
 }
 @media (max-width:700px){
   .sn-brand-name span{display:block}
-  .sn-brand svg{width:30px;height:30px}
+  .sn-brand svg{width:36px;height:36px}
   .sn-lnk{padding:6px 7px;font-size:13px}
   .sn-cta .btn{min-height:32px;padding:5px 11px;font-size:13px}
 }
@@ -128,12 +132,13 @@ html{scroll-behavior:smooth}
 /* Three pillars: photo cards (from the approved preview) */
 .pillar-cards{display:grid;gap:20px;grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:760px){.pillar-cards{grid-template-columns:1fr}}
-.pillar-card{background:var(--surface,#fffdf7);border:1px solid var(--line,#e8dfc8);border-radius:var(--r-card);overflow:hidden;display:flex;flex-direction:column}
+.pillar-card{background:var(--brand);border:0;border-radius:var(--r-card);overflow:hidden;display:flex;flex-direction:column}
 .pillar-card img{width:100%;aspect-ratio:16/10;object-fit:cover;display:block}
 .pillar-card .bd{padding:20px 22px 22px;display:flex;flex-direction:column;gap:8px;flex:1}
-.pillar-card h3{font-size:22px;margin:0}
-.pillar-card p{color:var(--muted,#4d5d57);font-size:15px;flex:1;margin:0}
-.pillar-card .textlink{align-self:flex-start;margin-top:6px}
+.pillar-card h3{font-size:22px;margin:0;color:#fff}
+.pillar-card p{color:#dbe8df;font-size:15px;flex:1;margin:0}
+.pillar-card .textlink{align-self:flex-start;margin-top:6px;color:var(--accent)}
+.pillar-card .textlink:hover{border-bottom-color:var(--accent)}
 
 /* Field App: "Your Field Impact" boxes share one green with a darker green outline */
 .field-impact .stat{background:#dcebdd;border:1.5px solid #2f6a5f;border-radius:var(--r-card)}
@@ -196,3 +201,4 @@ html{scroll-behavior:smooth}
   .pv-photo{gap:0}
   .pv .pv-tint{padding:20px 18px 6px}
 }
+
