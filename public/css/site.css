@@ -140,6 +140,15 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .nav button.out{background:none;border:0;color:#cfe0d6;font:13px Inter,sans-serif;cursor:pointer;text-decoration:underline;padding:6px 0}
 .flash{max-width:1180px;margin:16px auto 0;padding:12px 18px;border-radius:12px;font-size:14px;box-sizing:border-box}
 .flash.ok{background:#e3eee4;color:#16413a}.flash.err{background:#fbe3dc;color:#6b2412}
+.reply-toast{position:absolute;top:calc(100% + 12px);right:var(--gut,16px);z-index:6;display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100% - var(--gut,16px) - var(--gut,16px));padding:12px 14px;border:2px solid #f2c879;border-radius:12px;background:#10342b;color:#fff;box-shadow:0 8px 28px #0d302958}
+.reply-toast p{margin:0;font-size:15px;font-weight:700}
+.reply-toast-icon{display:flex;color:#f2c879}
+.reply-toast .icon-button{flex:none;min-width:40px;min-height:40px;color:#fff;border-color:#c2d9ce}
+.reply-toast .icon-button:hover{background:#29584b}
+@media(prefers-reduced-motion:no-preference){
+  .reply-toast{animation:reply-toast-in .18s ease-out}
+  @keyframes reply-toast-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
+}
 .err-text{color:#9b2c12;font-size:13px;margin:4px 0 0}
 .radios{display:flex;gap:10px;flex-wrap:wrap}
 .radios label{margin:0;font-weight:600}
