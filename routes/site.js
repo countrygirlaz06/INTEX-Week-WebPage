@@ -9,26 +9,32 @@ const types = require('../lib/siteTypes');
 const publicRenderers = require('../lib/publicRender');
 const { STATS } = require('../lib/results');
 
+// An id from the URL: a positive whole number.
 const ID_RE = /^[1-9]\d{0,17}$/;
 
 module.exports = function siteRoutes({ pool, auth, csrf }) {
   const router = Router();
-  if (!pool) return router;
+  if (!pool) return router; // demo mode: no database, so no Site Content
 
+  // Who may do what: viewers can look; editors and admins can change things.
   const viewers = auth.requireRole('admin', 'editor', 'viewer');
   const editors = auth.requireRole('admin', 'editor');
   const canEdit = (user) => ['admin', 'editor'].includes(user.role_key);
   const render = publicRenderers({ pool });
+  // Photo uploads (multer reads multipart form posts): one file, kept in memory, up to 1.5 MB.
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: site.MEDIA_MAX_BYTES, files: 1, fields: 20 } });
+  // True when the page's script (autosave, in-editor upload) asked for a JSON answer instead of a page.
   const wantsJson = (req) => (req.get('accept') || '').includes('application/json');
 
   const notFound = (res) => res.status(404).render('error', { page: 'admin', title: 'Not found', message: 'That Site Content item could not be found.' });
 
+  // Every project as [slug, name], for the "Project" dropdown on stories.
   async function projectOptions() {
     const { rows } = await pool.query(`SELECT slug, name FROM srca.projects ORDER BY name`);
     return rows.map((r) => [r.slug, r.name]);
   }
 
+  // Loads the item named by :id in the URL, or shows the 404 page and returns null.
   async function loadItem(req, res) {
     if (!ID_RE.test(req.params.id)) { notFound(res); return null; }
     const item = await site.getItem(pool, req.params.id);
@@ -46,6 +52,7 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
       if (!unit) return new Date(value).toLocaleDateString('en-GB', { timeZone: 'Pacific/Guadalcanal', day: 'numeric', month: 'short', year: 'numeric' });
       return `${n} ${unit}${n === 1 ? '' : 's'} ago`;
     };
+    // A readable name for a photo value: the description of an uploaded photo, or the file name.
     res.locals.imageLabel = (value, media) => {
       const m = /^media:(\d+)$/.exec(value || '');
       if (!m) return value || '';
@@ -55,12 +62,14 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
     next();
   });
 
+  // The item's editor page (where most actions return to), and its live version with defaults filled in.
   const back = (item, hash = '') => `/admin/site/${item.content_id}${hash}`;
   const liveData = (item) => site.withDefaults(item.fields, item.live_data || {});
 
   // ---- List ----------------------------------------------------------------------------------
+  // The Site Content list, filtered by ?type=, ?state= and ?q= (search).
   router.get('/admin/site', viewers, async (req, res) => {
-    await site.ensureItems(pool);
+    await site.ensureItems(pool); // makes sure every fixed page, program and figure has a row
     const type = types.TYPES[req.query.type] ? req.query.type : '';
     const state = ['waiting', ...site.LIST_STATES].includes(req.query.state) ? req.query.state : '';
     const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 80) : '';
@@ -74,6 +83,7 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
   });
 
   // ---- Photo library ---------------------------------------------------------------------------
+  // The library: uploaded photos (with where each is used) and the photos built into the site.
   router.get('/admin/site/photos', viewers, async (req, res) => {
     res.render('admin/site-photos', {
       page: 'admin', section: 'site', title: 'Photo Library | SR&C Admin', media: await site.listMedia(pool),
@@ -81,6 +91,9 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
     });
   });
 
+  // Uploading a photo. multer runs first (inside our own callback, so a too-big file gets a
+  // friendly message), then the CSRF check, then the description and consent checks. Answers with
+  // JSON when uploaded from inside the editor, or a page when uploaded from the library.
   router.post('/admin/site/photos', editors, (req, res, next) => upload.single('photo')(req, res, (error) => {
     if (error) {
       const message = error.code === 'LIMIT_FILE_SIZE' ? 'That photo is too large. Photos up to 1.5 MB can be uploaded.' : 'The upload could not be read. Try again.';
@@ -107,6 +120,7 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
     return res.redirect(303, '/admin/site/photos');
   });
 
+  // Consent withdrawn for a photo: it disappears from the public site everywhere at once.
   router.post('/admin/site/photos/:mediaId/withdraw', editors, csrf.verify, async (req, res) => {
     if (!ID_RE.test(req.params.mediaId)) return notFound(res);
     const done = await site.withdrawMedia(pool, req.params.mediaId);
@@ -116,8 +130,10 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
   });
 
   // ---- New story / update / project ----------------------------------------------------------
+  // True for the types staff can add (projects, stories, news, partners).
   const creatable = (type) => types.TYPES[type]?.canCreate;
 
+  // "New ..." page: asks only for a title (stories can instead start from an approved field story).
   router.get('/admin/site/new/:type', editors, async (req, res) => {
     const { type } = req.params;
     if (!creatable(type)) return notFound(res);
@@ -128,9 +144,11 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
     });
   });
 
+  // Creating the new item as a draft, then opening it in the editor.
   router.post('/admin/site/new/:type', editors, csrf.verify, async (req, res) => {
     const { type } = req.params;
     if (!creatable(type)) return notFound(res);
+    // Starting a story from a field entry copies its text, consent and photo in.
     const entryId = String(req.body.entry_id || '');
     if (type === 'story' && ID_RE.test(entryId)) {
       const made = await site.storyFromEntry(pool, entryId, req.user.user_id);
@@ -142,6 +160,7 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
       req.session.flash = { type: 'ok', text: made.existed ? 'This field story already has a draft. Here it is.' : 'Draft story started from the field entry. Give it a title, check the wording, then publish.' };
       return res.redirect(303, `/admin/site/${made.id}`);
     }
+    // Otherwise a title is needed, within that type's length limit.
     const title = String(req.body.title || '').replace(/\s+/g, ' ').trim();
     const titleField = types.TYPES[type].fields.find((f) => f.title);
     if (!title || title.length > titleField.max) {
@@ -158,6 +177,9 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
   });
 
   // ---- Editor ----------------------------------------------------------------------------------
+  // Shows the editor for one item: its fields (or the values just submitted, when re-showing with
+  // errors), the last 6 versions, the photo choices, and a list of what differs from the live
+  // version ("pending" changes). Read-only for viewers and for stories whose consent was withdrawn.
   async function renderEditor(req, res, item, { status = 200, values, errors = {}, notice = '', conflict = null, note = '' } = {}) {
     const [history, choices, projects] = await Promise.all([site.versions(pool, item.content_id), site.imageChoices(pool), projectOptions()]);
     let current = values || item.current;
@@ -177,6 +199,7 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
     });
   }
 
+  // Opening the editor.
   router.get('/admin/site/:id', viewers, async (req, res) => {
     const item = await loadItem(req, res);
     if (item) await renderEditor(req, res, item);
@@ -214,6 +237,8 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
       if (wantsJson(req)) return res.status(422).json({ errors });
       return renderEditor(req, res, item, { status: 422, values, errors, notice: 'Some fields need fixing before this draft can be saved.' });
     }
+    // `rev` is the draft version the editor started from. If someone else saved since, saveDraft
+    // reports a conflict instead of overwriting their work.
     const same = matchesLive(item, values, projects);
     const saved = await site.saveDraft(pool, item.content_id, same ? null : values, rev, req.user.user_id);
     if (saved.conflict) {
@@ -231,6 +256,8 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
     return res.redirect(303, back(item));
   });
 
+  // Publishing: save the draft, check every required field is filled in, then make it a new
+  // version on the public site. The optional note ("what changed") is kept in the history.
   router.post('/admin/site/:id/publish', editors, csrf.verify, async (req, res) => {
     let item = await loadItem(req, res);
     if (!item) return undefined;
@@ -262,6 +289,7 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
     return res.redirect(303, back(item));
   });
 
+  // Discarding unpublished changes (back to the live version).
   router.post('/admin/site/:id/discard', editors, csrf.verify, async (req, res) => {
     const item = await loadItem(req, res);
     if (!item) return undefined;
@@ -271,6 +299,7 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
     return res.redirect(303, back(item));
   });
 
+  // Hide / Show: two routes made by one loop (/admin/site/:id/hide and /admin/site/:id/show).
   for (const [action, hidden] of [['hide', true], ['show', false]]) {
     router.post(`/admin/site/:id/${action}`, editors, csrf.verify, async (req, res) => {
       const item = await loadItem(req, res);
@@ -283,6 +312,7 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
     });
   }
 
+  // Consent withdrawn for a story: off the site now, and it can never be published again.
   router.post('/admin/site/:id/withdraw', editors, csrf.verify, async (req, res) => {
     const item = await loadItem(req, res);
     if (!item) return undefined;
@@ -293,6 +323,7 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
     return res.redirect(303, back(item));
   });
 
+  // Deleting a story, news post or partner that isn't live (live ones must be hidden first).
   router.post('/admin/site/:id/delete', editors, csrf.verify, async (req, res) => {
     const item = await loadItem(req, res);
     if (!item) return undefined;
@@ -306,6 +337,7 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
     return res.redirect(303, `/admin/site?type=${item.content_type}`);
   });
 
+  // Changing the web address of an item that has never been published.
   router.post('/admin/site/:id/address', editors, csrf.verify, async (req, res) => {
     const item = await loadItem(req, res);
     if (!item) return undefined;
@@ -341,6 +373,7 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
     const item = await loadItem(req, res);
     if (!item) return undefined;
     const [list, projects] = await Promise.all([site.versions(pool, item.content_id), projectOptions()]);
+    // Which version to show (?v=, a number or 'draft'), defaulting to the draft, else the newest.
     const nums = list.map((v) => v.version_num);
     const draftData = item.draft ? site.withDefaults(item.fields, item.draft) : null;
     const selected = req.query.v === 'draft' && draftData ? 'draft' : nums.includes(Number(req.query.v)) ? Number(req.query.v) : (draftData ? 'draft' : nums[0]);
@@ -359,6 +392,7 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
     });
   });
 
+  // Restoring an old version: it's copied into the draft (nothing goes live until published).
   router.post('/admin/site/:id/restore', editors, csrf.verify, async (req, res) => {
     const item = await loadItem(req, res);
     if (!item) return undefined;

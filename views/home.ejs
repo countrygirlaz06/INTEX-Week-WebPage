@@ -1,4 +1,7 @@
+<%# Home page (/): hero, introduction, the three pillars, impact figures, "From the field",
+    Where We Work, Get Involved and the latest news. Wording from Site Content. -%>
 <%- include('partials/head', { page: 'home' }) %>
+<%# Hero: full-screen photo with the main headline and buttons. -%>
 <section class="hero mission-hero">
   <img src="<%= imageSrc(home.hero_image) %>" alt="<%= home.hero_image_alt %>" fetchpriority="high">
   <div class="shade"></div>
@@ -15,6 +18,7 @@
   </div>
 </section>
 
+<%# Introduction ("See how we help" scrolls here). -%>
 <section id="what-we-do" class="sec mission-intro" aria-labelledby="mission-title">
   <p class="page-kicker">Solomon Rise &amp; Care Association</p>
   <h2 id="mission-title"><%= home.intro_heading %></h2>
@@ -22,6 +26,7 @@
   <a class="textlink" href="/about">Meet the Team in Honiara <%- icon('arrow', 16) %></a>
 </section>
 
+<%# "From the Field": what approved field reports show for the last 30 days (hidden when there are none). -%>
 <% if (typeof activity !== 'undefined' && activity) { %>
 <%# One green panel. Counted from APPROVED field reports (lib/publicWork.js fieldActivity). %>
 <section class="pulse-band" aria-labelledby="pulse-title">
@@ -43,6 +48,7 @@
 </section>
 <% } %>
 
+<%# The three pillars ("Explore our work" on the About page links here). -%>
 <section class="sec alt" id="pillars" aria-labelledby="pillar-title">
   <div class="public-section-heading">
     <div><h2 id="pillar-title">Our Three Pillars</h2><p class="lead">Explore each program and the results it reports.</p></div>
@@ -50,6 +56,7 @@
   <%- include('partials/pillar-cards') %>
 </section>
 
+<%# Where We Work, with a link to the Impact Map. -%>
 <section class="sec" aria-labelledby="where-title">
   <div class="maprow">
     <img src="/assets/images/solomon-islands-map.png" alt="Map of the Solomon Islands" loading="lazy">
@@ -61,6 +68,7 @@
   </div>
 </section>
 
+<%# Latest News: the three newest posts (hidden when there are none). -%>
 <% if (latestUpdates.length) { %>
 <section class="sec alt" aria-labelledby="news-title">
   <div class="public-section-heading">
@@ -71,6 +79,7 @@
 </section>
 <% } %>
 
+<%# Get Involved: donor, funder and partner options. -%>
 <section class="gi-band" aria-labelledby="involved-title">
   <h2 id="involved-title">Get Involved</h2>
   <div class="gi-cols">

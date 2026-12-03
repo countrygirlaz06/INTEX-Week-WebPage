@@ -1,4 +1,8 @@
 
+/* Main site styles, used by every page (public and admin). redesign.css loads after this and
+   overrides parts of it (the header, buttons, home page). Sections are labelled below. */
+
+/* ---------- Base: page, hidden elements, headings, links ---------- */
 body{margin:0;font-family:Inter,system-ui,sans-serif;color:#1b2a26;background:#f8f4e8;line-height:1.5}
 [hidden]{display:none!important}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
@@ -7,6 +11,7 @@ body{margin:0;font-family:Inter,system-ui,sans-serif;color:#1b2a26;background:#f
 h1,h2,h3,h4{font-family:Lora,Georgia,serif;color:#16413a;margin:0;line-height:1.2}
 a{color:#123f35}
 .page{width:100%;max-width:1280px;margin:0 auto;background:#f8f4e8;position:relative;overflow:hidden}
+/* ---------- Header navigation (original version; redesign.css restyles it) ---------- */
 .nav{background:#123f35;display:flex;align-items:center;gap:20px;padding:10px 32px;min-height:76px;flex-wrap:wrap;position:relative;z-index:3;box-sizing:border-box}
 .nav a{color:#e9f0ea;text-decoration:none;font-size:14px;white-space:nowrap;padding:6px 0;border-bottom:2px solid transparent}
 .nav a:hover{color:#fff}
@@ -19,6 +24,7 @@ a{color:#123f35}
 .nav a.role{color:#f2c879;font-weight:600}
 .nav .who{background:#1c5145;color:#fff;border-radius:999px;padding:8px 14px;font-size:13px;white-space:nowrap}
 .nav a.out{font-size:13px;color:#cfe0d6}
+/* ---------- Page sections ---------- */
 .deco{position:absolute;right:-30px;top:60px;pointer-events:none;z-index:0}
 .sec{padding:44px 32px;max-width:1180px;margin:0 auto;position:relative;z-index:1;box-sizing:border-box}
 .sec h2{font-size:30px;margin-bottom:6px}
@@ -28,6 +34,7 @@ a{color:#123f35}
 /* long-form text pages (privacy policy) */
 .prose h2{font-size:24px;margin:30px 0 8px}.prose h3{font-size:18px;margin:18px 0 6px}.prose p,.prose li{color:#33443f;line-height:1.65}.prose ul{padding-left:22px;margin:8px 0 14px}.muted{color:#5b6b66;font-size:14px}
 .lead{color:#4d5d57;margin:0 0 24px;max-width:720px}
+/* ---------- Cards, buttons and grids ---------- */
 .card{background:#fffdf7;border:1px solid #e8dfc8;border-radius:18px;padding:24px;box-shadow:0 2px 8px rgba(40,60,50,.06);box-sizing:border-box}
 .btn{display:inline-flex;gap:8px;align-items:center;background:#123f35;color:#fff;border-radius:999px;padding:12px 24px;font:600 14px Inter,sans-serif;text-decoration:none;border:0;cursor:pointer}
 .btn.light{background:#fffdf7;color:#123f35}
@@ -38,6 +45,7 @@ a{color:#123f35}
 .g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:22px}
 .g5{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px}
 .g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:22px}
+/* ---------- Home hero ---------- */
 .hero{position:relative;min-height:470px;overflow:hidden;display:flex;align-items:center;background:#16413a}
 .hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:left center}
 /* overlay keeps the hero text at WCAG AA contrast (4.5:1 small text, 3:1 headline) even over the bright sky and surf */
@@ -49,6 +57,7 @@ a{color:#123f35}
 .hero .in{position:relative;z-index:1;margin-left:auto;max-width:520px;padding:48px 48px 48px 24px;color:#fff}
 .hero h1{color:#fff;font-size:44px;margin-bottom:14px}
 .hero p{margin:0 0 24px;font-size:16px;color:#eef4ef}
+/* ---------- Home: figures, pillar cards, Get Involved ---------- */
 .eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;font-weight:600;color:#f2c879;margin-bottom:10px}
 .stat{border-radius:18px;padding:20px;box-sizing:border-box}
 .stat .num{font:700 36px Lora,Georgia,serif;color:#16413a;line-height:1.1;margin-top:10px}
@@ -64,6 +73,7 @@ a{color:#123f35}
 .gi p{margin:0;color:#33443f;font-size:14.5px;flex:1}
 .gi .ico{width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;color:#123f35}
 .note{font-size:12.5px;color:#4d5d57}
+/* ---------- Footer ---------- */
 .foot{background:#0d3029;color:#dbe8df;padding:clamp(24px,3vw,48px) clamp(16px,3.2vw,64px) 28px;margin-top:20px;position:relative;z-index:1}
 .foot .fw{max-width:1600px;margin-inline:auto;font-size:15px}
 .footer-section{border-top:1px solid #45615b;padding-block:clamp(22px,3vw,38px)}
@@ -84,6 +94,7 @@ a{color:#123f35}
 .footer-contact-details dd{margin:0}
 .footer-contact-details a{display:inline-block;max-width:100%;padding-block:2px}
 #footer-contact,#involved-title{scroll-margin-top:130px}
+/* ---------- Footer on smaller screens ---------- */
 @media(max-width:900px){
   .footer-bottom{grid-template-columns:minmax(0,1fr)}
 }
@@ -93,6 +104,7 @@ a{color:#123f35}
 @media(max-width:520px){
   .footer-contact-details{grid-template-columns:minmax(0,1fr)}
 }
+/* ---------- Status tags, tables and basic form controls ---------- */
 .tag{display:inline-block;background:#e3eee4;color:#16413a;border-radius:999px;padding:3px 11px;font-size:12px;font-weight:600}
 .tag.pend{background:#fbe9d9;color:#6b3a14}
 .tag.sync{background:#e1ecf5;color:#1c3f66}
@@ -104,6 +116,7 @@ input[type=text],input[type=email],input[type=password],input[type=tel],input[ty
 .chips{display:flex;gap:10px;flex-wrap:wrap}
 .chip{border:1.5px solid #123f35;border-radius:999px;padding:10px 20px;font-weight:600;color:#123f35;background:#fffdf7}
 .chip.sel{background:#123f35;color:#fff}
+/* ---------- Project cards ---------- */
 .proj{display:flex;gap:0;border-radius:16px;overflow:hidden;text-decoration:none;color:inherit;background:#fffdf7;border:1px solid #e8dfc8;box-shadow:0 2px 8px rgba(40,60,50,.06);align-items:stretch}
 .proj:hover{box-shadow:0 6px 18px rgba(40,60,50,.16);border-color:#123f35}
 .proj{min-height:150px}
@@ -114,6 +127,7 @@ input[type=text],input[type=email],input[type=password],input[type=tel],input[ty
 .proj .amt{flex:none;width:190px;padding:18px 22px;display:flex;flex-direction:column;justify-content:center;align-items:flex-end;text-align:right;border-left:1px solid #eee6d2;background:#f3f7f1}
 .proj .amt b{font:700 26px Lora,Georgia,serif;color:#16413a}
 .proj .amt span{font-size:12px;color:#4d5d57}
+/* ---------- Admin sidebar and the notifications bell ---------- */
 .side{width:236px;flex:none;background:#123f35;color:#e9f0ea;padding:24px 16px;box-sizing:border-box;position:relative;overflow:hidden}
 .side a{display:flex;align-items:center;gap:10px;color:#dbe8df;text-decoration:none;font-size:14px;padding:10px 12px;border-radius:10px;margin-bottom:4px}
 .side a.on{background:#2f6a5f;color:#fff;font-weight:600}
@@ -140,6 +154,7 @@ input[type=text],input[type=email],input[type=password],input[type=tel],input[ty
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #123f35;outline-offset:2px}
 .nav form{margin:0}
 .nav button.out{background:none;border:0;color:#cfe0d6;font:13px Inter,sans-serif;cursor:pointer;text-decoration:underline;padding:6px 0}
+/* ---------- Flash messages and the "reply sent" pop-up ---------- */
 .flash{max-width:1180px;margin:16px auto 0;padding:12px 18px;border-radius:12px;font-size:14px;box-sizing:border-box}
 .flash.ok{background:#e3eee4;color:#16413a}.flash.err{background:#fbe3dc;color:#6b2412}
 .reply-toast{position:absolute;top:calc(100% + 12px);right:var(--gut,16px);z-index:6;display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100% - var(--gut,16px) - var(--gut,16px));padding:12px 14px;border:2px solid #f2c879;border-radius:12px;background:#10342b;color:#fff;box-shadow:0 8px 28px #0d302958}
@@ -151,6 +166,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
   .reply-toast{animation:reply-toast-in .18s ease-out}
   @keyframes reply-toast-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
 }
+/* ---------- Forms: errors, radio buttons, checkboxes, spam trap, two/three-column rows ---------- */
 .err-text{color:#9b2c12;font-size:13px;margin:4px 0 0}
 .radios{display:flex;gap:10px;flex-wrap:wrap}
 .radios label{margin:0;font-weight:600}
@@ -172,6 +188,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .tblwrap:focus-visible{outline:3px solid #123f35;outline-offset:2px}
 .inline{display:inline;margin:0}
 .linkbtn{background:none;border:0;color:#123f35;text-decoration:underline;font:14px Inter,sans-serif;cursor:pointer;padding:0}
+/* ---------- Admin pages: layout, headings, count cards, lists, badges ---------- */
 .admin-shell{display:flex;flex-wrap:wrap;min-height:650px}
 .admin-content{flex:999 1 620px;min-width:0;padding:32px;box-sizing:border-box}
 .admin-content h1{font-size:32px;margin-bottom:10px;overflow-wrap:anywhere}
@@ -204,6 +221,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .admin-content table{width:100%;min-width:620px}.admin-content th{text-align:left}
 .admin-content tbody th{font-size:13px;font-weight:500;color:#16413a;background:transparent}
 .admin-subtext{display:block;font-weight:400;color:#52675d;margin-top:3px}
+/* ---------- Admin filters and Users & Roles ---------- */
 .admin-filters{display:flex;gap:16px;align-items:end;flex-wrap:wrap;margin:24px 0}
 .admin-filters label{font-size:13px}.admin-filters select,.admin-filters input{margin:4px 0 0}
 .admin-filters .admin-checkbox{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-weight:400}
@@ -239,6 +257,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .account-row.is-editing{background:#edf3e9}.account-row-error>td{padding:12px 16px;background:#fbe3dc}
 .account-row-error p{margin:0;color:#812d1e;font-size:13px}.account-row-error .hint{margin-top:6px}
 .user-save-message{margin:18px 0}.create-account-form{margin-top:0}
+/* ---------- Phone menu drawers (public/js/navigation.js) ---------- */
 .mobile-drawer{position:fixed;inset:0 auto 0 0;margin:0;width:min(330px,88vw);height:100dvh;max-height:100dvh;box-sizing:border-box;padding:22px 18px;border:0;background:#123f35;color:#e9f0ea;overflow-y:auto;box-shadow:12px 0 40px #122e2550}
 .mobile-drawer::backdrop{background:#102b2266}
 .drawer-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}
@@ -249,6 +268,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .drawer-links .donate{background:#fffdf7;color:#123f35;font-weight:600}.drawer-links form{margin:0;padding:12px}
 .drawer-links .out{background:none;border:0;padding:0;color:#e9f0ea;text-decoration:underline;font:inherit;cursor:pointer}
 body.drawer-open{overflow:hidden}
+/* ---------- Field Entries admin page ---------- */
 .field-section{margin-top:24px}.field-pending{border-top:4px solid #dcae49}
 .field-count{display:inline-block;vertical-align:middle;margin-left:6px;background:#e6eee5;color:#244a3a;font:600 12px Inter,sans-serif;padding:4px 9px;border-radius:999px}
 .field-count.attention{background:#fbebc9;color:#71500d}
@@ -270,6 +290,7 @@ body.drawer-open{overflow:hidden}
 .field-consent-warning{background:#fbebc9;color:#71500d;padding:12px;border-radius:8px}
 .field-full-link{display:inline-block;margin-top:22px;font-size:13px;font-weight:600}
 .field-entry-row:target{background:#fbebc9}
+/* ---------- Admin pages on smaller screens ---------- */
 @media(max-width:760px){
   .field-details-grid{grid-template-columns:minmax(0,1fr)}
   .admin-content table.field-entry-table{min-width:0}
@@ -315,6 +336,7 @@ body.drawer-open{overflow:hidden}
 #form-error{background:#fff6f5;border:1px solid #e6b8b4;border-radius:10px;padding:10px 14px;margin:0 0 14px}
 #form-error[hidden],.err-text[hidden],.field[hidden]{display:none}
 ::placeholder{color:#5f6f69;opacity:1}
+/* ---------- AI panel on admin pages (public/js/admin-ai.js) ---------- */
 .admin-heading-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .ai-summary-toggle{background:#e8efe4;color:#1d493f;border:1px solid #a9c2ad}
 .ai-panel{padding:18px 24px;margin:0 0 20px;border:1px solid #cbd7c9;border-top:3px solid #b38b3b;border-radius:12px}
@@ -340,6 +362,7 @@ body.drawer-open{overflow:hidden}
 @media(max-width:760px){.ai-panel{padding:16px}.admin-heading-actions{width:100%}}
 .row3{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 18px}
 
+/* ---------- Inquiry pages (admin): edit form, detail columns, reply box ---------- */
 .inquiry-edit{display:grid;gap:12px;margin-top:8px}.inquiry-edit label{display:grid;gap:4px;font-size:13px}.inquiry-edit .btn{justify-self:start}
 .inquiry-open-cell{width:1%;white-space:nowrap}
 .inquiry-detail-columns{align-items:start}
@@ -350,11 +373,13 @@ body.drawer-open{overflow:hidden}
 .inquiry-form-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .disclosure-button{list-style:none}
 .disclosure-button::-webkit-details-marker{display:none}
+/* ---------- Donations page ---------- */
 .donation-status .tag{white-space:nowrap}
 .donation-status-summary{display:flex;align-items:center;gap:10px;cursor:pointer}
 .donation-status-form{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:10px}
 .donation-status-form select{width:auto;margin:0}
 .field-review{margin-bottom:16px}.field-review-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+/* ---------- Call scheduler on the inquiry form ---------- */
 .scheduler{margin-top:18px}
 .scheduler-toggle{list-style:none;width:max-content}
 .scheduler-toggle::-webkit-details-marker{display:none}
@@ -372,6 +397,7 @@ body.drawer-open{overflow:hidden}
 .slot input:checked+span{background:#123f35;border-color:#123f35;color:#fff}
 .slot input:checked+span small{color:#dbe8df}
 .slot input:focus-visible+span{outline:3px solid #123f35;outline-offset:2px}
+/* ---------- Admin Calendar: list view and call hours ---------- */
 .cal-day{padding:14px 0;border-top:1px solid #e6ece7}.cal-day:first-child{border-top:0}
 .cal-day h3{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:16px;margin:0 0 6px}
 .cal-day h3 small{font-weight:400;color:#52675d;font-size:13px}
@@ -405,6 +431,7 @@ body.drawer-open{overflow:hidden}
 .cal-grid td h3{margin:0 0 8px;font-size:14px}
 .cal-grid .cal-calls li{display:grid;gap:4px;padding:8px;overflow-wrap:anywhere;font-size:13px}
 .cal-grid .cal-calls form{margin-left:0}
+/* ---------- Notifications list, owner dropdown on the Inquiry CRM list, Edit Details page ---------- */
 .notify-panel small.notify-call{color:#123f35;font-weight:600;text-transform:none}
 .owner-form{display:flex;align-items:center;gap:8px;margin:0}
 .owner-form select{width:auto;max-width:190px;margin:0;padding:6px 8px;font-size:13px}

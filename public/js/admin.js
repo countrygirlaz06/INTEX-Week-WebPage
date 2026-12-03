@@ -12,6 +12,9 @@
     document.getElementById('aph').value = option.dataset.phone || '';
   });
 
+  // ---- Users & Roles: edit an account's email and type right in its table row ----
+  // Switches a row between showing values and showing edit boxes. Locked fields (e.g. your own
+  // account type) stay disabled.
   function setEditing(row, editing) {
     row.classList.toggle('is-editing', editing);
     row.querySelector('[data-account-manage]').hidden = editing;
@@ -23,6 +26,8 @@
     });
   }
 
+  // Puts an account's saved values into the row: what's shown, and the "original" values the form
+  // sends so the server can tell if someone else changed it meanwhile.
   function savedValues(row, account) {
     row.dataset.savedEmail = account.email;
     row.dataset.savedRole = account.role_key;
@@ -33,6 +38,8 @@
     form.elements.original_role.value = account.role_key;
   }
 
+  // Hides / shows the error line under a row. With `current` (someone else changed the account),
+  // it also shows the values that are saved now.
   function clearError(row) {
     document.getElementById('account-error-' + row.dataset.accountId).hidden = true;
   }
@@ -49,6 +56,8 @@
     errorRow.hidden = false;
   }
 
+  // "Manage" opens a row for editing; "Cancel" closes it and restores the saved values.
+  // Ctrl/Cmd/Shift-clicks are left alone so the link can still open in a new tab.
   document.addEventListener('click', function (event) {
     const manage = event.target.closest('[data-account-manage]');
     const cancel = event.target.closest('[data-account-cancel]');
@@ -64,6 +73,8 @@
     row.querySelector(manage ? '[data-edit-email]' : '[data-account-manage]').focus();
   });
 
+  // Form submits: "Disable" asks first; "Save" sends the row's form in the background and updates
+  // the row in place (or shows the error), instead of reloading the page.
   document.addEventListener('submit', async function (event) {
     const statusForm = event.target.closest('[data-account-status]');
     if (statusForm) {
@@ -100,6 +111,8 @@
       const message = document.querySelector('[data-account-message]');
       message.textContent = result.message;
       message.hidden = false;
+      // If the saved account no longer matches the page's filters (e.g. its type changed while
+      // filtering by type), remove its row and update the count.
       const params = new URL(window.location.href).searchParams;
       const role = params.get('role') || '';
       const query = (params.get('q') || '').trim().toLowerCase();

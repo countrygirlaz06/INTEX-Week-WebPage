@@ -1,3 +1,5 @@
+<%# Photo Library (/admin/site/photos): upload photos (with description and consent), see where
+    each is used, withdraw consent, and browse the photos built into the site. -%>
 <%- include('../partials/head', { page: 'admin' }) %>
 <% const live = media.filter(function (m) { return !m.withdrawn_at; }); const gone = media.filter(function (m) { return m.withdrawn_at; }); %>
 <div class="admin-shell"><%- include('_side') %><div class="admin-content site-admin">

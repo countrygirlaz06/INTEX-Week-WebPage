@@ -1,3 +1,6 @@
+// Admin Field Entries page.
+//
+// "More" on a row unfolds that entry's details right under it (and becomes "Less").
 // More stays a normal full-entry link if JavaScript is unavailable.
 (function () {
   document.addEventListener('click', function (event) {
@@ -24,6 +27,8 @@
   const pendingCount = document.querySelector('#pending-heading .field-count');
   let undo = null; // { id, csrf } for the last decision
 
+  // Sends a review form in the background with the chosen decision. The X-Requested-With header
+  // tells the server to answer with JSON. Rejects with a readable message on failure.
   function post(form, decision) {
     const body = new URLSearchParams(new FormData(form));
     body.set('decision', decision);
@@ -40,6 +45,7 @@
     });
   }
 
+  // Shows a message in the pop-up at the bottom, with an Undo button when the action can be undone.
   function say(text, canUndo) {
     toastText.textContent = text;
     undoBtn.hidden = !canUndo;
@@ -83,6 +89,7 @@
     });
   });
 
+  // Undo: put the last reviewed entry back to Pending review, then reload the page.
   undoBtn.addEventListener('click', function () {
     if (!undo) return;
     const last = undo;

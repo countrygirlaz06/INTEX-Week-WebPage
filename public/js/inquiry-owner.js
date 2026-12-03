@@ -4,5 +4,6 @@ document.querySelectorAll('.owner-form').forEach(function (form) {
   var button = form.querySelector('button');
   if (!select || !button) return;
   button.hidden = true;
+  // requestSubmit runs the form's normal submit steps; older browsers fall back to submit().
   select.addEventListener('change', function () { form.requestSubmit ? form.requestSubmit() : form.submit(); });
 });

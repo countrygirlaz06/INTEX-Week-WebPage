@@ -11,6 +11,8 @@ const staff = [
 ];
 
 const base = { pillars: ['not-sure'], support: ['not-sure'], organization: '', role: '', country: 'United States', giving_range: '', university_program: '' };
+// The defaults every sample starts from (`base`), and a shorthand that builds one sample: its
+// number, the inquiry (only what differs from base), and the triage we'd expect.
 const s = (id, inquiry, expected) => ({ id, inquiry: { ...base, ...inquiry }, expected });
 
 const samples = [

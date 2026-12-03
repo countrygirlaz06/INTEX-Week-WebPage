@@ -50,6 +50,8 @@ const FieldSync = (() => {
     // the service worker and the page too)
     const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("field-sync") : null;
 
+    // Opens the phone's database (IndexedDB) once and reuses it. onupgradeneeded creates the
+    // stores (tables) the first time, or adds new ones when DB_VERSION goes up.
     let dbPromise = null;
     function openDb() {
         if (!dbPromise) {
@@ -82,6 +84,8 @@ const FieldSync = (() => {
         });
     }
 
+    // Short helpers for reading and writing one store: everything, one record, save one record,
+    // and the "meta" store's settings (device, last pull time, ...).
     const getAll = name => withStores([name], "readonly", s => s.getAll());
     const get = (name, key) => withStores([name], "readonly", s => s.get(key));
     const put = (name, value) => withStores([name], "readwrite", s => { s.put(value); });
@@ -90,12 +94,14 @@ const FieldSync = (() => {
 
     // ---------- the employee this app is linked to ----------
     const getDevice = () => getMeta("device");
+    // Saves the linked employee and device key, and retries anything refused for lack of a link.
     async function setDevice(device) {
         await setMeta("device", device);
         await setMeta("unlinked", false);
         await retryLinkRejects();
         changed();
     }
+    // True after the server said this app's key isn't valid any more.
     const isUnlinked = async () => !!(await getMeta("unlinked"));
 
     // before linking existed, the server refused entries whose typed name
@@ -118,6 +124,7 @@ const FieldSync = (() => {
     // a page doesn't hear its own BroadcastChannel messages, so local
     // listeners get called directly and the channel covers the others
     const listeners = [];
+    // Tells every open screen that the data changed (so lists redraw). onChange registers a listener.
     function changed() {
         listeners.forEach(fn => fn());
         if (channel) channel.postMessage("changed");
@@ -188,6 +195,7 @@ const FieldSync = (() => {
         changed();
     }
 
+    // Removes an entry and its photos from the phone.
     async function deleteEntry(clientId) {
         const photos = (await getAll("photos")).filter(p => p.entry_client_id === clientId);
         await withStores(["entries", "photos"], "readwrite", (es, ps) => {
@@ -225,6 +233,7 @@ const FieldSync = (() => {
     // works: stop this sync without touching anything (see doSync).
     class Unlinked extends Error {}
     let deviceKey = null;
+    // One request to the server with the device key. Any 401 answer throws Unlinked.
     async function send(url, options = {}) {
         const res = await fetch(url, {
             ...options,
@@ -235,6 +244,7 @@ const FieldSync = (() => {
         return res;
     }
 
+    // The server's error message from a failed response, or the HTTP status text.
     async function errorText(res) {
         try { return (await res.json()).error || res.statusText; } catch { return res.statusText; }
     }
@@ -254,6 +264,8 @@ const FieldSync = (() => {
         return running;
     }
 
+    // One full sync, in four steps (numbered below): send new entries, send photos one at a time,
+    // send edits, then pull what changed on the server. Returns counts for the status line.
     async function doSync() {
         let reachedServer = true;
         const device = await getDevice();

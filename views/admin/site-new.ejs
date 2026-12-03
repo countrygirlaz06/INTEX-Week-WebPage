@@ -1,3 +1,5 @@
+<%# New Site Content item (/admin/site/new/:type): asks for a title. For stories, it also lists
+    approved field stories that can be turned into a draft. -%>
 <%- include('../partials/head', { page: 'admin' }) %>
 <div class="admin-shell"><%- include('_side') %><div class="admin-content site-admin">
   <nav class="site-crumbs" aria-label="Breadcrumb"><a href="/admin/site">Site Content</a><span aria-hidden="true">/</span><a href="/admin/site?type=<%= type %>"><%= meta.plural %></a></nav>

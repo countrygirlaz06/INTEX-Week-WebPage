@@ -1,8 +1,11 @@
+<%# Donor Update (/admin/donor-update): pick a period, see the figures from approved field
+    entries, and draft a donor update with AI. Every figure in the draft links to its sources. -%>
 <%- include('../partials/head', { page: 'admin' }) %>
 <div class="admin-shell"><%- include('_side') %><div class="admin-content">
   <p class="admin-eyebrow">SR&amp;C / Donor communications</p>
   <div class="admin-heading"><div><h1>Donor Update Draft</h1><p class="lead">Turn approved field entries and stories for a period into a draft update. Every figure comes from the field entries and links back to them. Nothing is sent: review, edit and copy the draft yourself.</p></div></div>
 
+<%# Pick the period. -%>
   <form class="card admin-filters donor-range" method="get" action="/admin/donor-update">
     <div><label for="donor-from">From</label><input id="donor-from" type="date" name="from" value="<%= range.from %>" required></div>
     <div><label for="donor-to">To</label><input id="donor-to" type="date" name="to" value="<%= range.to %>" required></div>
@@ -13,6 +16,7 @@
 
   <% if (data) { %>
   <% if (data.figures.length) { %>
+<%# Draft with AI (only when there are figures). -%>
   <form class="card admin-panel donor-generate" method="post" action="/admin/donor-update">
     <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
     <input type="hidden" name="from" value="<%= range.from %>"><input type="hidden" name="to" value="<%= range.to %>">
@@ -24,6 +28,7 @@
   <% } %>
 
   <% if (draft) { %>
+<%# The draft: figures link to their source entries; numbers the AI wrote itself are highlighted. -%>
   <section class="card admin-panel donor-draft" id="draft" aria-labelledby="draft-heading">
     <h2 id="draft-heading">Draft for Review</h2>
     <p><strong>Subject:</strong> <%= draft.subject %></p>
@@ -38,6 +43,7 @@
   </section>
   <% } %>
 
+<%# Every figure for the period, with links to the entries it came from. -%>
   <section class="card admin-panel donor-figures" aria-labelledby="figures-heading">
     <h2 id="figures-heading">Figures for <%= dateLong(range.from) %> to <%= dateLong(range.to) %></h2>
     <p class="hint">From <%= data.entryCount %> approved field entr<%= data.entryCount === 1 ? 'y' : 'ies' %> on published projects, by entry date. Entries whose story consent was withdrawn are left out.<% if (data.truncated) { %> Only the first <%= data.entryCount %> entries were used; choose a shorter period.<% } %></p>
@@ -55,6 +61,7 @@
   </section>
 
   <% if (data.stories.length) { %>
+<%# Stories with recorded consent, which the AI may mention. -%>
   <section class="card admin-panel donor-stories" aria-labelledby="stories-heading">
     <h2 id="stories-heading">Consented Stories</h2>
     <ul>

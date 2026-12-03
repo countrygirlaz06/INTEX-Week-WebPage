@@ -29,8 +29,10 @@ const write = (rel, data) => {
   fs.writeFileSync(file, data);
   return file;
 };
+// Makes text safe inside SVG/HTML.
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
+// Finds Google Chrome (used headless to turn SVGs into PNGs and PDFs). $CHROME overrides.
 function findChrome() {
   if (process.env.CHROME) return process.env.CHROME;
   const candidates = [
@@ -46,18 +48,22 @@ function findChrome() {
 }
 const CHROME = findChrome();
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'srca-brand-'));
+// Runs headless Chrome with a throwaway profile folder.
 const chrome = (args, opts = {}) => execFileSync(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars',
   `--user-data-dir=${path.join(TMP, 'profile')}`, ...args], { maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'], ...opts });
 
 // ---------- fonts (outlined into the logo so printers never need them installed) ----------
 const FONT_DIR = path.join(__dirname, 'fonts');
 const FONTS = { lora700: 'Lora:wght@700', inter600: 'Inter:wght@600' };
+// Downloads a URL into a Buffer, following redirects.
 function get(url) {
   return new Promise((resolve, reject) => https.get(url, (res) => {
     if (res.statusCode >= 300 && res.headers.location) return resolve(get(res.headers.location));
     const chunks = []; res.on('data', (c) => chunks.push(c)); res.on('end', () => resolve(Buffer.concat(chunks)));
   }).on('error', reject));
 }
+// Downloads the brand fonts from Google Fonts once (kept in FONT_DIR) and loads them, so the
+// lettering can be turned into outlines.
 async function loadFonts() {
   fs.mkdirSync(FONT_DIR, { recursive: true });
   const out = {};
@@ -84,6 +90,7 @@ function textPath(font, str, x, y, size, tracking = 0) {
   }
   return d;
 }
+// How wide a piece of text is at a given size, including letter spacing (tracking).
 function textWidth(font, str, size, tracking = 0) {
   if (!tracking) return font.getAdvanceWidth(str, size, { kerning: true });
   return font.stringToGlyphs(str).reduce((w, g) => w + (g.advanceWidth / font.unitsPerEm) * size + tracking, 0) - tracking;
@@ -104,15 +111,18 @@ function wordmark(fonts, variant) {
   return { body, width: x + width };
 }
 
+// Wraps drawing code in a complete, accessible SVG file (with a title for screen readers).
 const svgDoc = (vb, w, h, title, body) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="${w}" height="${h}" role="img" aria-label="${esc(title)}">` +
   `<title>${esc(title)}</title>${body}</svg>\n`;
 
+// The full logo: the mark with the name beside it.
 function fullLogo(fonts, variant) {
   const wm = wordmark(fonts, variant); const pad = 1.5;
   const W = +(wm.width + pad * 2).toFixed(2); const H = 48 + pad * 2;
   return { svg: svgDoc(`${-pad} ${-pad} ${W} ${H}`, Math.round(W * 4), Math.round(H * 4), `${NAME} logo`, markBody(variant) + wm.body), W, H };
 }
+// The mark on its own.
 const iconLogo = (variant) => ({ svg: svgDoc('0 0 48 48', 192, 192, `${NAME} icon`, markBody(variant)), W: 48, H: 48 });
 // App icon: full-bleed square (the phone or browser rounds the corners), mark kept inside the safe zone.
 const appIcon = (rounded) => svgDoc('0 0 48 48', 512, 512, `${NAME} app icon`,
@@ -141,8 +151,10 @@ function renderPngs(jobs) {
   const out = JSON.parse(json);
   return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, Buffer.from(v, 'base64')]));
 }
+// The same SVG with a different width and height.
 const sized = (svg, w, h) => svg.replace(/width="[\d.]+" height="[\d.]+"/, `width="${w}" height="${h}"`);
 
+// Prints an SVG to a PDF page of exactly its size (in millimetres), for printers.
 function renderPdf(svg, widthMm, heightMm, rel) {
   const html = `<!doctype html><style>@page{size:${widthMm}mm ${heightMm}mm;margin:0}html,body{margin:0}
     img{display:block;width:${widthMm}mm;height:${heightMm}mm}</style>
@@ -169,6 +181,8 @@ function lum(hex) {
   const c = hex.replace('#', '').match(/../g).map((h) => parseInt(h, 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 }
+// Colour maths for the brand guide: contrast ratio between two colours (accessibility needs 4.5+
+// for text), hex to RGB, and an approximate CMYK for print.
 const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
 const rgb = (hex) => hex.replace('#', '').match(/../g).map((h) => parseInt(h, 16));
 function cmyk(hex) { // simple conversion, a starting point for local printers (always check a proof)

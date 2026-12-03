@@ -1,13 +1,18 @@
+<%# One inquiry (/admin/inquiries/:id): its details and booked call, AI triage suggestion and
+    review, owner and status, email reply (with AI draft), staff notes, extra contacts, and other
+    inquiries from the same email. -%>
 <%- include('../partials/head', { page: 'admin' }) %>
 <div class="admin-shell"><%- include('_side') %><div class="admin-content">
   <a href="/admin/inquiries">← All Inquiries</a>
   <p class="admin-eyebrow">Inquiry #<%= inquiry.inquiry_id %> / <%= inquiry.inquiry_type %></p>
   <div class="admin-heading"><div><h1><%= inquiry.contact_name %></h1><p class="lead"><%= inquiry.organization || 'Individual inquiry' %> · Received <%= adminWhen(inquiry.received_at) %> (Solomon Islands time)</p></div><div class="admin-heading-actions"><span class="admin-badge"><%= inquiry.status %></span><% if (inquiry.overdue) { %><span class="tag crm-overdue">No response <%= businessDays %>+ business days</span><% } %><% if (canEdit) { %><a class="btn ghost" href="/admin/inquiries/<%= inquiry.inquiry_id %>/edit">Edit Details</a><% } %></div></div>
+<%# Two columns: the message on the left; contact details, reply and owner/status on the right. -%>
   <div class="admin-columns inquiry-detail-columns">
     <section class="card admin-panel"><h2>Message</h2><p class="admin-message"><%= inquiry.message %></p>
       <h3>Areas of Interest</h3><p><%= inquiry.pillars.join(', ') || 'None selected' %></p>
       <h3>Ways to Help</h3><p><%= inquiry.support_types.join(', ') || 'None selected' %></p>
     </section>
+<%# Contact details, booked call, Edit Details link, email reply (admins) and owner & status (admins). -%>
     <section class="card admin-panel"><h2>Contact &amp; Follow-Up</h2>
       <dl class="admin-details">
         <dt>Call</dt><dd><% if (inquiry.call_at) { %><%= callWhen(inquiry.call_at) %> (Solomon Islands time)<%= inquiry.call_status === 'Cancelled' ? ' · Cancelled' : '' %> · <a href="/admin/calendar?start=<%= new Date(new Date(inquiry.call_at).getTime() + 11 * 3600e3).toISOString().slice(0, 10) %>">View Calendar</a><% } else { %>No call booked<% } %></dd>
@@ -22,6 +27,7 @@
       </dl>
       <p class="hint">Log calls and emails as notes below, and move the status to Contacted once someone has replied.</p>
       <% if (canReply) { %>
+<%# Reply by email: only for admins, and only if the person agreed to be contacted. "Draft with AI" comes from inquiry-reply.js. -%>
       <details id="inquiry-reply" class="inquiry-reply-disclosure" <%= reply.error ? 'open' : '' %>>
         <summary class="btn ghost disclosure-button">Reply by Email</summary>
         <section class="inquiry-reply-fields" aria-label="Reply by email">
@@ -49,6 +55,7 @@
       <p role="alert" class="err-text"><%= reply.error %></p>
       <% } %>
 
+<%# Owner and status (admins): who's responsible and where the conversation is up to. -%>
       <section class="inquiry-assignment" aria-labelledby="inquiry-assignment-title">
         <h3 id="inquiry-assignment-title">Owner &amp; Status</h3>
         <dl class="admin-details">
@@ -82,6 +89,7 @@
     </section>
   </div>
 
+<%# AI triage: the AI's suggestion (type, pillars, likely value, spam, owner) and staff's review of it. Helpers for showing each value: -%>
   <%
     const t = aiTriage && aiTriage.status === 'done' ? aiTriage : null;
     const typeText = (v) => v ? (inquiryTypes[v] || v) : '—';
@@ -161,6 +169,7 @@
   </section>
 
   <div class="admin-columns crm-extra">
+<%# Staff notes (admins and editors can add; authors and admins can delete). -%>
     <section class="card admin-panel" id="notes" aria-labelledby="notes-heading">
       <h2 id="notes-heading">Notes <span class="field-count"><%= notes.length %></span></h2>
       <p class="hint">For SR&amp;C staff only. The person who wrote in never sees these.</p>
@@ -192,6 +201,7 @@
     </section>
 
     <div>
+<%# Additional contacts at the same organization. -%>
       <section class="card admin-panel" id="contacts" aria-labelledby="contacts-heading">
         <h2 id="contacts-heading">Additional contacts <span class="field-count"><%= contacts.length %></span></h2>
         <p class="hint">Other people at <%= inquiry.organization || 'this organization' %> to keep in the loop.</p>
@@ -228,6 +238,7 @@
         <% } %>
       </section>
 
+<%# Other inquiries from the same email address. -%>
       <section class="card admin-panel" id="history" aria-labelledby="history-heading">
         <h2 id="history-heading">Other inquiries from <%= inquiry.email %></h2>
         <% if (!related.length) { %><p class="admin-empty">This is their only inquiry.</p><% } else { %>

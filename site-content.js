@@ -24,6 +24,7 @@ const audiences = [
     text: 'Universities, NGOs, and businesses can offer expertise, student projects, mentoring, or in-kind support that helps Solomon Islanders learn, earn, and grow where they live. Tell us about your idea, and we will explore how it fits our programs and local conditions.' },
 ];
 
+// Inquiry types: the key saved in the database, and the label shown in the form and the CRM.
 const inquiryTypes = {
   donor: 'Individual donor',
   funder: 'Investor or institutional funder',
@@ -34,6 +35,7 @@ const inquiryTypes = {
   other: 'Other inquiry',
 };
 
+// Kinds of support someone can offer on the inquiry form (key saved, label shown).
 const supportTypes = {
   funding: 'Funding',
   'student-projects': 'Student projects',
@@ -53,6 +55,8 @@ const org = {
   legal: 'Registered in the Solomon Islands under the Charitable Trust Act, CT 134 of 2026',
 };
 
+// The named contact for donors and partners, from environment variables (falling back to the
+// general email). Staff can override these in Site Content > Contact & organization details.
 const contact = {
   name: process.env.SRCA_CONTACT_NAME?.trim() || '',
   role: process.env.SRCA_CONTACT_ROLE?.trim() || 'Donor & partner inquiries',

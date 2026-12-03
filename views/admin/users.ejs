@@ -1,9 +1,12 @@
+<%# Users & Roles (/admin/users): every account with filters. Admins edit email and account type
+    in the row, turn sign-in codes on or off, disable/enable accounts and resend invitations. -%>
 <%- include('../partials/head', { page: 'admin' }) %>
 <div class="admin-shell"><%- include('_side') %><div class="admin-content">
   <p class="admin-eyebrow">SR&amp;C / Accounts</p>
   <div class="admin-heading"><div><h1>Users &amp; Roles</h1><p class="lead">Browse accounts and choose Manage to edit a row.</p></div><% if (canEdit) { %><a class="btn" href="/admin/users/new<%= listQuery %>"><%- icon('plus', 17) %> Create Account</a><% } %></div>
   <% if (!canEdit) { %><p class="hint">You have read-only access.</p><% } %>
 
+<%# Filters: search, account type, status and sort. -%>
 <form class="card admin-filters user-filters" method="get" action="/admin/users" role="search" aria-label="Filter accounts">
     <div class="user-search"><label for="account-search">Search accounts</label><input id="account-search" name="q" type="text" maxlength="160" placeholder="Name, email or organization" value="<%= filters.q %>"></div>
     <div><label for="account-sort">Sort by</label><select id="account-sort" name="sort"><% sorts.forEach(function (s) { %><option value="<%= s.key %>" <%= filters.sort === s.key ? 'selected' : '' %>><%= s.label %></option><% }) %></select></div>
@@ -13,6 +16,7 @@
   </form>
 
   <p class="flash ok user-save-message" role="status" aria-live="polite" data-account-message hidden></p>
+<%# The accounts table. Admins edit a row in place (public/js/admin.js); without JavaScript, Manage opens the same form. -%>
   <section class="card admin-panel" aria-labelledby="accounts-heading">
     <div class="admin-heading"><h2 id="accounts-heading">Accounts</h2><span class="hint">Showing <span data-account-count><%= accounts.length %></span> of <%= totalAccounts %> accounts</span></div>
     <p class="hint">Recent shows newest accounts first. Times are shown in Solomon Islands time.</p>

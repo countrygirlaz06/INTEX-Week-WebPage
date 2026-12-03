@@ -1,4 +1,7 @@
+<%# Site Content list (/admin/site): every editable item, filtered by type, state and search,
+    with what's waiting to publish and field stories ready to become public stories. -%>
 <%- include('../partials/head', { page: 'admin' }) %>
+<%# Helper: builds the list's query string, keeping the current filters. -%>
 <%
   const qs = (extra) => { const p = new URLSearchParams(Object.entries({ ...filters, ...extra }).filter(([, v]) => v)); const s = p.toString(); return s ? `?${s}` : ''; };
   const stateNames = { live: 'Live', changed: 'Unpublished changes', draft: 'Draft', hidden: 'Hidden', withdrawn: 'Consent withdrawn' };
@@ -24,6 +27,7 @@
   </div>
   <%- include('_site-tabs') %>
 
+<%# "Waiting to publish" link, and approved field stories ready to share. -%>
   <% if (counts.waiting && filters.state !== 'waiting') { %>
     <a class="site-waiting" href="/admin/site?state=waiting"><span class="site-dot" aria-hidden="true"></span><strong><%= counts.waiting %> <%= counts.waiting === 1 ? 'item has' : 'items have' %> changes waiting to be published</strong><span>Review them <%- icon('arrow', 14) %></span></a>
   <% } %>
@@ -49,6 +53,7 @@
     </ul>
   </section>
   <% } %>
+<%# Left: kinds of content. Right: search, the list of items, and their states. -%>
 
   <div class="site-layout">
     <nav class="site-types" aria-label="Kinds of content">

@@ -1,22 +1,35 @@
+// Inquiry form (/inquiry): reads and checks what the visitor sent. The same two functions are
+// used when staff edit an inquiry from the Inquiry CRM, so both follow the same rules.
+//   readInquiry(body)       the posted form -> a clean inquiry object (unknown choices dropped)
+//   validateInquiry(inq)    -> { fieldName: error message }; empty means it can be saved
 const { pillars, inquiryTypes, supportTypes } = require('./site-content');
 const { regions } = require('./lib/regions');
 const { phoneError } = require('./lib/phone');
 
+// The choices in the form's dropdowns. Anything submitted that isn't on these lists is ignored.
 const countries = ['Solomon Islands', 'United States', 'Australia', 'Canada', 'New Zealand', 'United Kingdom', 'Other'];
 const givingRanges = ['Under $1,000', '$1,000–$4,999', '$5,000–$24,999', '$25,000 or more', 'Prefer to discuss'];
+// Pages the form can be opened from (saved so staff know where the inquiry came from).
 const sourcePages = ['home', 'about', 'inquiry'];
+// Inquiry types that must name an organization and role. Funders may (but don't have to).
 const organizationRequiredTypes = ['partner', 'university', 'business'];
 const organizationTypes = ['funder', ...organizationRequiredTypes];
 
+// A form value as trimmed text; anything that isn't text (missing, or an array) becomes ''.
 function readText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Checkbox groups: keeps only the submitted values that are real options, without duplicates.
+// One ticked box arrives as a string and several as an array, so both are handled.
 function readChoices(value, options) {
   const submitted = Array.isArray(value) ? value : [value];
   return [...new Set(submitted.filter((item) => options.includes(item)))];
 }
 
+// Builds the inquiry from the posted form. Fields that don't apply to the chosen type are blanked
+// (e.g. organization for an individual donor, giving range for a university), so hidden boxes
+// on the page can't sneak values in.
 function readInquiry(data) {
   const type = readText(data.type);
   const source = readText(data.source);
@@ -51,6 +64,8 @@ function readInquiry(data) {
   };
 }
 
+// Checks an inquiry from readInquiry. Returns an error message per problem field, shown beside
+// that box on the form.
 function validateInquiry(inquiry) {
   const errors = {};
   if (!inquiry.type) errors.type = 'Choose an inquiry type.';
@@ -72,6 +87,7 @@ function validateInquiry(inquiry) {
   if (!inquiry.message) errors.message = 'Enter a message for the SR&C team.';
   if (!inquiry.consent) errors.consent = 'Confirm that SR&C may contact you about this inquiry.';
 
+  // Length limits (matching the database columns) and no null characters, for every text field.
   for (const [field, limit] of Object.entries({
     firstName: 60, lastName: 60, email: 254, phone: 40, otherCountry: 120, organization: 160, role: 120, program: 160, message: 3000,
   })) {

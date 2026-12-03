@@ -1,3 +1,5 @@
+<%# Impact Map (/impact-map): a zoomable map of project areas (public/js/impact-map.js), with a
+    static picture as the fallback, and a "Projects by Area" list fed by approved field reports. -%>
 <%- include('partials/head') %>
 <%- include('partials/pagehead', { heading: 'Impact Map', lead: 'SR&C projects and businesses across the Solomon Islands, with photos and results from field reports our staff have reviewed and approved.' }) %>
 <%
@@ -22,6 +24,7 @@
   }));
   const total = regions.reduce((n, a) => n + a.projects.length, 0) + unplaced.length;
 %>
+<%# The map (zoomable when JavaScript runs, otherwise the static picture), then the area filter. -%>
 <div class="sec impact-map-wrap" data-view-group data-initial-view="<%= regions.some(area => area.key === selectedArea) ? selectedArea : 'all' %>">
   <figure class="impact-map">
     <div class="impact-map-live" data-impact-map="<%= JSON.stringify(mapData) %>" hidden>
@@ -38,6 +41,7 @@
     <figcaption><span data-map-caption-live hidden>Numbered markers show how many projects are on each island; zoom in or choose an island to see each one. Pins show the area of the latest approved field report, rounded to about 1&nbsp;km, never an exact address. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</span><span data-map-caption-fallback>Markers show approximate project areas. Map outlines from <a href="https://www.naturalearthdata.com/about/terms-of-use/">Natural Earth</a>.</span></figcaption>
   </figure>
 
+<%# Projects by Area: a card per project with its latest approved report and photos. -%>
   <section id="project-locations" aria-labelledby="locations-heading">
     <h2 id="locations-heading">Projects and Businesses by Area</h2>
     <p class="map-note">A project appears here once our staff approve a field report from it. Photos are shared only with the consent of the people in them.</p>

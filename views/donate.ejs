@@ -1,3 +1,4 @@
+<%# Donate page (/donate): the giving form, or the thank-you receipt after giving. -%>
 <%- include('partials/head', { page: 'donate' }) %>
 <%- include('partials/pagehead', { heading: 'Donate', lead: 'Give once or monthly, and choose where your gift goes. Every gift supports Solomon Islands families through education, basic human needs, and job creation.' }) %>
 <%#
@@ -6,6 +7,7 @@
   Without a Stripe key the same form still works: the pledge is saved and staff email a payment link.
 %>
 <div class="sec" id="give" style="padding-top:28px">
+<%# After giving: the thank-you receipt. -%>
 <% if (receipt) { %>
   <div class="card" style="max-width:720px;background:#e3eee4" role="status">
     <h2 style="font-size:26px;margin-bottom:8px">Thank you for your <%= receipt.frequency === 'monthly' ? 'monthly' : '' %> gift of <%= money(receipt.amountCents) %>.</h2>
@@ -24,6 +26,7 @@
 <% if (cancelled) { %>
   <div class="card" style="margin-bottom:18px" role="status"><p style="margin:0">Your payment wasn’t completed and you have not been charged. You can try again below.</p></div>
 <% } %>
+<%# The giving form: amount, how often, where it goes, your details, a note, newsletter and consent. -%>
 <form class="card" method="post" action="/donate" novalidate>
   <input type="hidden" name="submissionKey" value="<%= submissionKey %>">
   <% if (errors.form) { %><p class="err-text" role="alert"><%= errors.form %></p><% } %>
@@ -59,6 +62,7 @@
     </div>
   </fieldset>
 
+<%# Your details. -%>
   <h2 style="font-size:20px;margin:22px 0 4px">Your Details</h2>
   <div class="row3">
     <div><label for="firstName">First name<span class="vh"> (required)</span></label><input id="firstName" aria-required="true" name="firstName"<% if (errors.firstName) { %> aria-invalid="true" aria-describedby="err-firstName"<% } %> type="text" autocomplete="given-name" maxlength="60" value="<%= values.firstName %>"><% if (errors.firstName) { %><p class="err-text" id="err-firstName" role="alert"><%= errors.firstName %></p><% } %></div>

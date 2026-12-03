@@ -1,3 +1,5 @@
+<%# The staff links shared by the sidebar and the phone menu: the notifications bell with its
+    list of unopened New inquiries, then every admin section. The current section is highlighted. -%>
 <%
   const newCount = typeof newInquiryCount === 'number' ? newInquiryCount : 0;
   const newList = typeof newInquiries !== 'undefined' && Array.isArray(newInquiries) ? newInquiries : [];

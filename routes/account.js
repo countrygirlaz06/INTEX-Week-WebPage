@@ -11,6 +11,7 @@ const { needsMfa, mfaRequiredSql } = require('../lib/mfa');
 const { withTransaction } = require('../lib/db');
 const schedule = require('../lib/schedule');
 
+// After 5 wrong passwords in a row, the account is locked for 15 minutes.
 const MAX_FAILURES = 5;
 const LOCK_MINUTES = 15;
 
@@ -21,20 +22,25 @@ const LOCK_MINUTES = 15;
 // 5 wrong tries means starting again from the password.
 const MFA_MINUTES = 10;
 const MFA_MAX_TRIES = 5;
+// The stored form of a code. Including the user id means the same 6 digits hash differently per person.
 const mfaHash = (userId, code) => passwords.hashToken(`mfa:${userId}:${code}`);
 
 module.exports = function accountRoutes({ pool, auth, csrf }) {
   const router = Router();
+  // A rate limit of `max` requests per visitor every 15 minutes, showing "Too many attempts".
+  // Each form below gets its own limit (stricter for things that send email).
   const limiter = (max) => rateLimit({
     windowMs: 15 * 60 * 1000, max, standardHeaders: true, legacyHeaders: false,
     handler: (req, res) => res.status(429).render('error', { title: 'Too many attempts', message: 'Please wait a few minutes and try again.' }),
   });
 
+  // Without a database (demo mode) there are no accounts, so these pages explain that instead.
   const needDb = (req, res, next) => (pool ? next() : res.status(503).render('error', {
     title: 'Log in is not available', message: 'The database is not configured on this server yet.',
   }));
   router.use(['/login', '/logout', '/account'], needDb);
 
+  // Must match the session cookie's settings, or clearing it on log out won't work.
   const sessionCookieOptions = { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' };
 
   // Replace the session id on every log in (blocks session fixation), then store the user.
@@ -47,11 +53,14 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
   });
 
   // ---------- Log in ----------
+  // The log-in page. Someone already logged in goes straight to their home page.
   router.get('/login', (req, res) => {
     if (req.user) return res.redirect(ROLE_INFO[req.user.role_key]?.home || '/');
     return res.render('login', { page: 'login', title: 'Log in | SR&C', error: '', email: '', next: safeNext(req.query.next, '') });
   });
 
+  // Checking the email and password. Every failure shows the same message, so it never reveals
+  // whether an email has an account. Every attempt is written to the audit log.
   router.post('/login', limiter(20), csrf.verify, async (req, res) => {
     const email = String(req.body.email || '').trim().toLowerCase().slice(0, 254);
     const password = String(req.body.password || '');
@@ -78,6 +87,7 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
       await audit(pool, req, 'login_blocked_locked', account.user_id);
       return fail(`Too many attempts. Try again in ${LOCK_MINUTES} minutes, or use “Forgot your password?”.`);
     }
+    // Wrong password: count it, and lock the account once it reaches MAX_FAILURES.
     if (!matches) {
       const attempts = account.failed_attempts + 1;
       await pool.query(
@@ -96,6 +106,7 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
       if (!(await sendMfaCode(req, account))) {
         return fail('We could not email your sign-in code just now. Try again in a few minutes, or ask an SR&C admin for help.');
       }
+      // Fresh session holding only "waiting for a code" (not logged in yet), then ask for the code.
       await new Promise((resolve, reject) => req.session.regenerate((err) => (err ? reject(err) : resolve())));
       req.session.mfa = { userId: account.user_id, next, tries: 0, startedAt: Date.now() };
       return req.session.save(() => res.redirect(303, '/login/code'));
@@ -104,6 +115,8 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
   });
 
   // Everything after a successful sign-in (with or without a code).
+  // Clears the failed-attempt count, starts the session, logs it, then goes to the page they
+  // wanted (?next=), or to "choose a password" if they're still on a temporary one.
   async function finishLogin(req, res, account, next, detail) {
     await pool.query(
       'UPDATE srca.users SET failed_attempts = 0, locked_until = NULL, last_login_at = now() WHERE user_id = $1',
@@ -118,6 +131,7 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
 
   // Makes a new code (any older unused one stops working) and emails it. False if it could not be sent.
   async function sendMfaCode(req, account) {
+    // A random 6-digit code, e.g. "042917" (padStart keeps leading zeros).
     const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
     await withTransaction(pool, async (client) => {
       await client.query(`UPDATE srca.auth_tokens SET used_at = now() WHERE user_id = $1 AND purpose = 'mfa' AND used_at IS NULL`, [account.user_id]);
@@ -145,6 +159,7 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
     return p;
   }
 
+  // The account waiting for a code, or null if it has since been disabled.
   async function mfaAccount(userId) {
     const { rows } = await pool.query(
       `SELECT u.user_id, u.email, u.first_name, u.must_change_password, r.role_key FROM srca.users u JOIN srca.roles r USING (role_id)
@@ -153,10 +168,12 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
     return rows[0] || null;
   }
 
+  // The "enter your code" page. The email is shown masked (do***@example.org).
   const renderCode = (res, account, { status = 200, error = '', notice = '' } = {}) => res.status(status).render('login-code', {
     page: 'login', title: 'Enter your sign-in code | SR&C', maskedEmail: mailer.maskEmail(account.email), minutes: MFA_MINUTES, error, notice,
   });
 
+  // The code page. Without a pending sign-in, back to the log-in page.
   router.get('/login/code', async (req, res) => {
     const p = pendingMfa(req);
     const account = p && await mfaAccount(p.userId);
@@ -164,6 +181,8 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
     return renderCode(res, account, { notice: req.query.sent === '1' ? 'We sent a new code. Only the newest code works.' : '' });
   });
 
+  // Checking the code. The UPDATE marks it used only if it matches, is unused and hasn't expired,
+  // so a code can't be used twice. After MFA_MAX_TRIES wrong codes, start again from the password.
   router.post('/login/code', limiter(30), csrf.verify, async (req, res) => {
     const p = pendingMfa(req);
     const account = p && await mfaAccount(p.userId);
@@ -190,6 +209,7 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
     return finishLogin(req, res, account, p.next, { mfa: 'email' });
   });
 
+  // "Send a new code" (at most 6 every 15 minutes).
   router.post('/login/code/resend', limiter(6), csrf.verify, async (req, res) => {
     const p = pendingMfa(req);
     const account = p && await mfaAccount(p.userId);
@@ -200,6 +220,7 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
     return res.redirect(303, '/login/code?sent=1');
   });
 
+  // Log out: delete the session from the database and the cookie from the browser.
   router.post('/logout', csrf.verify, async (req, res) => {
     await audit(pool, req, 'logout', req.user?.user_id || null);
     req.session.destroy(() => {
@@ -213,6 +234,9 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
     res.render('change-password', { page: 'account', title: 'Choose a password | SR&C', error: '', forced: req.user.must_change_password });
   });
 
+  // Saving a new password: the current one must be right, the two new ones must match and be
+  // strong enough, and it must differ from the current one. Any outstanding invite or reset links
+  // stop working, and a security email is sent (except for the first password after an invite).
   router.post('/account/change-password', auth.requireUser, limiter(30), csrf.verify, async (req, res) => {
     const { current = '', password = '', confirm = '' } = req.body;
     const render = (error) => res.status(422).render('change-password', {
@@ -241,6 +265,8 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
   });
 
   // ---------- Invitation link and password-reset link ----------
+  // Looks up a link's token (by its hash). Only an unused, unexpired token for an account that
+  // isn't disabled counts. Returns the token and account details, or null.
   async function findToken(purpose, token) {
     if (!token) return null;
     const { rows } = await pool.query(
@@ -252,6 +278,9 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
     return rows[0] || null;
   }
 
+  // Adds the GET (show the form) and POST (save the password) routes for one kind of link. The
+  // invitation and reset links work the same way, so both are made from this. An expired or used
+  // link shows a 410 ("gone") page.
   function tokenRoutes(path, purpose, heading) {
     router.get(path, async (req, res) => {
       const found = await findToken(purpose, String(req.query.token || ''));
@@ -298,6 +327,8 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
   // ---------- Forgot password ----------
   router.get('/account/forgot', (req, res) => res.render('forgot', { page: 'account', title: 'Forgot password | SR&C', sent: false }));
 
+  // Requesting a reset link: if the email has an account, save a one-hour token (hash only) and
+  // email the link.
   router.post('/account/forgot', limiter(8), csrf.verify, async (req, res) => {
     const email = String(req.body.email || '').trim().toLowerCase().slice(0, 254);
     const { rows } = await pool.query(

@@ -1,3 +1,5 @@
+<%# The AI panel on admin list pages: a summary of the records on the page and a plain-English
+    search. aiPage says which page it is on. Driven by public/js/admin-ai.js and POST /admin/ai. -%>
 <section id="admin-ai-panel" class="card ai-panel" data-ai-panel data-page="<%= aiPage %>" aria-labelledby="ai-heading" tabindex="-1" hidden>
   <div class="ai-panel-heading">
     <h2 id="ai-heading"><%- icon('sparkles', 16) %> Page Summary</h2>

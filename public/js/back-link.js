@@ -8,9 +8,10 @@
 (function () {
   var PENDING = 'srca-back';     // set by a click, read by the next page
   var RETURN = 'srca-return';    // set by the Back button, read by the page it returns to
-  var TABS = '#sn, aside.side, .admin-picker, .skip, .back-link';
+  var TABS = '#sn, aside.side, .admin-picker, .skip, .back-link'; // navigation areas: no Back button after these
   var here = location.pathname + location.search;
 
+  // sessionStorage helpers that never throw (storage can be blocked in private browsing).
   function read(key) {
     try { return JSON.parse(sessionStorage.getItem(key) || 'null'); } catch (e) { return null; }
   }

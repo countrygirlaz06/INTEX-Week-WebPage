@@ -4,9 +4,10 @@
 // Solomon Islands connections to load (brief: pages under 1 MB, images resized on upload).
 // Without JavaScript the form still posts the original file (server limit 1.5 MB).
 (function () {
-  const MAX_SIDE = 1600;
-  const QUALITY = 0.82;
+  const MAX_SIDE = 1600; // longest side in pixels after resizing
+  const QUALITY = 0.82;  // JPEG quality (0-1): small files that still look sharp
 
+  // A file size as "350 KB" or "2.4 MB".
   const kb = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
 
   // Resize a File to a JPEG Blob. Resolves { blob, width, height } (or the original when it is small).
@@ -32,6 +33,9 @@
     });
   }
 
+  // Wires up one upload form: choosing or dragging in a photo, the preview, the consent questions,
+  // and sending it. onUploaded (used by the editor's photo picker) receives the new photo instead
+  // of reloading the page.
   function setup(form, { onUploaded } = {}) {
     const file = form.querySelector('[data-photo-file]');
     const preview = form.querySelector('[data-photo-preview]');
@@ -40,12 +44,15 @@
     const detail = form.querySelector('[data-consent-detail]');
     const errorBox = form.querySelector('[data-upload-error]');
     const submit = form.querySelector('[data-upload-submit]');
-    let prepared = null;
+    let prepared = null; // the resized photo, ready to send
 
+    // "Can people be recognised?" Yes shows the consent questions.
     form.querySelectorAll('[data-people]').forEach((radio) => radio.addEventListener('change', () => {
       detail.hidden = form.querySelector('[data-people="yes"]').checked === false;
     }));
 
+    // Checks the chosen file is an image, shrinks it, shows a preview and the size saved, and
+    // records its width and height in hidden fields.
     async function prepare(selected) {
       if (!selected) return;
       if (!/^image\/(jpeg|png|webp)$/.test(selected.type)) {
@@ -65,6 +72,7 @@
       if (alt && !alt.value) alt.focus();
     }
 
+    // A photo can be chosen with the file box or dragged onto the drop area.
     file.addEventListener('change', () => prepare(file.files[0]));
     ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('dragging'); }));
     ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('dragging'); }));
@@ -75,6 +83,8 @@
       prepare(f);
     });
 
+    // Sending: the form is posted in the background with the resized photo in place of the
+    // original. Errors from the server show above the button.
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       errorBox.hidden = true;
@@ -107,7 +117,7 @@
     });
   }
 
-  window.SitePhoto = { setup };
+  window.SitePhoto = { setup }; // shared with site-editor.js
   // The library page: set up its form now. (The editor's picker sets up its own, with a callback.)
   document.querySelectorAll('[data-photo-upload]').forEach((form) => {
     if (!form.closest('[data-picker]')) setup(form);

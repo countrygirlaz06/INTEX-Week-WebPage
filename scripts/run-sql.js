@@ -9,6 +9,8 @@ const fs = require('fs');
 const readline = require('readline');
 const { Client } = require('pg');
 
+// The database password: from DB_PASSWORD if set, otherwise asked for in the terminal with the
+// typing hidden (so it never appears on screen or in the shell history).
 function askPassword() {
   if (process.env.DB_PASSWORD) return Promise.resolve(process.env.DB_PASSWORD);
   return new Promise((resolve) => {

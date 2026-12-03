@@ -115,6 +115,8 @@
     // installing while signed in links straight away. otherwise: sign in
     // once, come back, done. the name can't be changed in the app.
     let linking = false;
+    // Asks the server to link this app to the signed-in staff member and saves the device key it
+    // returns. Needs the internet once; shows sign-in or retry steps if something's missing.
     async function linkApp() {
         if (linking) return;
         const status = $("#link-status");
@@ -159,6 +161,7 @@
         scrollTo(0, 0);
         await linkApp();
     });
+    // Shows the "link again" banner when the server said this app's key no longer works.
     async function showRelink() {
         $("#relink").hidden = !device || !(await FieldSync.isUnlinked());
     }
@@ -199,6 +202,7 @@
         form.entry_date.focus();
     });
     form.entry_date.addEventListener("change", showDate);
+    // Back to "today" (the date picker folds away).
     function resetDate() {
         form.entry_date.value = localDay();
         $("#date-pick").hidden = true;
@@ -233,6 +237,7 @@
         showError("");
     }
 
+    // Leaves edit mode: clears the form and goes back to recording a new entry.
     function stopEdit() {
         editing = null;
         form.querySelectorAll("[name=entry_type]").forEach(r => { r.disabled = false; });
@@ -251,6 +256,7 @@
     // difference between uploading on 3G and not.
     async function shrink(file) {
         const img = await createImageBitmap(file, { imageOrientation: "from-image" });
+        // Draws the photo onto a canvas no bigger than `max` pixels on its longest side.
         const draw = (max) => {
             const scale = Math.min(1, max / Math.max(img.width, img.height));
             const c = el("canvas", { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
@@ -276,6 +282,7 @@
         drawPreviews();
     });
 
+    // Thumbnails of the photos added to the entry so far, each with an × to remove it.
     function drawPreviews() {
         $("#previews").replaceChildren(...pendingPhotos.map((p, i) => {
             const remove = el("button", { type: "button", className: "x", textContent: "×", ariaLabel: "Remove photo" });
@@ -417,6 +424,8 @@
         requestSync();
     });
 
+    // Saves an edit to an existing entry on the phone (only the fields that changed), to be sent
+    // on the next sync.
     async function saveEdit() {
         const fields = readFields(editing.entry_type);
         const changed = FieldSync.differences(fields, editing);
@@ -448,6 +457,8 @@
         return { text: "✓ Synced", cls: "good" };
     }
 
+    // One entry in the Recent list: when, what, its status (waiting to send, sent, approved,
+    // needs a choice...), and an Edit button where allowed.
     function entryItem(e) {
         const s = entryStatus(e);
         const when = new Date(e.recorded_at);
@@ -502,6 +513,7 @@
         return li;
     }
 
+    // The Recent list: "mine" or the whole team's entries (choice remembered on the phone).
     async function drawRecent() {
         const all = await FieldSync.listEntries();
         const filter = localStorage.getItem("field-filter") || "mine";
@@ -522,6 +534,8 @@
 
     // ---------- conflict: choose per field ----------
     let resolving = null;
+    // Someone else edited the same entry: show each differing field with "mine" and "theirs" so the
+    // staff member picks, field by field.
     async function drawResolve(id) {
         const e = (await FieldSync.listEntries()).find(x => x.client_id === id);
         if (!e || !e.conflict) { location.hash = "#recent"; return; }
@@ -540,6 +554,7 @@
                 el("span", {}, el("b", { textContent: (theirs.updated_by || "Server") + "'s: " }), show(f, theirs[f]))))));
         $("#resolve-error").hidden = true;
     }
+    // "Keep all mine" / "Keep all theirs" buttons.
     const pickAll = (which) => $$("#resolve-fields input[value=" + which + "]").forEach(r => { r.checked = true; });
     $("#keep-mine").addEventListener("click", () => pickAll("mine"));
     $("#keep-theirs").addEventListener("click", () => pickAll("theirs"));
@@ -582,6 +597,7 @@
         showRelink();
     }
 
+    // Sends and fetches now (the Sync button, and automatic triggers), showing progress.
     async function syncNow() {
         if (syncing) return;
         if (!navigator.onLine) return drawStatus("You're offline; it'll send when you have signal.");
@@ -601,6 +617,7 @@
         await drawStatus(result.unlinked ? "Not sent: this app needs linking again." : result.reachedServer ? "" : "Couldn't reach the server; will keep trying.");
     }
 
+    // Asks for a sync as soon as possible, even later in the background where the phone allows it.
     async function requestSync() {
         // Android: let the browser sync even after the app is closed
         try {

@@ -1,4 +1,7 @@
+<%# Version history (/admin/site/:id/history): every published version of an item, any two
+    compared field by field, and a Restore button that copies an old version into the draft. -%>
 <%- include('../partials/head', { page: 'admin' }) %>
+<%# Helpers for naming versions and showing values. -%>
 <%
   const nameOf = (v) => v === 'draft' ? 'Current draft' : v == null ? 'nothing (first version)' : `Version ${v}`;
   const isImage = (r) => r.kind === 'image';
@@ -8,6 +11,7 @@
   <div class="admin-heading"><div><h1>Version History</h1><p class="lead">Every time “<%= item.title %>” is published, a version is saved. Pick one to see what changed, or bring an older version back.</p></div>
     <div class="admin-heading-actions"><a class="btn ghost" href="/admin/site/<%= item.content_id %>"><%- icon('pencil', 16) %> Back to Editor</a></div></div>
 
+<%# Left: the timeline of versions (and the current draft). Right: the chosen version compared with another, and Restore. -%>
   <div class="site-history">
     <nav class="card site-timeline-card" aria-label="Versions">
       <ol class="site-timeline">

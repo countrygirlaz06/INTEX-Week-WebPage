@@ -1,5 +1,8 @@
+<%# Inquiry CRM list (/admin/inquiries): filters, the overdue count, CSV export and AI triage
+    accuracy (admins), and one row per inquiry with an owner dropdown (admins) that saves on change. -%>
 <%- include('../partials/head', { page: 'admin' }) %>
 
+<%# Helpers: the colour tag for a status, and a list shown as "a, b, c". -%>
 <%
   const statusClass = (status) =>
     status === 'New'
@@ -19,6 +22,7 @@
     <p class="admin-eyebrow">SR&amp;C / Conversations</p>
     <div class="admin-heading"><div><h1>Inquiry CRM</h1><p class="lead">See who has reached out, their status, and who owns the conversation.</p></div><div class="admin-heading-actions"><%- include('_ai-button') %><% if (canExport) { %><a class="btn ghost" href="/admin/inquiries/export.csv<%= query %>" download>Export CSV</a><% } %><a class="btn ghost" href="/admin/inquiries<%= query %>">Refresh Inquiries</a></div></div>
     <%- include('_ai-panel', { aiPage: 'inquiries' }) %>
+<%# Warning when inquiries have gone unanswered too long, and (admins) how often staff accept the AI's triage. -%>
     <% if (overdueTotal && !filters.overdue) { %>
       <p class="crm-alert" role="status">
         <strong><%= overdueTotal %> <%= overdueTotal === 1 ? 'inquiry has' : 'inquiries have' %> had no response</strong>
@@ -34,6 +38,7 @@
       </p>
     <% } %>
 
+<%# Filters (status, type, pillar, owner, open only, overdue, search). A normal GET form, so the filters stay in the URL. -%>
     <form class="card admin-filters crm-filters" method="get" action="/admin/inquiries">
       <div>
         <label for="inquiry-q">Search</label>
@@ -91,6 +96,7 @@
       <a href="/admin/inquiries">Reset</a>
     </form>
 
+<%# Results: count, CSV export (admins), then the table. Admins get an owner dropdown in each row. -%>
     <section class="card admin-panel" aria-label="Inquiry results">
       <p class="hint">
         Showing <%= inquiries.length %> of <%= total %> matching inquiries,

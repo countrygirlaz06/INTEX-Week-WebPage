@@ -1,3 +1,5 @@
+<%# Calendar (/admin/calendar): calls booked from the inquiry form, as a week grid or a two-week
+    list, plus the weekly call hours that decide which times the form offers (admins can edit them). -%>
 <%- include('../partials/head', { page: 'admin' }) %>
 <div class="admin-shell"><%- include('_side') %><div class="admin-content">
   <p class="admin-eyebrow">SR&amp;C / Conversations</p>
@@ -9,6 +11,7 @@
   </div>
 
   <div class="calx">
+<%# Main area: toolbar (previous / today / next, week or list view), then the week grid or the list. -%>
     <section class="card admin-panel calx-main" aria-labelledby="calx-range">
       <div class="calx-toolbar">
         <div class="calx-step">
@@ -109,6 +112,7 @@
       <% } %>
     </section>
 
+<%# Side panel: the weekly call hours (admins can edit them) and how booking works. -%>
     <aside class="calx-side">
       <section class="card admin-panel calx-hours" id="hours" aria-labelledby="hours-title">
         <h2 id="hours-title">Call Hours</h2>
