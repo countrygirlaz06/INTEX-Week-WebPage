@@ -1,10 +1,83 @@
 </main>
-<footer class="foot"><div class="fw">
-  <div><div class="footer-wordmark"><%- logo(36, '#ffffff', '#f2c879') %><span>Solomon Rise and Care</span></div><p><%= org.tagline %></p></div>
-  <div><h2>Visit</h2><p><%- org.address.join('<br>') %></p></div>
-  <div><h2>Contact</h2><p><%= org.phones %></p><p><%= contact.email %></p></div>
-  <div><h2>Legal</h2><p><%= org.legal %></p><p><a href="/privacy">Privacy Policy</a></p></div>
-</div></footer>
+<footer class="foot">
+  <div class="fw">
+    <nav class="footer-grid footer-section" aria-label="Footer">
+      <div>
+        <h2>Take action</h2>
+        <ul>
+          <li><a href="/donate">Donate</a></li>
+          <li><a href="/inquiry?type=donor">Ask about giving</a></li>
+          <li><a href="/inquiry?type=university">University partnerships</a></li>
+          <li><a href="/inquiry?type=business">Business partnerships</a></li>
+          <li><a href="/#involved-title">All ways to help</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Our work</h2>
+        <ul>
+          <% pillars.forEach(function (pillar) { %>
+          <li><a href="/our-work/<%= pillar.key %>"><%= pillar.label %></a></li>
+          <% }) %>
+          <li><a href="/our-work#job-creation">Our businesses</a></li>
+          <li><a href="/impact-map">Impact map</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Get to know us</h2>
+        <ul>
+          <li><a href="/about">Our story</a></li>
+          <li><a href="/our-work">All our work</a></li>
+          <li><a href="/accountability">Accountability</a></li>
+          <li><a href="/inquiry?type=funder&amp;source=about">Request financial documents</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Connect</h2>
+        <ul>
+          <li><a href="#footer-contact">Contact us</a></li>
+          <li><a href="/inquiry">Send an inquiry</a></li>
+          <li><a href="/login"><%= user ? 'My account' : 'Log in' %></a></li>
+        </ul>
+      </div>
+    </nav>
+
+    <section class="footer-section" aria-labelledby="footer-commitments">
+      <h2 id="footer-commitments">What we hold ourselves to</h2>
+      <div class="footer-grid">
+        <div><h3>Usable by everyone</h3><p>Tell us if you run into a barrier using this site.</p></div>
+        <div><h3>No tracking</h3><p>We use essential cookies for sign-in and form confirmations.</p></div>
+        <div><h3>Photos with consent</h3><p>We ask for consent before sharing photos and stories.</p></div>
+        <div><h3>Results from the field</h3><p>Our impact figures come from field records approved by staff.</p></div>
+      </div>
+    </section>
+
+    <div class="footer-section footer-bottom">
+      <div>
+        <a class="footer-wordmark" href="/"><%- logo(36, '#ffffff', '#f2c879') %><span>Solomon Rise and Care</span></a>
+        <p>&copy; <%= new Date().getFullYear() %> <%= org.name %>. <%= org.legal %>.</p>
+      </div>
+      <div id="footer-contact">
+        <h2>Contact information</h2>
+        <address>
+          <p><%= org.address[0] %><br><%= org.address[2] %>, <%= org.address[1] %></p>
+          <ul class="footer-phones" aria-label="Phone numbers">
+            <% org.phones.split(' or ').forEach(function (phone) { %>
+            <li><a href="tel:<%= phone.replace(/\s/g, '') %>"><%= phone %></a></li>
+            <% }) %>
+          </ul>
+          <a href="mailto:<%= org.email %>"><%= org.email %></a>
+        </address>
+      </div>
+      <nav aria-label="Policies and feedback">
+        <ul>
+          <li><a href="/privacy">Privacy notice</a></li>
+          <li><a href="mailto:<%= org.email %>?subject=Website%20accessibility">Accessibility feedback</a></li>
+          <li><a href="mailto:<%= org.email %>?subject=Website%20security">Report a security problem</a></li>
+        </ul>
+      </nav>
+    </div>
+  </div>
+</footer>
 </div>
 <script src="/assets/js/navigation.js" defer></script>
 </body>
