@@ -268,6 +268,6 @@ How sync avoids losing or duplicating entries: each entry and photo gets an id o
 
 **After changing any file in `public/field/`, bump `CACHE` in `public/field/sw.js` (`field-v10` → `field-v11`)** or installed apps keep the old version.
 
-Photos are written to `uploads/field/` (gitignored). Beanstalk wipes local disk on deploy, so these move to S3 before launch. Approving entries needs the admin review screen (it sets `status`, `reviewed_by`, `reviewed_at`).
+Uploaded field and Site Content photos can use a private S3 bucket while PostgreSQL keeps consent and photo metadata. The app can still read legacy database blobs while existing photos are copied and verified. See the [S3 migration and Beanstalk setup guide](docs/s3-photo-migration.md). Approving entries in the admin review screen sets `status`, `reviewed_by`, and `reviewed_at`.
 
 Testing on the Android emulator: run `adb reverse tcp:3000 tcp:3000`, then open `http://localhost:3000/field` in the emulator's Chrome and install the app.
