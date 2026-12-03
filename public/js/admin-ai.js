@@ -47,7 +47,7 @@
         const li = element('li', bullet.text);
         for (const [index, key] of [...new Set(bullet.sources)].entries()) {
           const record = result.records.find(item => item.key === key);
-          if (record) { const link = sourceLink(record, `Source ${index + 1}`); link.setAttribute('aria-label', `View source: ${record.title}`); li.append(' ', link); }
+          if (record) { const link = sourceLink(record, `Source ${index + 1}`); link.setAttribute('aria-label', `Source ${index + 1}: ${record.title}`); li.append(' ', link); }
         }
         bullets.append(li);
       }

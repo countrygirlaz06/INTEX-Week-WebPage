@@ -20,6 +20,7 @@ const fieldView = require('../lib/adminFieldEntries');
 let db, server, origin, contactId, aiCalls = 0;
 let aiPlan = {};
 let draftInput, mailEnabled = true, mailFailure = false;
+let triageInput, triageKey = 'synthetic-test-key', donorInput, donorKey = 'synthetic-test-key';
 const sentReplies = [];
 before(async () => {
   const connectionString = process.env.ADMIN_TEST_DATABASE_URL;
@@ -106,7 +107,27 @@ before(async () => {
       return { delivered: true, provider: 'ses', messageId: 'test-ses-message-id' };
     },
   };
-  app.use(require('../routes/admin')({ pool, auth: makeAuth(db), csrf, draftInquiryReply, inquiryMailer }));
+  const triageInquiry = require('../lib/adminAi').createInquiryTriager({
+    config: () => ({ key: triageKey, model: 'synthetic-test-model' }),
+    fetchImpl: async (url, options) => {
+      triageInput = JSON.parse(JSON.parse(options.body).input);
+      const owner = triageInput.staff.find(person => person.first_name === 'Staff');
+      return { ok: true, json: async () => ({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify({
+        type: 'funder', pillars: ['education'], value: 'high', value_reason: 'Offers a grant.', spam: false, spam_reason: '',
+        owner: owner ? owner.key : '', owner_reason: 'Handles funders.' }) }] }] }) };
+    },
+  });
+  app.use(require('../routes/admin')({ pool, auth: makeAuth(db), csrf, draftInquiryReply, inquiryMailer, triageInquiry }));
+  const draftDonorUpdate = require('../lib/adminAi').createDonorUpdateDrafter({
+    config: () => ({ key: donorKey, model: 'synthetic-test-model' }),
+    fetchImpl: async (url, options) => {
+      donorInput = JSON.parse(JSON.parse(options.body).input);
+      const served = donorInput.figures.find(f => f.label.startsWith('People served') && !f.project);
+      return { ok: true, json: async () => ({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify({
+        subject: 'News from the field', body: `This month we served [${served.id}] people.\n\nA family shared their story [${donorInput.stories[0].id}].` }) }] }] }) };
+    },
+  });
+  app.use(require('../routes/donorUpdate')({ pool, auth: makeAuth(db), csrf, draftDonorUpdate }));
   const assistant = require('../lib/adminAi').createAssistant({ pool,
     config: () => ({ key: 'synthetic-test-key', model: 'synthetic-test-model' }),
     fetchImpl: async (url, options) => {
@@ -420,6 +441,80 @@ test('existing account mutations remain admin-only and CSRF-protected', async ()
   });
   assert.equal(ownRole.headers.get('location'), '/admin/users');
   assert.equal((await db.query('SELECT r.role_key FROM srca.users u JOIN srca.roles r USING (role_id) WHERE user_id = 1')).rows[0].role_key, 'admin');
+});
+
+const setMfa = (id, value, role = 'admin', token = 'test-session-token') => request(`/admin/users/${id}/mfa`, role, {
+  method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+  body: new URLSearchParams({ _csrf: token, mfa: value }).toString(),
+});
+
+test('MFA rule: MFA_EMAIL is the site-wide switch, then the per-user setting (on by default)', () => {
+  const mfa = require('../lib/mfa');
+  const saved = process.env.MFA_EMAIL;
+  try {
+    delete process.env.MFA_EMAIL;
+    assert.equal(mfa.needsMfa('admin', true), false, 'Unset means off.');
+    process.env.MFA_EMAIL = 'off';
+    assert.equal(mfa.needsMfa('admin', true), false);
+    process.env.MFA_EMAIL = 'staff';
+    assert.equal(mfa.needsMfa('admin', true), true);
+    assert.equal(mfa.needsMfa('employee', undefined), true, 'Missing setting is treated as required.');
+    assert.equal(mfa.needsMfa('editor', false), false, 'An admin turned it off for this person.');
+    assert.equal(mfa.needsMfa('donor', true), false, 'staff does not cover portal accounts.');
+    process.env.MFA_EMAIL = ' ALL ';
+    assert.equal(mfa.needsMfa('donor', true), true);
+    assert.equal(mfa.needsMfa('donor', false), false);
+    process.env.MFA_EMAIL = 'sometimes';
+    assert.equal(mfa.mfaMode(), 'off');
+  } finally {
+    if (saved === undefined) delete process.env.MFA_EMAIL; else process.env.MFA_EMAIL = saved;
+  }
+});
+
+test('admins turn a person\'s sign-in code on and off; others, missing CSRF and turning off your own are refused', async () => {
+  await db.query('SAVEPOINT mfa_toggle');
+  try {
+    const value = async (id) => (await db.query('SELECT mfa_required FROM srca.users WHERE user_id = $1', [id])).rows[0].mfa_required;
+    assert.equal(await value(2), true, 'On by default.');
+    for (const role of ['editor', 'viewer']) assert.equal((await setMfa(2, 'off', role)).status, 403);
+    assert.equal((await setMfa(2, 'off', 'admin', 'wrong-token')).status, 403);
+    assert.equal(await value(2), true);
+
+    const off = await setMfa(2, 'off');
+    assert.equal(off.status, 302);
+    assert.equal(off.headers.get('location'), '/admin/users');
+    assert.equal(await value(2), false);
+    assert.equal((await setMfa(2, 'sideways')).status, 302);
+    assert.equal(await value(2), false, 'Unknown values change nothing.');
+    assert.equal((await setMfa(999, 'on')).status, 302);
+
+    const ownOff = await setMfa(1, 'off');
+    assert.equal(ownOff.status, 302);
+    assert.equal(await value(1), true, 'An admin cannot turn off their own code.');
+
+    const html = await (await request('/admin/users')).text();
+    const row = (id) => html.match(new RegExp(`<tr id="account-${id}"[\\s\\S]*?</tr>`))[0];
+    assert.match(row(2), /role="switch" aria-checked="false" aria-label="Email sign-in code for Field employee"/);
+    assert.match(row(2), /<span>Off<\/span>/);
+    assert.match(row(2), /name="mfa" value="on"/);
+    assert.match(row(1), /role="switch" aria-checked="true"[^>]*disabled/);
+    assert.ok(row(1).includes('turn off your own'));
+    assert.match(row(3), /data-confirm="Turn off the emailed sign-in code/);
+    for (const role of ['editor', 'viewer']) {
+      const readOnly = await (await request('/admin/users', role)).text();
+      assert.ok(!readOnly.includes('Sign-in code (MFA)'));
+      assert.ok(!readOnly.includes('/mfa"'));
+    }
+
+    assert.equal((await setMfa(2, 'on')).status, 302);
+    assert.equal(await value(2), true);
+    assert.equal((await setMfa(2, 'on')).status, 302, 'Already on: no change, no log entry.');
+    const log = (await db.query(`SELECT target_user_id, actor_user_id, detail FROM srca.audit_log
+      WHERE action = 'user_mfa_changed' ORDER BY audit_id`)).rows;
+    assert.deepEqual(log.map(r => [r.target_user_id, r.actor_user_id, r.detail]), [
+      ['2', '1', { from: true, to: false }], ['2', '1', { from: false, to: true }],
+    ]);
+  } finally { await db.query('ROLLBACK TO SAVEPOINT mfa_toggle'); }
 });
 
 const saveAccount = (id, values, role = 'admin') => request(`/admin/users/${id}`, role, {
@@ -932,4 +1027,102 @@ test('the Impact Map uses only approved field reports, rounds GPS, and serves on
     assert.equal(await mapPhoto(db, withdrawn), null);
     assert.equal(await mapPhoto(db, pending), null);
   } finally { await db.query('ROLLBACK TO SAVEPOINT impact_map'); }
+});
+
+// ---- AI inquiry triage and donor update drafts ----
+const aiPost = (url, body, role = 'admin') => request(url, role, { method: 'POST', body: new URLSearchParams({ _csrf: 'test-session-token', ...body }) });
+
+test('AI triage: unavailable without a key, suggestion shown, overrides logged and accuracy reported', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const page = async () => (await request(`/admin/inquiries/${contactId}`)).text();
+  assert.match(await page(), /No AI triage yet\./);
+  assert.equal((await aiPost(`/admin/inquiries/${contactId}/triage/run`, {}, 'editor')).status, 403);
+  assert.equal((await request(`/admin/inquiries/${contactId}/triage/run`, 'admin', { method: 'POST', body: new URLSearchParams({ _csrf: 'wrong' }) })).status, 403);
+
+  triageKey = '';
+  const unavailable = await aiPost(`/admin/inquiries/${contactId}/triage/run`, {});
+  assert.equal(unavailable.status, 302);
+  assert.match(await page(), /AI triage unavailable\./);
+  assert.equal((await db.query('SELECT status FROM srca.inquiry_triage WHERE inquiry_id = $1', [contactId])).rows[0].status, 'unavailable');
+
+  triageKey = 'synthetic-test-key';
+  assert.equal((await aiPost(`/admin/inquiries/${contactId}/triage/run`, {})).status, 302);
+  const sent = JSON.stringify(triageInput);
+  for (const secret of ['contact@example.test', '+677 12345', 'Example', 'staff@example.test', 'Contact</script>']) assert.ok(!sent.includes(secret), secret);
+  assert.deepEqual(triageInput.staff.map(person => [person.first_name, person.role]), [['Staff', 'admin']]);
+  assert.equal(triageInput.inquiry.chosen_type, 'partner');
+  const suggested = await page();
+  assert.match(suggested, /Awaiting review/);
+  assert.match(suggested, /Investor or institutional funder/);
+  assert.match(suggested, /Handles funders\./);
+  assert.ok(!(await (await request(`/admin/inquiries/${contactId}`, 'viewer')).text()).includes('Accept Suggestion'));
+
+  // Staff change the type: one override is logged, the chosen owner is assigned.
+  const review = await aiPost(`/admin/inquiries/${contactId}/triage`, { type: 'partner', pillars: 'education', value: 'high', spam: 'no', owner_id: '1' });
+  assert.equal(review.status, 302);
+  const overrides = await db.query('SELECT field, ai_value, staff_value, overridden_by FROM srca.inquiry_triage_overrides WHERE inquiry_id = $1', [contactId]);
+  assert.deepEqual(overrides.rows.map(row => [row.field, row.ai_value, row.staff_value, String(row.overridden_by)]), [['type', 'funder', 'partner', '1']]);
+  assert.equal(String((await db.query('SELECT owner_id FROM srca.inquiries WHERE inquiry_id = $1', [contactId])).rows[0].owner_id), '1');
+  const logged = await db.query(`SELECT detail FROM srca.audit_log WHERE action = 'inquiry_triage_reviewed' ORDER BY audit_id DESC LIMIT 1`);
+  assert.deepEqual(logged.rows[0].detail.overrides, ['type']);
+  assert.match(await (await request('/admin/inquiries')).text(), /AI triage suggestions accepted: 0 of 1/);
+  assert.ok(!(await (await request('/admin/inquiries', 'viewer')).text()).includes('AI triage suggestions accepted'));
+  assert.ok((await aiPost(`/admin/inquiries/${contactId}/triage`, { type: 'sponsor', value: 'high', spam: 'no' })).status === 302);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM srca.inquiry_triage_overrides')).rows[0].n, 1, 'invalid review is not saved');
+
+  // Accepting the suggestion as-is counts as accepted.
+  assert.equal((await aiPost(`/admin/inquiries/${contactId}/triage`, { accept: 'yes' })).status, 302);
+  assert.match(await (await request('/admin/inquiries')).text(), /AI triage suggestions accepted: 1 of 1/);
+  assert.match(await page(), /Reviewed by/);
+
+  await db.query('DELETE FROM srca.inquiry_triage_overrides; DELETE FROM srca.inquiry_triage');
+  await db.query('UPDATE srca.inquiries SET owner_id = NULL WHERE inquiry_id = $1', [contactId]);
+});
+
+test('donor update: approved, consented, published figures only, each linked to its entries; AI optional', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  await db.query(`INSERT INTO srca.projects (project_id, pillar_id, slug, name, kind, summary, body, image, published)
+    SELECT 99, pillar_id, 'hidden-project', 'Hidden project', 'project', '', '', '', false FROM srca.pillars WHERE pillar_key = 'basic-needs'`);
+  const entry = async (values) => (await db.query(`INSERT INTO srca.field_entries (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at,
+      status, people_served, story, story_consent_by, story_consent_at, story_withdrawn_at, latitude, longitude)
+    VALUES ($1, $2, 2, $3, $4, now(), $5, $6, $7, $8, $9, $10, -9.43, 159.95) RETURNING entry_id`,
+  [randomUUID(), values.project || 1, values.type || 'visit', values.date || '2026-06-10', values.status || 'Approved', values.served ?? null,
+    values.story || null, values.story ? 'Consent Giver Name' : null, values.story ? new Date() : null, values.withdrawn || null])).rows[0].entry_id;
+  const visit = await entry({ served: 25 });
+  const story = await entry({ type: 'story', story: 'The new water tank means Mary no longer walks to the river.' });
+  await entry({ served: 99, status: 'Pending review' });
+  await entry({ type: 'story', story: 'Withdrawn story text', withdrawn: new Date() });
+  await entry({ served: 500, project: 99 });
+  await entry({ served: 7, date: '2026-07-02' });
+
+  const url = '/admin/donor-update?from=2026-06-01&to=2026-06-30';
+  assert.equal((await request(url, 'viewer')).status, 403);
+  assert.ok(!(await (await request('/admin', 'viewer')).text()).includes('/admin/donor-update'));
+  assert.ok((await (await request('/admin', 'editor')).text()).includes('href="/admin/donor-update"'));
+  const html = await (await request(url, 'editor')).text();
+  assert.match(html, /People served \(sum of approved visit and people-served reports\)<\/td><td><strong>25<\/strong>/);
+  assert.ok(html.includes(`href="/admin/field-entries/${visit}"`) && html.includes(`href="/admin/field-entries/${story}"`));
+  for (const hidden of ['Withdrawn story text', 'Hidden project', 'Consent Giver Name']) assert.ok(!html.includes(hidden), hidden);
+  assert.equal((await request('/admin/donor-update?from=2026-06-30&to=2026-06-01', 'editor')).status, 422);
+
+  const draft = await aiPost('/admin/donor-update', { from: '2026-06-01', to: '2026-06-30' }, 'editor');
+  assert.equal(draft.status, 200);
+  const drafted = await draft.text();
+  assert.match(drafted, new RegExp(`we served <span class="donor-figure"><a href="#figure-F\\d+"[^>]*>25</a><sup><a href="/admin/field-entries/${visit}">#${visit}</a></sup></span> people`));
+  assert.ok(drafted.includes(`(story <a href="/admin/field-entries/${story}">#${story}</a>)`));
+  assert.match(drafted, /This month we served 25 people\./);
+  const sent = JSON.stringify(donorInput);
+  for (const secret of ['Consent Giver Name', '-9.43', '159.95', 'field@example.test', 'Withdrawn story text', 'Hidden project', `"${visit}"`]) assert.ok(!sent.includes(secret), secret);
+  assert.ok(sent.includes('Mary no longer walks'));
+  assert.equal((await db.query(`SELECT count(*)::int AS n FROM srca.audit_log WHERE action = 'donor_update_drafted'`)).rows[0].n, 1);
+  assert.equal((await request('/admin/donor-update', 'editor', { method: 'POST', body: new URLSearchParams({ _csrf: 'wrong', from: '2026-06-01', to: '2026-06-30' }) })).status, 403);
+
+  donorKey = '';
+  const fallback = await (await aiPost('/admin/donor-update', { from: '2026-06-01', to: '2026-06-30' }, 'editor')).text();
+  assert.match(fallback, /AI drafting unavailable/);
+  assert.ok(fallback.includes(`href="/admin/field-entries/${visit}"`));
+  donorKey = 'synthetic-test-key';
+  assert.equal((await aiPost('/admin/donor-update', { from: '2025-01-01', to: '2025-01-31' }, 'editor')).status, 422);
+
+  await db.query(`DELETE FROM srca.field_entries WHERE entry_date IN ('2026-06-10', '2026-07-02'); DELETE FROM srca.projects WHERE project_id = 99`);
 });

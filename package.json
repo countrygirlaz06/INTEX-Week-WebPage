@@ -10,7 +10,8 @@
     "test:inquiry": "node --test tests/inquiryRateLimit.test.js",
     "test:site": "node --test tests/siteContent.test.js",
     "start": "node index.js",
-    "create-admin": "node scripts/create-admin.js"
+    "create-admin": "node scripts/create-admin.js",
+    "eval:triage": "node scripts/triage-eval.js"
   },
   "repository": {
     "type": "git",

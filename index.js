@@ -105,6 +105,7 @@ app.use(require('./routes/public')(deps));
 app.use(require('./routes/account')(deps));
 app.use(require('./routes/admin')(deps));
 app.use(require('./routes/adminAi')(deps));
+app.use(require('./routes/donorUpdate')(deps));
 app.use(require('./routes/site')(deps));
 app.use(require('./routes/portal')(deps));
 // Field app for SR&C staff (offline-first PWA + sync API). Everything for it lives in field.js.

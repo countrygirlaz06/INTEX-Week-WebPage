@@ -1,5 +1,5 @@
 -- =====================================================================
--- SR&C database: the 22 tables below (ERD: db/erd.png; the CRM notes/contacts and site management tables are newer), including
+-- SR&C database: the 24 tables below (ERD: db/erd.png; the CRM notes/contacts and site management tables are newer), including
 -- online gifts and call scheduling, plus the login session table
 -- express-session needs.
 -- =====================================================================
@@ -15,7 +15,7 @@
 --   projects/donations projects, donations
 --   field data         field_entries, field_photos
 --   inquiries / CRM    inquiries, inquiry_pillars, inquiry_support_types, inquiry_views,
---                      inquiry_notes, inquiry_contacts
+--                      inquiry_notes, inquiry_contacts, inquiry_triage, inquiry_triage_overrides
 --   online giving      donation_pledges
 --   scheduling         schedule_hours, appointments
 --   site management    site_media, site_content, site_versions
@@ -91,6 +91,10 @@ CREATE TABLE IF NOT EXISTS users (
 );
 -- one account per email, whatever the capital letters
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_key ON users (lower(email));
+-- Emailed sign-in code (MFA) for this person. On by default; an admin can turn it off per
+-- account on Users & Roles (never their own). MFA_EMAIL still decides which roles are covered
+-- at all, and MFA_EMAIL=off turns codes off everywhere (see lib/mfa.js).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_required BOOLEAN NOT NULL DEFAULT TRUE;
 
 -- Invitation links, password-reset links, emailed MFA codes (never SMS)
 -- and field app device keys. Only a hash of the token or code is stored.
@@ -312,6 +316,47 @@ CREATE TABLE IF NOT EXISTS inquiry_contacts (
   CHECK (email IS NOT NULL OR phone IS NOT NULL)
 );
 CREATE INDEX IF NOT EXISTS inquiry_contacts_inquiry_idx ON inquiry_contacts (inquiry_id);
+
+-- inquiry_triage: the AI's triage suggestion for an inquiry (ai_*) and, once staff
+-- review it, the values they confirmed (staff_*), kept side by side so accuracy can
+-- be measured. status 'unavailable' = the AI service could not be reached; staff
+-- can run triage again from the inquiry page. inquiries 1 : 0..1 triage.
+CREATE TABLE IF NOT EXISTS inquiry_triage (
+  inquiry_id       BIGINT PRIMARY KEY REFERENCES inquiries (inquiry_id) ON DELETE CASCADE,
+  status           TEXT NOT NULL CHECK (status IN ('done', 'unavailable')),
+  ai_type          TEXT CHECK (ai_type IN ('donor', 'funder', 'partner', 'university', 'business', 'volunteer', 'other')),
+  ai_pillars       TEXT[] NOT NULL DEFAULT '{}',
+  ai_value         TEXT CHECK (ai_value IN ('high', 'medium', 'low')),
+  ai_value_reason  VARCHAR(300),
+  ai_spam          BOOLEAN,
+  ai_spam_reason   VARCHAR(300),
+  ai_owner_id      BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  ai_owner_reason  VARCHAR(300),
+  ai_model         VARCHAR(80),
+  ai_error         VARCHAR(300),
+  triaged_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  staff_type       TEXT CHECK (staff_type IN ('donor', 'funder', 'partner', 'university', 'business', 'volunteer', 'other')),
+  staff_pillars    TEXT[],
+  staff_value      TEXT CHECK (staff_value IN ('high', 'medium', 'low')),
+  staff_spam       BOOLEAN,
+  staff_owner_id   BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  reviewed_by      BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  reviewed_at      TIMESTAMPTZ,
+  CHECK (status = 'unavailable' OR (ai_type IS NOT NULL AND ai_value IS NOT NULL AND ai_spam IS NOT NULL))
+);
+
+-- inquiry_triage_overrides: one row each time staff set a triage value that differs
+-- from the AI's suggestion (brief: overrides are logged to measure accuracy).
+CREATE TABLE IF NOT EXISTS inquiry_triage_overrides (
+  override_id    BIGSERIAL PRIMARY KEY,
+  inquiry_id     BIGINT NOT NULL REFERENCES inquiries (inquiry_id) ON DELETE CASCADE,
+  field          TEXT NOT NULL CHECK (field IN ('type', 'pillars', 'value', 'spam', 'owner')),
+  ai_value       TEXT,
+  staff_value    TEXT,
+  overridden_by  BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  overridden_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS inquiry_triage_overrides_inquiry_idx ON inquiry_triage_overrides (inquiry_id);
 
 -- ---------------------------------------------------------------------
 -- ONLINE GIFTS (pledges from the /donate form)

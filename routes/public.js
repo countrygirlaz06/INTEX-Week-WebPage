@@ -14,6 +14,8 @@ const { mapRegions, mapFeed, mapPhoto } = require('../lib/publicWork');
 const schedule = require('../lib/schedule');
 const mailer = require('../lib/mailer');
 const { money } = require('../lib/format');
+const { createInquiryTriager } = require('../lib/adminAi');
+const { triageInBackground } = require('../lib/inquiryTriage');
 
 // Emails after an inquiry: a confirmation to the person, and an alert to the inquiry's owner (or to
 // STAFF_ALERT_EMAIL when nobody owns it yet). Errors are logged and never shown to the visitor.
@@ -47,7 +49,7 @@ async function giftThanks(gift) {
   }), { replyTo: content.contact.email });
 }
 
-module.exports = function publicRoutes({ pool, demoMode, app }) {
+module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = createInquiryTriager() }) {
   const router = Router();
   const render = publicRenderers({ pool });
 
@@ -195,6 +197,8 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
       if (!pool) throw new Error('Database is not configured.');
       const { saveInquiry } = require('../db/store');
       const inquiryId = await saveInquiry(pool, values, content.contact.name, submissionKey, callAt);
+      // AI triage runs after the response, so a slow or unavailable AI service never affects the visitor.
+      if (inquiryId) triageInBackground(pool, inquiryId, triageInquiry);
       if (inquiryId) await inquiryEmails(pool, inquiryId, values, callAt); // null = a retried form, already emailed
       const cookie = {
         httpOnly: true, sameSite: 'lax', secure: req.secure || app.get('env') === 'production', maxAge: 120_000, path: '/inquiry/received',

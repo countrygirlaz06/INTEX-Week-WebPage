@@ -13,7 +13,7 @@
 
 importScripts("/assets/field/sync.js");   // the same FieldSync the page uses
 
-const CACHE = "field-v19";
+const CACHE = "field-v20";
 const FILES = [
     "/field/app",
     "/assets/field/manifest.json",
@@ -21,7 +21,7 @@ const FILES = [
     "/assets/field/install.js",
     "/assets/field/app.js",
     "/assets/field/sync.js",
-    "/assets/field/field.css",
+    "/assets/field/field.css?v=3",   // same URL the page requests, so it downloads once
     "/assets/field/options.json",
     "/assets/field/icons/icon-192.png",
     "/assets/field/icons/icon-512.png",

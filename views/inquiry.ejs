@@ -4,7 +4,9 @@
   // One small helper so every field is built the same way.
   const bad = (k) => (errors[k] ? ' invalid' : '');
   const msg = (k, text) => `<p class="err-text" id="err-${k}" data-error-for="${k}" ${errors[k] ? 'role="alert"' : 'hidden'}>${errors[k] ? errors[k].replace(/&/g, '&amp;').replace(/</g, '&lt;') : ''}</p>`;
-  const star = (hidden) => `<span class="req" aria-hidden="true"${hidden ? ' hidden' : ''}>*</span>`;
+  const star = (hidden) => `<span class="req"${hidden ? ' hidden' : ''}><span aria-hidden="true">*</span><span class="vh"> (required)</span></span>`;
+  // Ties each control to its error text, and marks it invalid after a server-side error (WCAG 1.3.1, 3.3.1).
+  const ad = (k) => `aria-describedby="err-${k}"${errors[k] ? ' aria-invalid="true"' : ''}`;
 %>
 <div class="sec" style="padding-top:28px">
 <% if (receipt) { %>
@@ -21,7 +23,7 @@
   <p class="note" style="margin:0 0 6px"><span class="req">*</span> marks a required field.</p>
   <p class="err-text" id="form-error" tabindex="-1" <%- errors.form ? 'role="alert"' : 'hidden' %>><%= errors.form || '' %></p>
 
-  <%- include('partials/inquiry-fields', { values, errors, bad, msg, star }) %>
+  <%- include('partials/inquiry-fields', { values, errors, bad, msg, star, ad }) %>
 
   <% if (callDays.length || errors.callAt) { %>
   <details class="scheduler field<%= bad('callAt') %>" data-field="callAt" <%= values.callAt || errors.callAt ? 'open' : '' %>>

@@ -7,24 +7,20 @@ const mailer = require('../lib/mailer');
 const { audit } = require('../lib/audit');
 const { safeNext } = require('../lib/auth');
 const { ROLE_INFO } = require('../lib/roles');
+const { needsMfa, mfaRequiredSql } = require('../lib/mfa');
 const { withTransaction } = require('../lib/db');
 const schedule = require('../lib/schedule');
 
 const MAX_FAILURES = 5;
 const LOCK_MINUTES = 15;
 
-// Email sign-in codes (MFA). MFA_EMAIL decides who needs one after their password:
-//   off (default)  nobody
-//   staff          admin, editor, viewer and employee accounts
-//   all            every account
-// Off by default so a server without working email can't lock everyone out. Turn it on once a
-// test email arrives. Codes: 6 digits, 10 minutes, single use, stored only as a hash, and
+// Email sign-in codes (MFA). Who needs one is decided in lib/mfa.js: MFA_EMAIL (off | staff | all)
+// is the site-wide switch, then each covered account's mfa_required setting (on unless an admin
+// turns it off on Users & Roles). Off by default so a server without working email can't lock
+// everyone out. Codes: 6 digits, 10 minutes, single use, stored only as a hash, and
 // 5 wrong tries means starting again from the password.
 const MFA_MINUTES = 10;
 const MFA_MAX_TRIES = 5;
-const STAFF_ROLES = ['admin', 'editor', 'viewer', 'employee'];
-const mfaMode = () => String(process.env.MFA_EMAIL || 'off').trim().toLowerCase();
-const needsMfa = (roleKey) => mfaMode() === 'all' || (mfaMode() === 'staff' && STAFF_ROLES.includes(roleKey));
 const mfaHash = (userId, code) => passwords.hashToken(`mfa:${userId}:${code}`);
 
 module.exports = function accountRoutes({ pool, auth, csrf }) {
@@ -65,7 +61,7 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
 
     const { rows } = await pool.query(
       `SELECT u.user_id, u.email, u.first_name, u.password_hash, u.status, u.must_change_password, u.failed_attempts,
-              u.locked_until, r.role_key
+              u.locked_until, r.role_key, ${mfaRequiredSql('u')} AS mfa_required
          FROM srca.users u JOIN srca.roles r USING (role_id) WHERE lower(u.email) = $1`,
       [email],
     );
@@ -94,8 +90,8 @@ module.exports = function accountRoutes({ pool, auth, csrf }) {
       return fail(generic);
     }
 
-    // Password is right. Staff (per MFA_EMAIL) still need the code we email them.
-    if (needsMfa(account.role_key)) {
+    // Password is right. Accounts covered by MFA_EMAIL, with MFA on, still need the code we email them.
+    if (needsMfa(account.role_key, account.mfa_required)) {
       await pool.query('UPDATE srca.users SET failed_attempts = 0, locked_until = NULL WHERE user_id = $1', [account.user_id]);
       if (!(await sendMfaCode(req, account))) {
         return fail('We could not email your sign-in code just now. Try again in a few minutes, or ask an SR&C admin for help.');

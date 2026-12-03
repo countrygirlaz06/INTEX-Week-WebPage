@@ -4,14 +4,14 @@
     <%- include("partials/field-head") %>
     <title>SR&amp;C Field</title>
     <script src="/assets/field/gate.js"></script>
-    <link rel="stylesheet" href="/assets/field/field.css?v=2">
+    <link rel="stylesheet" href="/assets/field/field.css?v=3">
 </head>
 <body>
     <header class="bar">
         <button type="button" id="menu-btn" class="menu-btn" aria-expanded="false" aria-controls="menu" aria-label="Menu">
             <span></span><span></span><span></span>
         </button>
-        <strong id="view-title">New entry</strong>
+        <h1 id="view-title" class="view-title">New entry</h1>
         <span id="net" class="pill">…</span>
 
         <%# screens: #new, #recent, #edit/<id>, #resolve/<id>. hash links

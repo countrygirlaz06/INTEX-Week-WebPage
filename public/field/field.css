@@ -16,6 +16,7 @@
     --go: #237a4b;        /* synced, primary action */
     --act: #16413a;       /* buttons: deep green */
     --warn: #e9a93a;      /* waiting: SR&C gold */
+    --focus: #123f35;     /* focus rings: 10:1 on light panels (WCAG 1.4.11) */
     --bad: #b3261e;
     --mono: ui-monospace, "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
 }
@@ -49,7 +50,7 @@ h2 { margin: 0 0 .6rem; }
     background: var(--bar); color: #fff;
     border-bottom: 3px solid var(--warn);
 }
-.bar strong { flex: 1; font-size: 1rem; letter-spacing: .04em; text-transform: uppercase; }
+.bar strong, .bar .view-title { flex: 1; margin: 0; font-weight: 700; line-height: 1.2; font-size: 1rem; letter-spacing: .04em; text-transform: uppercase; }
 .bar-plain { padding: .8rem 1rem; }
 
 /* ☰ button: three bars that turn into an X when the menu is open */
@@ -133,7 +134,7 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 #date-pick { display: block; min-width: 0; }
 input[type="number"], input[type="date"] { font-family: var(--mono); }
 input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible {
-    outline: 3px solid var(--warn);
+    outline: 3px solid var(--focus);
     outline-offset: 0;
     border-color: var(--ink);
 }
@@ -155,7 +156,7 @@ legend { margin-bottom: .35rem; }
 @supports selector(:has(*)) {
     .choice input { position: absolute; opacity: 0; }
     .choice label:has(input:checked) { color: #fff; background: var(--bar); border-color: var(--bar); }
-    .choice label:has(input:focus-visible) { outline: 3px solid var(--warn); }
+    .choice label:has(input:focus-visible) { outline: 3px solid var(--focus); }
     .choice label:has(input:disabled) { opacity: .4; }
     .choice label:has(input:disabled:checked) { opacity: 1; }
 }
@@ -258,7 +259,7 @@ button.link, a.link {
 .seg label + label { border-left: 2px solid var(--bar); }
 .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .seg label:has(input:checked) { color: #fff; background: var(--bar); }
-.seg label:has(input:focus-visible) { outline: 3px solid var(--warn); }
+.seg label:has(input:focus-visible) { outline: 3px solid var(--focus); }
 
 /* one entry = one row in a log */
 .entries { list-style: none; margin: 0; padding: 0; }
@@ -307,7 +308,7 @@ a.btn-small { display: inline-flex; align-items: center; color: #fff; font-weigh
     color: #fff; font-weight: 800;
     background: var(--go);
 }
-.entry.just-saved { outline: 3px solid var(--warn); outline-offset: -1px; }
+.entry.just-saved { outline: 3px solid var(--focus); outline-offset: -1px; }
 
 /* ---------- edit mode ---------- */
 .edit-info { margin: 0 0 .9rem; padding: .6rem .7rem; font-size: .9rem; background: #f1ecdc; border-left: 4px solid var(--act); }

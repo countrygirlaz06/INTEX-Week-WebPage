@@ -124,7 +124,7 @@ html{scroll-behavior:smooth}
 .hero-btns{display:flex;flex-wrap:wrap;gap:12px}
 @media (max-width:760px){
   .hero-copy{margin-left:0;padding-block:40px}
-  .hero.mission-hero .shade{background:linear-gradient(0deg,rgba(12,38,33,.92) 0%,rgba(12,38,33,.6) 55%,rgba(12,38,33,.2) 100%)}
+  .hero.mission-hero .shade{background:linear-gradient(0deg,rgba(12,38,33,.92) 0%,rgba(12,38,33,.82) 70%,rgba(12,38,33,.5) 100%)}
 }
 #what-we-do,#pillars{scroll-margin-top:var(--nav-h)}
 
@@ -260,7 +260,7 @@ img[src*="water-tank-family.jpg"]{object-position:center 65%}
 .acct h2{margin:0 0 22px}
 .acct-commit{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
 .acct-commit li{border-top:3px solid var(--brand);padding-top:18px;display:flex;flex-direction:column;gap:8px}
-.acct-num{font:600 14px/1 Lora,serif;letter-spacing:.08em;color:#b8892e}
+.acct-num{font:600 14px/1 Lora,serif;letter-spacing:.08em;color:#7d5a12}
 .acct-commit h3{font-size:21px;margin:0;display:flex;align-items:center;gap:9px}
 .acct-commit h3 svg{color:var(--brand);flex:none}
 .acct-commit p{margin:0;color:#33443f;font-size:15px;line-height:1.55}
@@ -273,7 +273,7 @@ img[src*="water-tank-family.jpg"]{object-position:center 65%}
 .acct-steps span{color:#33443f;font-size:15px;line-height:1.55}
 .acct-facts{background:#fffdf7;border:1px solid #e4dccb;border-radius:var(--r-card);padding:28px 30px}
 .acct-facts h2{font-size:22px;margin-bottom:14px}
-.acct-facts dl{margin:0;display:grid;grid-template-columns:auto 1fr;column-gap:22px}
+.acct-facts dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:22px}.acct-facts dd{min-width:0;overflow-wrap:anywhere}
 .acct-facts dt,.acct-facts dd{padding:11px 0;border-top:1px solid #ece5d5;margin:0;font-size:14.5px}
 .acct-facts dt{font-weight:600;color:var(--ink)}
 .acct-facts dd{color:#33443f}
@@ -284,7 +284,7 @@ img[src*="water-tank-family.jpg"]{object-position:center 65%}
 .acct-docs ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 26px}
 .acct-docs li{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--ink)}
 .acct-docs li svg{color:var(--brand)}
-@media (max-width:900px){.acct-commit,.acct-split{grid-template-columns:1fr}.acct-split{gap:36px}.acct-docs{padding:24px}}
+@media (max-width:900px){.acct-commit,.acct-split{grid-template-columns:minmax(0,1fr)}.acct-split{gap:36px}.acct-docs{padding:24px}}
 
 /* ---------- Impact Map: project cards and popups from approved field reports ---------- */
 .map-note{color:#4d5d57;font-size:.92rem;margin:4px 0 14px;max-width:70ch}
@@ -319,10 +319,12 @@ img[src*="water-tank-family.jpg"]{object-position:center 65%}
 .impact-map-wrap .impact-map-reset:hover{background:#1d5a4b;color:#fff}
 @media (max-width:520px){.impact-map-wrap .impact-map-reset{top:auto;bottom:28px;right:10px;font-size:.8rem;padding:7px 11px}}
 /* Map markers in pink so they stand out from the sea, the land and the site's greens. */
-.impact-map .map-pin-region strong,.impact-map .map-marker strong{background:#d9466f;color:#fff;border:2px solid #fff;box-shadow:0 0 0 1px #a8304f,0 2px 6px rgba(0,0,0,.3)}
+.impact-map .map-pin-region strong,.impact-map .map-marker strong{background:#c2365d;color:#fff;border:2px solid #fff;box-shadow:0 0 0 1px #a8304f,0 2px 6px rgba(0,0,0,.3)}
 .impact-map .map-pin-region.is-selected strong{background:#a8304f;color:#fff;box-shadow:0 0 0 3px #f2c879,0 2px 6px rgba(0,0,0,.3)}
 .impact-map .map-pin-project span{background:#d9466f;border:3px solid #fff;box-shadow:0 0 0 1px #a8304f,0 2px 5px rgba(0,0,0,.35)}
 /* No underlines anywhere on the Impact Map page; links show a color change instead. */
 .impact-map-wrap a,.impact-map-wrap a:hover,.impact-map-wrap .map-card h4 a:hover,.impact-map-wrap .map-marker span,.impact-map-wrap .map-pin-region span{text-decoration:none!important}
-.impact-map-wrap figcaption a,.impact-map .leaflet-popup-content a,.impact-map .leaflet-control-attribution a{color:#1f6b52;font-weight:600}
+.impact-map-wrap figcaption a,.impact-map .leaflet-popup-content a,.impact-map .leaflet-control-attribution a{color:#1f6b52;font-weight:600;text-decoration:underline!important}
 .impact-map-wrap figcaption a:hover,.impact-map .leaflet-popup-content a:hover,.impact-map-wrap .map-card h4 a:hover{color:#2c8a69}
+/* WCAG 1.4.3: even shade behind the hero text at mid widths, where the side gradient is too light. */
+@media (min-width:761px) and (max-width:1100px){.hero.mission-hero .shade{background:rgba(12,38,33,.8)}}

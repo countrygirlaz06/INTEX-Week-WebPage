@@ -1,6 +1,7 @@
 <%- include('partials/head') %>
 <%- include('partials/pagehead', { heading: 'Stories', lead: 'The families, students and workers SR&C works with, in their own words. Every story is shared with the consent of the person in it.' }) %>
 <section class="sec" aria-label="Stories">
+  <h2 class="vh">All stories</h2>
   <% if (stories.length) { %><%- include('partials/story-cards', { items: stories }) %>
   <% } else { %><p class="note">Stories will appear here soon.</p><% } %>
 </section>

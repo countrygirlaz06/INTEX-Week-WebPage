@@ -1,0 +1,70 @@
+<%- include('../partials/head', { page: 'admin' }) %>
+<div class="admin-shell"><%- include('_side') %><div class="admin-content">
+  <p class="admin-eyebrow">SR&amp;C / Donor communications</p>
+  <div class="admin-heading"><div><h1>Donor Update Draft</h1><p class="lead">Turn approved field entries and stories for a period into a draft update. Every figure comes from the field entries and links back to them. Nothing is sent: review, edit and copy the draft yourself.</p></div></div>
+
+  <form class="card admin-filters donor-range" method="get" action="/admin/donor-update">
+    <div><label for="donor-from">From</label><input id="donor-from" type="date" name="from" value="<%= range.from %>" required></div>
+    <div><label for="donor-to">To</label><input id="donor-to" type="date" name="to" value="<%= range.to %>" required></div>
+    <button class="btn ghost" type="submit">Show Figures</button>
+  </form>
+
+  <% if (error) { %><p class="crm-alert" role="alert"><%= error %></p><% } %>
+
+  <% if (data) { %>
+  <% if (data.figures.length) { %>
+  <form class="card admin-panel donor-generate" method="post" action="/admin/donor-update">
+    <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+    <input type="hidden" name="from" value="<%= range.from %>"><input type="hidden" name="to" value="<%= range.to %>">
+    <h2>AI Draft</h2>
+    <p class="hint">Sends the AI service only the figures below, project names and pillars, and the text of consented stories. No names of who gave consent, GPS, photos or staff details are sent. A person must review the draft before it goes to anyone.</p>
+    <% if (aiError) { %><p class="err-text" role="alert">AI drafting unavailable: <%= aiError %> Use the figures and stories below to write the update yourself.</p><% } %>
+    <button class="btn" type="submit"><%- icon('sparkles', 16) %> <%= draft ? 'Draft Again' : 'Draft with AI' %></button>
+  </form>
+  <% } %>
+
+  <% if (draft) { %>
+  <section class="card admin-panel donor-draft" id="draft" aria-labelledby="draft-heading">
+    <h2 id="draft-heading">Draft for Review</h2>
+    <p><strong>Subject:</strong> <%= draft.subject %></p>
+    <% if (draft.unverified) { %><p class="crm-alert" role="status"><strong>Check highlighted numbers.</strong> The AI wrote <%= draft.unverified %> number<%= draft.unverified === 1 ? '' : 's' %> that <%= draft.unverified === 1 ? 'is' : 'are' %> not linked to a field entry. Remove or verify <%= draft.unverified === 1 ? 'it' : 'them' %> before sending.</p><% } %>
+    <div class="donor-preview"><%- draft.html %></div>
+    <p class="hint">Figures link to the field entries they were calculated from.</p>
+    <label for="donor-text">Edit and copy</label>
+    <textarea id="donor-text" rows="14" data-donor-text><%= draft.subject %>
+
+<%= draft.plain %></textarea>
+    <div class="inquiry-form-actions"><button class="btn ghost" type="button" data-copy-donor hidden>Copy Text</button><span class="hint" data-copy-status role="status"></span></div>
+  </section>
+  <% } %>
+
+  <section class="card admin-panel donor-figures" aria-labelledby="figures-heading">
+    <h2 id="figures-heading">Figures for <%= dateLong(range.from) %> to <%= dateLong(range.to) %></h2>
+    <p class="hint">From <%= data.entryCount %> approved field entr<%= data.entryCount === 1 ? 'y' : 'ies' %> on published projects, by entry date. Entries whose story consent was withdrawn are left out.<% if (data.truncated) { %> Only the first <%= data.entryCount %> entries were used; choose a shorter period.<% } %></p>
+    <% if (!data.figures.length) { %><p class="admin-empty">No approved field entries in this period.</p><% } else { %>
+    <div class="tblwrap" tabindex="0" role="region" aria-label="Figures and their source entries"><table class="donor-figure-table">
+      <thead><tr><th scope="col">Ref</th><th scope="col">Figure</th><th scope="col">Value</th><th scope="col">Source entries</th></tr></thead>
+      <tbody>
+      <% data.figures.forEach(function (f) { %>
+        <tr id="figure-<%= f.id %>"><td><%= f.id %></td><td><%= f.label %></td><td><strong><%= f.value %></strong></td>
+          <td class="donor-sources"><% f.entries.forEach(function (id, i) { %><a href="/admin/field-entries/<%= id %>">#<%= id %></a><%= i < f.entries.length - 1 ? ', ' : '' %><% }) %></td></tr>
+      <% }) %>
+      </tbody>
+    </table></div>
+    <% } %>
+  </section>
+
+  <% if (data.stories.length) { %>
+  <section class="card admin-panel donor-stories" aria-labelledby="stories-heading">
+    <h2 id="stories-heading">Consented Stories</h2>
+    <ul>
+      <% data.stories.forEach(function (s) { %>
+      <li><p class="crm-note-meta"><strong><%= s.id %></strong> · <a href="/admin/field-entries/<%= s.entry_id %>">Entry #<%= s.entry_id %></a> · <%= s.project %> · <%= dateLong(s.entry_date) %></p><p class="admin-message"><%= s.text %></p></li>
+      <% }) %>
+    </ul>
+  </section>
+  <% } %>
+  <% } %>
+</div></div>
+<script src="/assets/js/donor-update.js" defer></script>
+<%- include('../partials/footer') %>

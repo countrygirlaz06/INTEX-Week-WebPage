@@ -18,7 +18,7 @@
           <button class="btn field-approve" type="submit" name="decision" value="approve" aria-label="Approve entry <%= entry.id %>">Approve</button>
           <button class="btn ghost field-reject" type="submit" name="decision" value="reject" aria-label="Reject entry <%= entry.id %>">Reject</button>
           <% } else { %>
-          <button class="btn ghost field-reopen" type="submit" name="decision" value="reopen" aria-label="Move entry <%= entry.id %> back to pending review">Reopen</button>
+          <button class="btn ghost field-reopen" type="submit" name="decision" value="reopen" aria-label="Reopen entry <%= entry.id %> (move back to pending review)">Reopen</button>
           <% } %>
         </form>
         <% } %>

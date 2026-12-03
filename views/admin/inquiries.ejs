@@ -27,6 +27,13 @@
       </p>
     <% } %>
 
+    <% if (typeof triageAccuracy !== 'undefined' && triageAccuracy) { %>
+      <p class="hint triage-accuracy" data-triage-accuracy>
+        <%- icon('sparkles', 14) %> <strong>AI triage suggestions accepted: <%= triageAccuracy.accepted %> of <%= triageAccuracy.reviewed %></strong> reviewed inquiries<% if (triageAccuracy.reviewed) { %>
+        (<%= Math.round(100 * triageAccuracy.accepted / triageAccuracy.reviewed) %>% unchanged). By field: type <%= triageAccuracy.type %>, pillars <%= triageAccuracy.pillars %>, value <%= triageAccuracy.value %>, spam <%= triageAccuracy.spam %>, owner <%= triageAccuracy.owner %> of <%= triageAccuracy.reviewed %><% } %>.
+      </p>
+    <% } %>
+
     <form class="card admin-filters crm-filters" method="get" action="/admin/inquiries">
       <div>
         <label for="inquiry-q">Search</label>

@@ -28,7 +28,7 @@
   <input type="hidden" name="submissionKey" value="<%= submissionKey %>">
   <% if (errors.form) { %><p class="err-text" role="alert"><%= errors.form %></p><% } %>
 
-  <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600">Amount (USD)</legend>
+  <fieldset style="border:0;padding:0;margin:0"<% if (errors.amount) { %> aria-describedby="err-amount"<% } %>><legend style="font-weight:600">Amount (USD)</legend>
     <div class="radios">
       <% presetAmounts.forEach(function (a) { %>
         <label><input type="radio" name="amount" value="<%= a %>" <%= values.amountChoice === String(a) ? 'checked' : '' %>><span>$<%= a %></span></label>
@@ -37,10 +37,10 @@
     </div>
     <div data-show-amount="other" style="max-width:240px">
       <label for="customAmount">Your amount</label>
-      <input id="customAmount" name="customAmount" type="text" inputmode="decimal" placeholder="$" maxlength="20" value="<%= values.customAmount %>">
+      <input id="customAmount" name="customAmount"<% if (errors.customAmount) { %> aria-invalid="true" aria-describedby="err-customAmount"<% } %> type="text" inputmode="decimal" placeholder="$" maxlength="20" value="<%= values.customAmount %>">
     </div>
-    <% if (errors.amount) { %><p class="err-text"><%= errors.amount %></p><% } %>
-    <% if (errors.customAmount) { %><p class="err-text"><%= errors.customAmount %></p><% } %>
+    <% if (errors.amount) { %><p class="err-text" id="err-amount" role="alert"><%= errors.amount %></p><% } %>
+    <% if (errors.customAmount) { %><p class="err-text" id="err-customAmount" role="alert"><%= errors.customAmount %></p><% } %>
   </fieldset>
 
   <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-top:16px">How often</legend>
@@ -61,36 +61,36 @@
 
   <h2 style="font-size:20px;margin:22px 0 4px">Your Details</h2>
   <div class="row3">
-    <div><label for="firstName">First name</label><input id="firstName" name="firstName" type="text" autocomplete="given-name" maxlength="60" value="<%= values.firstName %>"><% if (errors.firstName) { %><p class="err-text"><%= errors.firstName %></p><% } %></div>
-    <div><label for="middleName">Middle name (optional)</label><input id="middleName" name="middleName" type="text" autocomplete="additional-name" maxlength="60" value="<%= values.middleName %>"><% if (errors.middleName) { %><p class="err-text"><%= errors.middleName %></p><% } %></div>
-    <div><label for="lastName">Last name</label><input id="lastName" name="lastName" type="text" autocomplete="family-name" maxlength="60" value="<%= values.lastName %>"><% if (errors.lastName) { %><p class="err-text"><%= errors.lastName %></p><% } %></div>
+    <div><label for="firstName">First name<span class="vh"> (required)</span></label><input id="firstName" aria-required="true" name="firstName"<% if (errors.firstName) { %> aria-invalid="true" aria-describedby="err-firstName"<% } %> type="text" autocomplete="given-name" maxlength="60" value="<%= values.firstName %>"><% if (errors.firstName) { %><p class="err-text" id="err-firstName" role="alert"><%= errors.firstName %></p><% } %></div>
+    <div><label for="middleName">Middle name (optional)</label><input id="middleName" name="middleName"<% if (errors.middleName) { %> aria-invalid="true" aria-describedby="err-middleName"<% } %> type="text" autocomplete="additional-name" maxlength="60" value="<%= values.middleName %>"><% if (errors.middleName) { %><p class="err-text" id="err-middleName" role="alert"><%= errors.middleName %></p><% } %></div>
+    <div><label for="lastName">Last name<span class="vh"> (required)</span></label><input id="lastName" aria-required="true" name="lastName"<% if (errors.lastName) { %> aria-invalid="true" aria-describedby="err-lastName"<% } %> type="text" autocomplete="family-name" maxlength="60" value="<%= values.lastName %>"><% if (errors.lastName) { %><p class="err-text" id="err-lastName" role="alert"><%= errors.lastName %></p><% } %></div>
   </div>
   <div class="row2">
-    <div><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" maxlength="254" value="<%= values.email %>"><% if (errors.email) { %><p class="err-text"><%= errors.email %></p><% } %></div>
-    <div><label for="phone">Phone (optional)</label><input id="phone" name="phone" type="tel" autocomplete="tel" maxlength="40" value="<%= values.phone %>"><% if (errors.phone) { %><p class="err-text"><%= errors.phone %></p><% } %></div>
+    <div><label for="email">Email<span class="vh"> (required)</span></label><input id="email" aria-required="true" name="email"<% if (errors.email) { %> aria-invalid="true" aria-describedby="err-email"<% } %> type="email" autocomplete="email" maxlength="254" value="<%= values.email %>"><% if (errors.email) { %><p class="err-text" id="err-email" role="alert"><%= errors.email %></p><% } %></div>
+    <div><label for="phone">Phone (optional)</label><input id="phone" name="phone"<% if (errors.phone) { %> aria-invalid="true" aria-describedby="err-phone"<% } %> type="tel" autocomplete="tel" maxlength="40" value="<%= values.phone %>"><% if (errors.phone) { %><p class="err-text" id="err-phone" role="alert"><%= errors.phone %></p><% } %></div>
   </div>
   <div class="row2">
     <div><label for="country">Country (optional)</label>
       <select id="country" name="country"><option value="">Choose…</option>
         <% countries.forEach(function (c) { %><option <%= values.country === c ? 'selected' : '' %>><%= c %></option><% }) %>
       </select></div>
-    <div><label for="state">State / province (optional)</label><input id="state" name="state" type="text" autocomplete="address-level1" maxlength="120" value="<%= values.state %>"><% if (errors.state) { %><p class="err-text"><%= errors.state %></p><% } %></div>
+    <div><label for="state">State / province (optional)</label><input id="state" name="state"<% if (errors.state) { %> aria-invalid="true" aria-describedby="err-state"<% } %> type="text" autocomplete="address-level1" maxlength="120" value="<%= values.state %>"><% if (errors.state) { %><p class="err-text" id="err-state" role="alert"><%= errors.state %></p><% } %></div>
   </div>
   <div class="row2" data-show-country="Other">
-    <div><label for="otherCountry">Your country</label><input id="otherCountry" name="otherCountry" type="text" autocomplete="country-name" maxlength="120" value="<%= values.otherCountry %>"><% if (errors.otherCountry) { %><p class="err-text"><%= errors.otherCountry %></p><% } %></div>
+    <div><label for="otherCountry">Your country</label><input id="otherCountry" name="otherCountry"<% if (errors.otherCountry) { %> aria-invalid="true" aria-describedby="err-otherCountry"<% } %> type="text" autocomplete="country-name" maxlength="120" value="<%= values.otherCountry %>"><% if (errors.otherCountry) { %><p class="err-text" id="err-otherCountry" role="alert"><%= errors.otherCountry %></p><% } %></div>
   </div>
 
   <label for="note">Note (optional)</label>
-  <textarea id="note" name="note" rows="3" maxlength="500" placeholder="In honor of someone, a specific project, anything we should know"><%= values.note %></textarea>
-  <% if (errors.note) { %><p class="err-text"><%= errors.note %></p><% } %>
+  <textarea id="note" name="note"<% if (errors.note) { %> aria-invalid="true" aria-describedby="err-note"<% } %> rows="3" maxlength="500" placeholder="In honor of someone, a specific project, anything we should know"><%= values.note %></textarea>
+  <% if (errors.note) { %><p class="err-text" id="err-note" role="alert"><%= errors.note %></p><% } %>
 
   <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
 
   <div class="checks" style="margin-top:14px">
     <label><input type="checkbox" name="newsletter" value="yes" <%= values.newsletter ? 'checked' : '' %>> Send me occasional SR&amp;C updates</label>
-    <label><input type="checkbox" name="consent" value="yes" <%= values.consent ? 'checked' : '' %>> SR&amp;C may email me about this gift</label>
+    <label><input type="checkbox" name="consent" value="yes" aria-required="true"<% if (errors.consent) { %> aria-invalid="true" aria-describedby="err-consent"<% } %> <%= values.consent ? 'checked' : '' %>> SR&amp;C may email me about this gift</label>
   </div>
-  <% if (errors.consent) { %><p class="err-text"><%= errors.consent %></p><% } %>
+  <% if (errors.consent) { %><p class="err-text" id="err-consent" role="alert"><%= errors.consent %></p><% } %>
   <p class="note" style="margin:6px 0 0">How we use and protect your details: <a href="/privacy">Privacy Policy</a>.</p>
 
   <% if (stripeEnabled) { %>

@@ -19,7 +19,8 @@
 <a href="/admin/inquiries" class="<%= section === 'inquiries' ? 'on' : '' %>" <%- section === 'inquiries' ? 'aria-current="page"' : '' %>><%- icon('mail', 18) %> Inquiry CRM</a>
 <a href="/admin/site" class="<%= section === 'site' ? 'on' : '' %>" <%- section === 'site' ? 'aria-current="page"' : '' %>><%- icon('globe', 18) %> Site Content</a>
 <a href="/admin/calendar" class="<%= section === 'calendar' ? 'on' : '' %>" <%- section === 'calendar' ? 'aria-current="page"' : '' %>><%- icon('cal', 18) %> Calendar</a>
-<a href="/admin/donations" class="<%= section === 'donations' ? 'on' : '' %>" <%- section === 'donations' ? 'aria-current="page"' : '' %>><%- icon('heart', 18) %> Donations</a>
+<% if (typeof user !== 'undefined' && user && ['admin', 'editor'].includes(user.role_key)) { %><a href="/admin/donor-update" class="<%= section === 'donor-update' ? 'on' : '' %>" <%- section === 'donor-update' ? 'aria-current="page"' : '' %>><%- icon('sparkles', 18) %> Donor Update</a>
+<% } %><a href="/admin/donations" class="<%= section === 'donations' ? 'on' : '' %>" <%- section === 'donations' ? 'aria-current="page"' : '' %>><%- icon('heart', 18) %> Donations</a>
 <a href="/admin/field-entries" class="<%= section === 'field-entries' ? 'on' : '' %>" <%- section === 'field-entries' ? 'aria-current="page"' : '' %>><%- icon('book', 18) %> Field Entries</a>
 <a href="/admin/users" class="<%= section === 'users' ? 'on' : '' %>" <%- section === 'users' ? 'aria-current="page"' : '' %>><%- icon('users', 18) %> Users &amp; Roles</a>
 <a href="/admin/activity" class="<%= section === 'activity' ? 'on' : '' %>" <%- section === 'activity' ? 'aria-current="page"' : '' %>><%- icon('file', 18) %> Activity Log</a>

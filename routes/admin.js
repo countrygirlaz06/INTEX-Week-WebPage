@@ -12,10 +12,13 @@ const { withTransaction } = require('../lib/db');
 const dashboard = require('../lib/adminOverview');
 const crm = require('../lib/crm');
 const users = require('../lib/adminUsers');
+const mfa = require('../lib/mfa');
 const schedule = require('../lib/schedule');
-const { inquiryTypes, contact } = require('../site-content');
+const { inquiryTypes, contact, pillars: sitePillars } = require('../site-content');
+const pillarLabels = Object.fromEntries(sitePillars.map((p) => [p.key, p.label]));
 const { readInquiry, validateInquiry, regions } = require('../inquiries');
-const { createInquiryDrafter } = require('../lib/adminAi');
+const { createInquiryDrafter, createInquiryTriager, TRIAGE_PILLARS, TRIAGE_VALUES } = require('../lib/adminAi');
+const triage = require('../lib/inquiryTriage');
 const { claimReply, readReply, replyLimits, validReplyKey, validRecipient } = require('../lib/inquiryReplies');
 
 const INVITE_HOURS = 72;
@@ -23,7 +26,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PLEDGE_STATUSES = ['Pending', 'Received', 'Cancelled']; // must match donation_pledges.status in db/schema.sql
 
 module.exports = function adminRoutes({
-  pool, auth, csrf, draftInquiryReply = createInquiryDrafter(), inquiryMailer = mailer,
+  pool, auth, csrf, draftInquiryReply = createInquiryDrafter(), inquiryMailer = mailer, triageInquiry = createInquiryTriager(),
 }) {
   const router = Router();
   if (!pool) return router;
@@ -176,9 +179,18 @@ module.exports = function adminRoutes({
   const noteTakers = auth.requireRole('admin', 'editor');
   const canNote = (user) => ['admin', 'editor'].includes(user.role_key);
 
+  // AI triage accuracy (brief: overrides are logged to measure accuracy). Never breaks the page.
+  async function triageAccuracy() {
+    try { return await triage.accuracy(pool); } catch (error) {
+      console.error('Could not load triage accuracy', error.code || error.name);
+      return null;
+    }
+  }
+
   router.get('/admin/inquiries', viewers, async (req, res) => {
     const { filters, pillars } = await crmFilters(req.query);
     res.render('admin/inquiries', {
+      triageAccuracy: req.user.role_key === 'admin' ? await triageAccuracy() : null,
       page: 'admin', section: 'inquiries', title: 'Inquiry CRM | SR&C Admin',
       filters, statuses: dashboard.INQUIRY_STATUSES, inquiryTypes, pillars,
       ...(await dashboard.inquiryList(pool, filters, req.user.user_id)),
@@ -213,9 +225,15 @@ module.exports = function adminRoutes({
     const canEdit = req.user.role_key === 'admin';
     const id = inquiry.inquiry_id;
     const [notes, contacts, related] = await Promise.all([crm.notes(pool, id), crm.contacts(pool, id), crm.related(pool, id)]);
+    let aiTriage = null, triageError = false;
+    try { aiTriage = await triage.load(pool, id); } catch (error) {
+      console.error('Could not load inquiry triage', error.code || error.name);
+      triageError = true;
+    }
     return res.status(status).render('admin/inquiry', {
       page: 'admin', section: 'inquiries', title: 'Inquiry | SR&C Admin', inquiry,
       statuses: dashboard.INQUIRY_STATUSES, canEdit,
+      aiTriage, triageError, triagePillars: TRIAGE_PILLARS, triageValues: TRIAGE_VALUES, pillarLabels,
       owners: canEdit ? await dashboard.inquiryOwners(pool) : [],
       canReply: canEdit && inquiry.consent_to_contact && validRecipient(inquiry.email),
       canSendReply: canEdit && inquiryMailer.configured(),
@@ -405,20 +423,96 @@ module.exports = function adminRoutes({
         owner_id: { from: rows[0].old_owner, to: ownerId },
       });
     }
-    // A new owner (other than the admin making the change) gets an email.
-    if (ownerId && String(rows[0].old_owner ?? '') !== ownerRaw && ownerRaw !== String(req.user.user_id)) {
-      const { rows: info } = await pool.query(
-        `SELECT u.email, u.first_name, i.inquiry_type, concat_ws(' ', i.first_name, i.middle_name, i.last_name) AS contact_name
-           FROM srca.users u, srca.inquiries i WHERE u.user_id = $1 AND i.inquiry_id = $2`, [ownerId, id]);
-      if (info[0]) {
-        await mailer.notify(info[0].email, mailer.buildInquiryAssigned({
-          firstName: info[0].first_name, contactName: info[0].contact_name,
-          typeLabel: inquiryTypes[info[0].inquiry_type] || info[0].inquiry_type, inquiryId: id,
-        }));
-      }
-    }
+    if (String(rows[0].old_owner ?? '') !== ownerRaw) await notifyNewOwner(req, id, ownerId);
     const savedText = fromList ? 'Owner saved.' : 'Inquiry saved.';
     req.session.flash = { type: 'ok', text: changed ? savedText : 'No changes to save.' };
+    return res.redirect(back);
+  });
+
+  // A new owner (other than the admin making the change) gets an email.
+  async function notifyNewOwner(req, id, ownerId) {
+    if (!ownerId || String(ownerId) === String(req.user.user_id)) return;
+    const { rows: info } = await pool.query(
+      `SELECT u.email, u.first_name, i.inquiry_type, concat_ws(' ', i.first_name, i.middle_name, i.last_name) AS contact_name
+         FROM srca.users u, srca.inquiries i WHERE u.user_id = $1 AND i.inquiry_id = $2`, [ownerId, id]);
+    if (info[0]) {
+      await mailer.notify(info[0].email, mailer.buildInquiryAssigned({
+        firstName: info[0].first_name, contactName: info[0].contact_name,
+        typeLabel: inquiryTypes[info[0].inquiry_type] || info[0].inquiry_type, inquiryId: id,
+      }));
+    }
+  }
+
+  // ---- AI triage (brief: classify, flag spam, suggest an owner; staff override, overrides logged) ----
+  // Run (or re-run) triage now. A new suggestion replaces the old one and needs a fresh review.
+  router.post('/admin/inquiries/:id/triage/run', adminOnly, csrf.verify,
+    rateLimit({ windowMs: 5 * 60 * 1000, limit: 12, keyGenerator: req => String(req.user.user_id),
+      standardHeaders: 'draft-8', legacyHeaders: false,
+      handler: (req, res) => {
+        req.session.flash = { type: 'err', text: 'Please wait a few minutes before running triage again.' };
+        return res.redirect(`/admin/inquiries/${validRecordId(req.params.id) ? req.params.id : ''}`);
+      } }),
+    async (req, res) => {
+      const id = req.params.id;
+      if (!validRecordId(id) || !(await loadInquiry(id))) return missingInquiry(res);
+      let result;
+      try { result = await triage.runTriage(pool, id, triageInquiry); } catch (error) {
+        console.error('Could not store inquiry triage', error.code || error.name);
+        result = { error: 'AI triage could not be saved. Please try again.' };
+      }
+      await audit(pool, req, 'inquiry_triage_run', null, { inquiry_id: id, ok: !result.error });
+      req.session.flash = result.error ? { type: 'err', text: `AI triage unavailable: ${result.error}` } : { type: 'ok', text: 'AI triage updated. Review the suggestion below.' };
+      return res.redirect(`/admin/inquiries/${id}#triage`);
+    });
+
+  // Staff accept the AI suggestion or set their own values. Differences are logged as overrides,
+  // and the owner chosen here becomes the inquiry's owner.
+  router.post('/admin/inquiries/:id/triage', adminOnly, csrf.verify, async (req, res) => {
+    const id = req.params.id;
+    if (!validRecordId(id)) return missingInquiry(res);
+    const back = `/admin/inquiries/${id}#triage`;
+    const ownerIds = (await dashboard.inquiryOwners(pool)).map((o) => String(o.user_id));
+    let review;
+    if (req.body.accept === 'yes') {
+      const row = await triage.load(pool, id);
+      if (!row || row.status !== 'done') {
+        req.session.flash = { type: 'err', text: 'There is no AI suggestion to accept. Run triage first.' };
+        return res.redirect(back);
+      }
+      review = { values: { type: row.ai_type, pillars: row.ai_pillars, value: row.ai_value, spam: row.ai_spam,
+        owner_id: row.ai_owner_id && ownerIds.includes(String(row.ai_owner_id)) ? String(row.ai_owner_id) : null } };
+    } else {
+      review = triage.readReview(req.body, { types: Object.keys(inquiryTypes), pillars: TRIAGE_PILLARS, values: TRIAGE_VALUES, owners: ownerIds });
+    }
+    if (review.error) {
+      req.session.flash = { type: 'err', text: review.error };
+      return res.redirect(back);
+    }
+    const ownerId = review.values.owner_id;
+    const saved = await withTransaction(pool, async (client) => {
+      const result = await triage.saveReview(client, id, req.user.user_id, review.values);
+      if (!result) return null;
+      if (!ownerId) return { ...result, oldOwner: null, kept: true }; // no owner chosen: keep the current one
+      const { rows } = await client.query(`UPDATE srca.inquiries i SET owner_id = $2
+          FROM (SELECT owner_id FROM srca.inquiries WHERE inquiry_id = $1 FOR UPDATE) old
+         WHERE i.inquiry_id = $1 RETURNING old.owner_id AS old_owner`, [id, ownerId]);
+      return { ...result, oldOwner: rows[0]?.old_owner ?? null };
+    });
+    if (!saved) {
+      req.session.flash = { type: 'err', text: 'There is no AI suggestion to review. Run triage first.' };
+      return res.redirect(back);
+    }
+    await audit(pool, req, 'inquiry_triage_reviewed', ownerId, {
+      inquiry_id: id, accepted: !saved.overrides.length, overrides: saved.overrides,
+    });
+    const ownerChanged = !saved.kept && String(saved.oldOwner ?? '') !== String(ownerId);
+    if (ownerChanged) {
+      await audit(pool, req, 'inquiry_updated', ownerId, { inquiry_id: id, owner_id: { from: saved.oldOwner, to: ownerId }, via: 'triage' });
+      await notifyNewOwner(req, id, ownerId);
+    }
+    req.session.flash = { type: 'ok', text: saved.overrides.length
+      ? `Triage saved. Changed from the AI suggestion: ${saved.overrides.map((field) => triage.FIELD_LABELS[field]).join(', ')}.`
+      : 'Triage saved. AI suggestion accepted.' };
     return res.redirect(back);
   });
 
@@ -679,7 +773,8 @@ module.exports = function adminRoutes({
       page: 'admin', section: 'users', title: 'Users & Roles | SR&C Admin',
       ...data, filters, listQuery: users.queryString(filters), editUrl: users.editUrl,
       sorts: users.SORTS, statuses: users.STATUSES, roleKeys, ROLE_INFO, canEdit,
-      editingId: canEdit ? String(req.query.edit || '') : '', editForm: null, editError: '', ...extra,
+      editingId: canEdit ? String(req.query.edit || '') : '', editForm: null, editError: '',
+      mfaMode: mfa.mfaMode(), mfaCovers: mfa.roleCovered, ...extra,
     };
   }
 
@@ -738,6 +833,30 @@ module.exports = function adminRoutes({
     if (disable) await pool.query(`DELETE FROM srca.session WHERE (sess->>'userId')::bigint = $1`, [id]);
     await audit(pool, req, disable ? 'account_disabled' : 'account_enabled', id);
     req.session.flash = { type: 'ok', text: disable ? 'Account disabled.' : 'Account enabled.' };
+    return backToUsers(req, res);
+  });
+
+  // Turn someone's emailed sign-in code (MFA) on or off. Admins only, and never off for yourself:
+  // an admin weakening their own sign-in needs a second admin. See lib/mfa.js for the full rule.
+  router.post('/admin/users/:id/mfa', adminOnly, csrf.verify, async (req, res) => {
+    const id = String(req.params.id);
+    const want = req.body.mfa === 'on' ? true : req.body.mfa === 'off' ? false : null;
+    const account = await users.find(pool, id);
+    if (!account || want === null) {
+      req.session.flash = { type: 'err', text: 'That account or setting was not recognised.' };
+      return backToUsers(req, res);
+    }
+    if (!want && id === String(req.user.user_id)) {
+      req.session.flash = { type: 'err', text: 'You cannot turn off your own sign-in code. Ask another admin.' };
+      return backToUsers(req, res);
+    }
+    const { rows } = await pool.query(
+      `UPDATE srca.users u SET mfa_required = $2 FROM srca.users old
+        WHERE u.user_id = $1 AND old.user_id = u.user_id RETURNING old.mfa_required AS was`, [id, want],
+    );
+    const was = rows[0]?.was;
+    if (was !== want) await audit(pool, req, 'user_mfa_changed', id, { from: was, to: want });
+    req.session.flash = { type: 'ok', text: `Sign-in code ${want ? 'turned on' : 'turned off'} for ${account.full_name}.` };
     return backToUsers(req, res);
   });
 

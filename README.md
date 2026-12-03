@@ -85,7 +85,7 @@ The suite refuses databases with an existing `srca` schema. It creates the schem
 | Call cancelled | An admin cancels a booked call | The person who booked it |
 | Gift thank-you | Stripe confirms payment (webhook or thank-you page, whichever is first; sent once) | The donor |
 
-**Sign-in codes (MFA).** `MFA_EMAIL=staff` asks admin, editor, viewer and employee accounts for a 6-digit code after their password (`all` adds partners, funders and donors). Codes last 10 minutes, work once, are stored only as a hash in `auth_tokens` (purpose `mfa`), and a new code cancels the old one. Five wrong codes send the person back to the password step. Every code sent, wrong try and sign-in is in the activity log. It is off by default so a server without working email cannot lock staff out; turn it on after a test invite arrives.
+**Sign-in codes (MFA).** `MFA_EMAIL=staff` asks admin, editor, viewer and employee accounts for a 6-digit code after their password (`all` adds partners, funders and donors). Codes last 10 minutes, work once, are stored only as a hash in `auth_tokens` (purpose `mfa`), and a new code cancels the old one. Five wrong codes send the person back to the password step. Every code sent, wrong try and sign-in is in the activity log. Within the roles `MFA_EMAIL` covers, each account's `mfa_required` setting (on by default) decides: an admin can turn it off or on per person on Users & Roles (logged as `user_mfa_changed`), but never turn off their own. `MFA_EMAIL=off` turns codes off for everyone whatever that setting says. It is off by default so a server without working email cannot lock staff out; turn it on after a test invite arrives.
 
 ## Call scheduling
 
@@ -143,6 +143,84 @@ Open an inquiry as an admin and select **Reply by email** under **Contact & foll
 For the deployed app, choose **Sydney (ap-southeast-2)** in AWS. In Elastic Beanstalk, open **src-web-env → Configuration → Updates, monitoring, and logging → Edit → Environment properties**. Find `OPENAI_API_KEY` and note its secret ARN. If the property is missing, create a secret containing an OpenAI project API key in Secrets Manager, then add the Elastic Beanstalk property with **Source** set to **Secrets Manager** and **Value** set to the secret ARN. The instance role needs `secretsmanager:GetSecretValue` for that secret. Apply the configuration to load the value. [AWS environment secrets guide](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/AWSHowTo.secrets.env-vars.html)
 
 Set `SES_REGION` to the region that holds the verified SES identity and `MAIL_FROM` to a sender on that identity. The instance role signs SES requests and needs `ses:SendEmail`. In SES, check **Account dashboard** for production access so staff can reply to unverified inquiry addresses. After a send, the confirmation shows when Amazon SES accepted the reply. The Activity Log records the mail transport and stores the SES message ID when available. The recipient can confirm inbox delivery.
+
+## AI inquiry triage and donor updates
+
+Both features use the same OpenAI setup as the summary and reply drafts: the **OpenAI Responses API** with `OPENAI_MODEL` (default **`gpt-4.1-mini`**), structured JSON output, `store: false`, a 25-second timeout, and the server-side `OPENAI_API_KEY`. The AI only suggests or drafts. Staff review everything, and nothing an AI writes goes outside SR&C unless a person copies it into an email or newsletter.
+
+Before deploying, run the new tables on production. `db/schema.sql` is safe to re-run, or run just the `inquiry_triage` and `inquiry_triage_overrides` blocks:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/schema.sql
+```
+
+### Inquiry triage
+
+When the public inquiry form saves an inquiry, the server runs triage **after** saving it and sending the usual emails. The visitor's request never waits for triage or fails because of it. The AI suggests:
+
+- **Type**: one of the inquiry types.
+- **Pillars**: education, basic needs and/or job creation.
+- **Likely value**: high, medium or low, with a one-line reason.
+- **Spam flag**: with a reason.
+- **Owner**: chosen from active admin, editor and viewer accounts.
+
+The model's answer is checked against those allowed values, and the owner key it returns is mapped back to a real account on the server.
+
+On the inquiry page, the **AI Triage** panel shows the suggestion next to the staff decision. Admins can **Accept Suggestion**, open **Change** to set their own values, or use **Run Triage** / **Run Triage Again** (for older inquiries, or after an outage; at most 12 per admin per 5 minutes). The AI's suggestion (`ai_*`) and the staff decision (`staff_*`) are stored separately in `srca.inquiry_triage`. Each value staff set differently from the suggestion goes into `srca.inquiry_triage_overrides`, and the Activity Log records `inquiry_triage_run` and `inquiry_triage_reviewed` (including the overridden fields). Choosing an owner in triage assigns the inquiry to that person, using the same email notice as **Owner & Status**. Choosing no owner keeps the current one. For admins, Inquiry CRM shows **AI triage suggestions accepted: X of Y** reviewed inquiries, with a per-field breakdown. A new run of triage replaces the old suggestion and needs a fresh review.
+
+**Sent to OpenAI:**
+
+- The type and pillars the person chose, and the support they offered.
+- Organization, role, country, giving range and university program.
+- Up to 1,500 characters of the message.
+- For each possible owner: first name, role, number of open inquiries, and the inquiry types they usually own.
+
+**Not sent:** the person's name, email, phone or region; staff last names or emails; notes; contacts; any field data or photos. The message is free text, so it can still contain whatever the sender typed.
+
+**When the AI is unavailable** (no key, an outage, quota, timeout or an invalid answer), the inquiry is saved and emailed as normal. Triage is stored as unavailable, and the panel says **AI triage unavailable** with the reason. Staff classify and assign the inquiry by hand, and can press **Run Triage** later.
+
+**Accuracy test:** `scripts/triage-eval-samples.js` holds 34 realistic, made-up inquiries with the labels staff would expect, covering every type and pillar and including 7 spam or prompt-injection messages. `OPENAI_API_KEY=... npm run eval:triage` runs each one through the same prompt and validation the app uses. It prints accuracy per field (type, pillars, value, spam, owner) and spam catches and false alarms, then writes `docs/ai-triage-eval.md`. Use `--limit=5` for a quick check or `--no-write` to only print. Without a key, it only checks the sample set. One full run is 34 small requests, about US$0.03.
+
+### Donor update drafts
+
+**Donor Update** in the staff navigation (`/admin/donor-update`, admins and editors) works on a chosen period, which defaults to last month and can be up to 366 days. The server gathers field entries in that period that meet all of these conditions:
+
+- The entry is **Approved**.
+- Its project is published.
+- Story consent hasn't been withdrawn.
+
+From those entries, the server computes the figures itself:
+
+- Reports.
+- Projects.
+- People served.
+- Site visits.
+- People employed, from each business's latest report.
+- Hours worked.
+- Business revenue in SBD.
+
+Each figure is calculated overall and per project. The **Figures** table lists every figure with links to each source entry (`/admin/field-entries/:id`). Consented stories are listed with links to their entries.
+
+**Draft with AI** sends only the figures, by reference ID (`F1`, `F2`, …), plus project names and pillars and up to 8 consented story texts (`S1`, …). The model must cite figures as `[F3]` and never write numbers itself. The server rejects any unknown reference and substitutes its own computed value, so the model cannot invent a figure. In the preview, every figure links to its source entries. A number the model typed anyway is highlighted as **not linked to a source** for staff to check. Staff edit the plain-text version in the text box and **Copy Text**. Nothing is stored or sent, and the Activity Log records `donor_update_drafted` (period and counts only).
+
+**Sent to OpenAI:** the period dates, figure labels and values, project names and pillars, and the text of stories whose consent is on record and not withdrawn. Story text can include a first name if it is part of the consented story.
+
+**Not sent:** the names of who gave consent, entry IDs, GPS, photos, notes, pending, rejected or withdrawn entries, unpublished projects, and staff names or emails.
+
+**When the AI is unavailable**, the page says **AI drafting unavailable** and still shows every figure and story with its source links, so staff can write the update themselves.
+
+### Monthly cost estimate (gpt-4.1-mini)
+
+At **US$0.40 per million input tokens and US$1.60 per million output tokens** (gpt-4.1-mini list price at the time of writing; confirm current prices on [OpenAI's pricing page](https://openai.com/api/pricing/)), SR&C's volume is about 100 inquiries a month plus a few donor updates:
+
+| Feature | Volume / month | Tokens per call (in / out) | Cost |
+| --- | --- | --- | --- |
+| Inquiry triage | 100 inquiries + ~50% re-runs = 150 | ~1,500 / ~150 | 150 × (1,500 × $0.40 + 150 × $1.60) / 1M ≈ **$0.13** |
+| Donor update drafts | 4 drafts (including re-drafts) | ~4,000 / ~800 | 4 × (4,000 × $0.40 + 800 × $1.60) / 1M ≈ **$0.01** |
+| Reply drafts (existing) | 100 | ~1,000 / ~400 | 100 × (400 + 640) / 1M ≈ **$0.10** |
+| Summaries and searches (existing) | ~300 | ~6,000 / ~300 | 300 × (2,400 + 480) / 1M ≈ **$0.86** |
+
+That totals about **US$1.10 a month**. Set a small monthly budget limit (for example US$5) on the OpenAI project, so a spike or misuse can't run up a bill. If the limit is hit, the app treats it like any other outage: triage is marked unavailable, and the donor update shows its figures without a draft.
 
 ## Impact Map
 

@@ -82,6 +82,84 @@
     </section>
   </div>
 
+  <%
+    const t = aiTriage && aiTriage.status === 'done' ? aiTriage : null;
+    const typeText = (v) => v ? (inquiryTypes[v] || v) : '—';
+    const pillarText = (list) => list && list.length ? list.map((k) => pillarLabels[k] || k).join(', ') : 'None clear';
+    const valueText = (v) => v ? v.charAt(0).toUpperCase() + v.slice(1) : '—';
+    const spamText = (v) => v === true ? 'Yes, likely spam' : v === false ? 'No' : '—';
+    const reviewed = t && t.reviewed_at;
+  %>
+  <section class="card admin-panel inquiry-triage" id="triage" aria-labelledby="triage-heading">
+    <div class="triage-head"><h2 id="triage-heading"><%- icon('sparkles', 18) %> AI Triage</h2>
+      <% if (t) { %><span class="tag <%= reviewed ? '' : 'pend' %>"><%= reviewed ? 'Reviewed' : 'Awaiting review' %></span><% if (t.ai_spam) { %> <span class="tag crm-overdue">AI: likely spam</span><% } %><% } %>
+    </div>
+    <% if (!t) { %>
+      <p class="triage-unavailable"><strong><%= aiTriage || triageError ? 'AI triage unavailable.' : 'No AI triage yet.' %></strong>
+        <% if (aiTriage && aiTriage.ai_error) { %><%= aiTriage.ai_error %><% } %>
+        Staff can classify and assign this inquiry as usual.</p>
+    <% } else { %>
+      <div class="tblwrap" tabindex="0" role="region" aria-label="AI triage suggestion"><table class="triage-table">
+        <thead><tr><th scope="col">Field</th><th scope="col">AI suggestion</th><th scope="col">Staff decision</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Type</th><td><%= typeText(t.ai_type) %></td><td><%= reviewed ? typeText(t.staff_type) : '—' %></td></tr>
+          <tr><th scope="row">Pillars</th><td><%= pillarText(t.ai_pillars) %></td><td><%= reviewed ? pillarText(t.staff_pillars) : '—' %></td></tr>
+          <tr><th scope="row">Likely value</th><td><%= valueText(t.ai_value) %><% if (t.ai_value_reason) { %><span class="hint triage-reason"><%= t.ai_value_reason %></span><% } %></td><td><%= reviewed ? valueText(t.staff_value) : '—' %></td></tr>
+          <tr><th scope="row">Spam</th><td><%= spamText(t.ai_spam) %><% if (t.ai_spam_reason) { %><span class="hint triage-reason"><%= t.ai_spam_reason %></span><% } %></td><td><%= reviewed ? spamText(t.staff_spam) : '—' %></td></tr>
+          <tr><th scope="row">Owner</th><td><%= t.ai_owner || 'No suggestion' %><% if (t.ai_owner_reason) { %><span class="hint triage-reason"><%= t.ai_owner_reason %></span><% } %></td><td><%= reviewed ? (t.staff_owner || 'Kept current owner') : '—' %></td></tr>
+        </tbody>
+      </table></div>
+      <p class="hint">Suggested <%= adminWhen(t.triaged_at) %><%= t.ai_model ? ` by ${t.ai_model}` : '' %> from the inquiry’s answers and message only (no name, email or phone).<% if (reviewed) { %> Reviewed by <%= t.reviewer || 'a former staff member' %>, <%= adminWhen(t.reviewed_at) %>.<% } %></p>
+    <% } %>
+    <% if (canEdit) { %>
+    <div class="triage-actions">
+      <% if (t) { %>
+      <form method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>/triage">
+        <input type="hidden" name="_csrf" value="<%= csrfToken() %>"><input type="hidden" name="accept" value="yes">
+        <button class="btn" type="submit"><%- icon('check', 16) %> Accept Suggestion</button>
+      </form>
+      <% } %>
+      <form method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>/triage/run">
+        <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+        <button class="btn ghost" type="submit"><%- icon('refresh', 16) %> <%= t ? 'Run Triage Again' : 'Run Triage' %></button>
+      </form>
+    </div>
+    <% if (t) { %>
+    <details class="triage-change">
+      <summary class="btn ghost disclosure-button">Change</summary>
+      <form class="inquiry-edit" method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>/triage">
+        <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+        <% const cur = reviewed ? { type: t.staff_type, pillars: t.staff_pillars || [], value: t.staff_value, spam: t.staff_spam, owner: t.staff_owner_id } : { type: t.ai_type, pillars: t.ai_pillars || [], value: t.ai_value, spam: t.ai_spam, owner: t.ai_owner_id }; %>
+        <label>Type
+          <select name="type"><% Object.entries(inquiryTypes).forEach(function ([key, label]) { %><option value="<%= key %>" <%= cur.type === key ? 'selected' : '' %>><%= label %></option><% }) %></select>
+        </label>
+        <fieldset class="triage-pillars"><legend>Pillars</legend>
+          <% triagePillars.forEach(function (key) { %><label class="admin-checkbox"><input type="checkbox" name="pillars" value="<%= key %>" <%= cur.pillars.includes(key) ? 'checked' : '' %>> <%= pillarLabels[key] || key %></label><% }) %>
+        </fieldset>
+        <label>Likely value
+          <select name="value"><% triageValues.forEach(function (v) { %><option value="<%= v %>" <%= cur.value === v ? 'selected' : '' %>><%= valueText(v) %></option><% }) %></select>
+        </label>
+        <fieldset class="triage-pillars"><legend>Spam</legend>
+          <label class="admin-checkbox"><input type="radio" name="spam" value="no" <%= cur.spam ? '' : 'checked' %>> Not spam</label>
+          <label class="admin-checkbox"><input type="radio" name="spam" value="yes" <%= cur.spam ? 'checked' : '' %>> Spam</label>
+        </fieldset>
+        <label>Owner
+          <select name="owner_id">
+            <option value="">No owner (keep current: <%= inquiry.owner || 'Unassigned' %>)</option>
+            <% owners.forEach(function (o) { %><option value="<%= o.user_id %>" <%= String(cur.owner) === String(o.user_id) ? 'selected' : '' %>><%= o.full_name %></option><% }) %>
+          </select>
+        </label>
+        <p class="hint">Values that differ from the AI’s suggestion are logged as overrides to measure its accuracy. Choosing an owner assigns the inquiry to them.</p>
+        <div class="inquiry-form-actions">
+          <button class="btn" type="submit">Save Triage</button>
+          <a class="btn ghost" href="/admin/inquiries/<%= inquiry.inquiry_id %>#triage" data-cancel-inquiry-edit>Cancel</a>
+        </div>
+      </form>
+    </details>
+    <% } %>
+    <% } %>
+  </section>
+
   <div class="admin-columns crm-extra">
     <section class="card admin-panel" id="notes" aria-labelledby="notes-heading">
       <h2 id="notes-heading">Notes <span class="field-count"><%= notes.length %></span></h2>

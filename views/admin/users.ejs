@@ -16,9 +16,10 @@
   <section class="card admin-panel" aria-labelledby="accounts-heading">
     <div class="admin-heading"><h2 id="accounts-heading">Accounts</h2><span class="hint">Showing <span data-account-count><%= accounts.length %></span> of <%= totalAccounts %> accounts</span></div>
     <p class="hint">Recent shows newest accounts first. Times are shown in Solomon Islands time.</p>
+    <% if (canEdit) { %><p class="hint" id="mfa-help">Sign-in code (MFA): when On, the person must enter a code emailed to them after their password. Admins cannot turn off their own.<% if (mfaMode === 'off') { %> Codes are currently switched off for the whole site (MFA_EMAIL=off), so these settings apply once that is turned on.<% } %></p><% } %>
     <p class="admin-empty" data-account-empty <%= accounts.length ? 'hidden' : '' %>>No accounts match these filters. <a href="/admin/users">Clear Filters</a>.</p>
     <div class="tblwrap" tabindex="0" role="region" aria-label="Accounts table" data-account-table <%= accounts.length ? '' : 'hidden' %>><table class="users-table <%= canEdit ? '' : 'read-only' %>">
-      <thead><tr><% if (canEdit) { %><th scope="col"><span class="sr-only">Disable or enable</span></th><% } %><th scope="col">Full name</th><th scope="col">Email</th><th scope="col">Account type</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col">Last login</th><% if (canEdit) { %><th scope="col" class="user-row-actions">Actions</th><% } %></tr></thead>
+      <thead><tr><% if (canEdit) { %><th scope="col"><span class="sr-only">Disable or enable</span></th><% } %><th scope="col">Full name</th><th scope="col">Email</th><th scope="col">Account type</th><th scope="col">Status</th><% if (canEdit) { %><th scope="col">Sign-in code (MFA)</th><% } %><th scope="col">Created</th><th scope="col">Last login</th><% if (canEdit) { %><th scope="col" class="user-row-actions">Actions</th><% } %></tr></thead>
       <tbody><% accounts.forEach(function (a) {
         const isSelf = String(a.user_id) === String(user.user_id);
         const editing = canEdit && String(a.user_id) === editingId;
@@ -34,6 +35,14 @@
         <td data-label="Email"><span data-display-email <%= editing ? 'hidden' : '' %>><%= a.email %></span><% if (a.phone) { %><small class="admin-subtext"><%= a.phone %></small><% } %><% if (canEdit) { %><input class="account-edit-field" data-edit-email form="<%= formId %>" name="email" type="email" maxlength="254" required value="<%= values.email %>" aria-label="Email for <%= a.full_name %>" <%= editing ? '' : 'hidden disabled' %>><% } %></td>
         <td data-label="Account type"><span data-display-role <%= editing ? 'hidden' : '' %>><%= a.label %></span><% if (canEdit) { %><select class="account-edit-field" data-edit-role <%= isSelf ? 'data-locked' : '' %> form="<%= formId %>" name="role_key" aria-label="Account type for <%= a.full_name %>" <%= editing ? '' : 'hidden' %> <%= !editing || isSelf ? 'disabled' : '' %> title="<%= isSelf ? 'Ask another admin to change your account type' : 'Account type' %>"><% roleKeys.forEach(function (k) { %><option value="<%= k %>" <%= (isSelf ? a.role_key : values.role_key) === k ? 'selected' : '' %>><%= ROLE_INFO[k].label %></option><% }) %></select><% } %></td>
         <td data-label="Status"><span class="tag <%= a.status === 'active' ? '' : 'pend' %>"><%= a.status.charAt(0).toUpperCase() + a.status.slice(1) %></span></td>
+        <% if (canEdit) { const mfaOn = a.mfa_required !== false; const lockedOn = isSelf && mfaOn; %><td data-label="Sign-in code (MFA)" class="user-mfa">
+          <form method="post" action="/admin/users/<%= a.user_id %>/mfa" <% if (mfaOn) { %>data-confirm="Turn off the emailed sign-in code for <%= a.full_name %>? They will sign in with only their password."<% } %>>
+            <input type="hidden" name="_csrf" value="<%= csrfToken() %>"><%- include('_user-filter-fields') %>
+            <input type="hidden" name="mfa" value="<%= mfaOn ? 'off' : 'on' %>">
+            <button class="mfa-switch" type="submit" role="switch" aria-checked="<%= mfaOn %>" aria-label="Email sign-in code for <%= a.full_name %>" <% if (lockedOn) { %>disabled aria-describedby="mfa-note-<%= a.user_id %>"<% } %> title="<%= lockedOn ? 'You cannot turn off your own sign-in code' : (mfaOn ? 'Turn off' : 'Turn on') %>"><span class="mfa-track" aria-hidden="true"></span><span><%= mfaOn ? 'On' : 'Off' %></span></button>
+          </form>
+          <% if (lockedOn) { %><small class="admin-subtext" id="mfa-note-<%= a.user_id %>">You can't turn off your own. Ask another admin.</small><% } else if (!mfaCovers(a.role_key, mfaMode)) { %><small class="admin-subtext"><%= mfaMode === 'off' ? 'Not asked while codes are off site-wide' : 'Not asked for this account type' %></small><% } %>
+        </td><% } %>
         <td data-label="Created"><%= adminWhen(a.created_at) %></td><td data-label="Last login"><%= a.last_login_at ? adminWhen(a.last_login_at) : 'Never' %></td>
         <% if (canEdit) { %><td class="user-row-actions">
           <a class="btn ghost user-manage" data-account-manage href="<%= editUrl(filters, a.user_id) %>" aria-label="Manage <%= a.full_name %>" <%= editing ? 'hidden' : '' %>>Manage</a>
@@ -46,10 +55,10 @@
           </form>
         </td><% } %>
       </tr>
-      <% if (canEdit) { %><tr class="account-row-error" id="account-error-<%= a.user_id %>" <%= editing && editError ? '' : 'hidden' %>><td colspan="8"><p role="alert"><%= editing ? editError : '' %></p><p class="hint" data-current-record <%= editing && editError ? '' : 'hidden' %>>Current saved email: <%= a.email %> · Account type: <%= a.label %></p></td></tr><% } %>
+      <% if (canEdit) { %><tr class="account-row-error" id="account-error-<%= a.user_id %>" <%= editing && editError ? '' : 'hidden' %>><td colspan="9"><p role="alert"><%= editing ? editError : '' %></p><p class="hint" data-current-record <%= editing && editError ? '' : 'hidden' %>>Current saved email: <%= a.email %> · Account type: <%= a.label %></p></td></tr><% } %>
       <% }) %></tbody>
     </table></div>
   </section>
 </div></div>
-<script src="/assets/js/admin.js" defer></script>
+<script src="/assets/js/admin.js" defer></script><% if (canEdit) { %><script src="/assets/js/confirm-submit.js" defer></script><% } %>
 <%- include('../partials/footer') %>
