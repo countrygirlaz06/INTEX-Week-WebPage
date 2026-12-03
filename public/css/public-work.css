@@ -142,8 +142,8 @@
 }
 .view-controls button[aria-pressed="true"] {
   color: #fff;
-  background: #1d4a42;
-  border-color: #1d4a42;
+  background: #123f35;
+  border-color: #123f35;
   text-decoration: underline;
   text-underline-offset: 4px;
 }
