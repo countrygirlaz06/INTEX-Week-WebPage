@@ -15,6 +15,11 @@
   document.querySelectorAll('[data-map-caption-fallback]').forEach(function (el) { el.hidden = true; });
 
   var COUNTRY = L.latLngBounds([-11.9, 155.5], [-6.4, 167.1]); // Shortland Is. to Santa Cruz Is.
+  // On phones the whole country is too small to tell the markers apart, so the starting (and
+  // 'Show All') view frames the areas that have projects instead.
+  var HOME = window.matchMedia('(max-width: 700px)').matches && regions.length
+    ? L.latLngBounds(regions.map(function (a) { return [a.lat, a.lng]; })).pad(0.35)
+    : COUNTRY;
   var PROJECT_ZOOM = 9; // at this zoom and closer, show each project area instead of island totals
 
   var map = L.map(live.querySelector('.impact-map-canvas'), {
@@ -25,7 +30,7 @@
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   }).addTo(map);
-  map.fitBounds(COUNTRY);
+  map.fitBounds(HOME);
   map.on('click focus', function () { map.scrollWheelZoom.enable(); });
   map.getContainer().addEventListener('mouseleave', function () { map.scrollWheelZoom.disable(); });
 
@@ -43,7 +48,7 @@
       keyboard: true,
       title: area.name + ': ' + count + ' published ' + (count === 1 ? 'project' : 'projects'),
       icon: L.divIcon({
-        className: 'map-pin-region',
+        className: 'map-pin-region' + (area.labelLeft ? ' label-left' : ''),
         html: '<strong>' + count + '</strong><span>' + esc(area.name) + '</span>',
         iconSize: null, iconAnchor: [17, 17],
       }),
@@ -91,7 +96,7 @@
 
   function flyTo(key) {
     var bounds = key === 'all' ? null : boundsFor(key);
-    if (!bounds) { map.flyToBounds(COUNTRY, { duration: 0.8 }); return; }
+    if (!bounds) { map.flyToBounds(HOME, { duration: 0.8 }); return; }
     map.flyToBounds(bounds.pad(0.4), { maxZoom: 11, duration: 0.8 });
   }
 

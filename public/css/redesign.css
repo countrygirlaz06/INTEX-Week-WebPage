@@ -340,6 +340,10 @@ img[src*="water-tank-family.jpg"]{object-position:center 65%}
 /* Map markers in pink so they stand out from the sea, the land and the site's greens. */
 .impact-map .map-pin-region strong,.impact-map .map-marker strong{background:#c2365d;color:#fff;border:2px solid #fff;box-shadow:0 0 0 1px #a8304f,0 2px 6px rgba(0,0,0,.3)}
 .impact-map .map-pin-region.is-selected strong{background:#a8304f;color:#fff;box-shadow:0 0 0 3px #f2c879,0 2px 6px rgba(0,0,0,.3)}
+/* Honiara's label sits to the left of its marker so it doesn't run into Guadalcanal's. */
+.impact-map .map-pin-region.label-left{width:34px!important}
+.impact-map .map-pin-region.label-left span{position:absolute;right:calc(100% + 5px);top:50%;transform:translateY(-50%)}
+.impact-map .map-marker.label-left{flex-direction:row-reverse;transform:translate(calc(-100% + 17px),-50%)}
 .impact-map .map-pin-project span{background:#d9466f;border:3px solid #fff;box-shadow:0 0 0 1px #a8304f,0 2px 5px rgba(0,0,0,.35)}
 /* No underlines anywhere on the Impact Map page; links show a color change instead. */
 .impact-map-wrap a,.impact-map-wrap a:hover,.impact-map-wrap .map-card h4 a:hover,.impact-map-wrap .map-marker span,.impact-map-wrap .map-pin-region span{text-decoration:none!important}
