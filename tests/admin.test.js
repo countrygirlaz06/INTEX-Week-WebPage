@@ -743,6 +743,26 @@ test('Resend invite shows only for invited accounts, and the server refuses it f
   } finally { await db.query('ROLLBACK TO SAVEPOINT resend_invite'); }
 });
 
+test('admins can delete an inquiry with everything attached; editors cannot', async () => {
+  await db.query('SAVEPOINT delete_inquiry');
+  try {
+    const post = (path, role) => request(path, role, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: '_csrf=test-session-token',
+    });
+    const id = (await db.query('SELECT min(inquiry_id) AS id FROM srca.inquiries')).rows[0].id;
+    await db.query("INSERT INTO srca.inquiry_notes (inquiry_id, author_id, body) VALUES ($1, 1, 'note')", [id]);
+    assert.equal((await post(`/admin/inquiries/${id}/delete`, 'editor')).status, 403);
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM srca.inquiries WHERE inquiry_id = $1', [id])).rows[0].n, 1, 'editor refused');
+    const res = await post(`/admin/inquiries/${id}/delete`, 'admin');
+    assert.equal(res.status, 302);
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM srca.inquiries WHERE inquiry_id = $1', [id])).rows[0].n, 0);
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM srca.inquiry_notes WHERE inquiry_id = $1', [id])).rows[0].n, 0, 'notes cascade');
+    const log = (await db.query("SELECT detail FROM srca.audit_log WHERE action = 'inquiry_deleted' ORDER BY audit_id DESC LIMIT 1")).rows[0];
+    assert.ok(log && !JSON.stringify(log.detail).includes('@'), 'logged without contact details');
+    assert.equal((await post('/admin/inquiries/999999/delete', 'admin')).status, 404);
+  } finally { await db.query('ROLLBACK TO SAVEPOINT delete_inquiry'); }
+});
+
 test('empty database renders useful overview and queue empty states', async () => {
   await db.query('SAVEPOINT empty_state');
   try {
