@@ -40,8 +40,16 @@
   </div>
 </section>
 
-<section class="sec work-section" aria-labelledby="involved-title">
+<section class="gi-band" aria-labelledby="involved-title">
   <h2 id="involved-title">Get Involved</h2>
-  <%- include('partials/getinvolved') %>
+  <div class="gi-cols">
+  <% audiences.forEach(function (a) { %>
+    <div class="gi-col">
+      <h3><span class="gi-ico"><%- icon(a.icon, 22) %></span><%= a.label %></h3>
+      <p><%= a.short %></p>
+      <a class="btn" href="<%= a.href %>"><%= a.action %> <%- icon('arrow', 16) %></a>
+    </div>
+  <% }) %>
+  </div>
 </section>
 <%- include('partials/footer') %>

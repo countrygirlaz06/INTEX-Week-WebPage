@@ -1,7 +1,7 @@
 <%- include('partials/head') %>
 <%- include('partials/pagehead', { heading: project.name, lead: project.summary, parentLink: pillar ? { href: '/our-work/' + pillar.key, label: pillar.label } : { href: '/our-work', label: 'Our work' } }) %>
 <section class="sec project-profile" aria-labelledby="project-overview">
-  <img class="project-profile-image" src="/assets/images/<%= project.image %>" alt="">
+  <img class="project-profile-image" src="/assets/images/<%= detailImage.src %>" alt="<%= detailImage.alt %>">
   <div>
     <h2 id="project-overview">What This Project Does</h2>
     <p><%= project.body %></p>
@@ -14,10 +14,10 @@
 </section>
 <% if (project.slug === 'water-shelter') { %>
 <section class="sec work-section" aria-labelledby="field-photos-heading">
-  <h2 id="field-photos-heading">Water Tanks in the Community</h2>
+  <h2 id="field-photos-heading">Home Repairs: Before and After</h2>
   <div class="g2 project-photos">
-    <img src="/assets/images/tank-lift-crew.jpg" alt="An SR&amp;C crew carrying a new water tank up a hillside" loading="lazy">
-    <img src="/assets/images/water-tank-children.jpg" alt="Children and families gathered around a new water tank" loading="lazy">
+    <img src="/assets/images/home-repair-before.jpg" alt="A family's damaged tin shelter before SR&amp;C repairs" loading="lazy">
+    <img src="/assets/images/home-repair-after.jpg" alt="The same family's rebuilt home after SR&amp;C repairs" loading="lazy">
   </div>
 </section>
 <% } %>
