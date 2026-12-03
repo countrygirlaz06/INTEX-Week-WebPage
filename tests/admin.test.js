@@ -161,7 +161,8 @@ test('inquiry drafts are admin-only and use minimal inquiry context', async () =
   assert.match(result.body, /^Hello <script>Contact<\/script>,/);
   assert.match(result.body, /tuition, school supplies and mentoring/);
   assert.deepEqual(Object.keys(draftInput).sort(), ['interests', 'message', 'programs', 'type']);
-  assert.match(draftInput.programs.find(program => program.label === 'Education').description, /Tuition, uniforms, books and mentoring/);
+  const education = require('../site-content').pillars.find(pillar => pillar.key === 'education');
+  assert.equal(draftInput.programs.find(program => program.label === education.label).description, education.text);
   assert.ok(!JSON.stringify(draftInput).includes('contact@example.test'));
   assert.equal(sentReplies.length, 0);
 });
