@@ -13,6 +13,8 @@
 // =====================================================================
 
 const { nameMatchesSql } = require('../lib/names');
+const { withTransaction } = require('../lib/db');
+const photoStorage = require('../lib/photoStorage');
 
 // the columns a phone is allowed to change when editing an entry. type,
 // GPS, photos, consent and who/when it was recorded stay as recorded.
@@ -228,18 +230,30 @@ function createFieldStore(pool) {
   // the next photo_num within that entry.
   async function addPhoto(row) {
     if (pool) {
-      const { rowCount } = await pool.query(
+      const insert = (db, key) => db.query(
         `INSERT INTO srca.field_photos
-           (client_id, entry_id, photo_num, file_name, consent_by, consent_at, shows_children, guardian_consent, bytes)
+           (client_id, entry_id, photo_num, file_name, consent_by, consent_at, shows_children, guardian_consent, bytes, s3_key, s3_byte_size)
          SELECT $1, e.entry_id,
                 COALESCE((SELECT max(f.photo_num) FROM srca.field_photos f WHERE f.entry_id = e.entry_id), 0) + 1,
-                $3, $4, $5, $6, $7, $8
+                $3, $4, $5, $6, $7, $8, $9, $10
            FROM srca.field_entries e WHERE e.client_id = $2
          ON CONFLICT (client_id) DO NOTHING`,
         [row.client_id, row.entry_client_id, row.file_name, row.consent_by, row.consent_at,
-          row.shows_children, row.guardian_consent, row.bytes],
+          row.shows_children, row.guardian_consent, key ? null : row.bytes, key, key ? row.bytes.length : null],
       );
-      return { duplicate: rowCount === 0 };
+      if (!photoStorage.writesEnabled()) {
+        const { rowCount } = await insert(pool, null);
+        return { duplicate: rowCount === 0 };
+      }
+      const key = photoStorage.photoKey('field', row.client_id, row.bytes);
+      return withTransaction(pool, async (client) => {
+        // Serialize photo numbering for one entry and avoid uploading a duplicate client ID.
+        await client.query('SELECT entry_id FROM srca.field_entries WHERE client_id = $1 FOR UPDATE', [row.entry_client_id]);
+        const { rowCount } = await insert(client, key);
+        if (!rowCount) return { duplicate: true };
+        await photoStorage.writeObject(key, row.bytes, 'image/jpeg');
+        return { duplicate: false };
+      });
     }
     if (mem.photos.some((p) => p.client_id === row.client_id)) return { duplicate: true };
     mem.photos.push({ id: mem.nextPhoto++, ...row, has_file: Boolean(row.bytes), received_at: new Date() });
@@ -254,7 +268,7 @@ function createFieldStore(pool) {
       entries = (await pool.query(`${ENTRY_SELECT} ORDER BY e.received_at DESC`)).rows;
       photos = (await pool.query(
         `SELECT f.photo_id, f.client_id, f.entry_id, f.photo_num, f.file_name, f.consent_by, f.consent_at, f.shows_children,
-                  f.guardian_consent, f.withdrawn_at, f.received_at, f.bytes IS NOT NULL AS has_file, f.photo_id AS id, e.client_id AS entry_client_id
+                  f.guardian_consent, f.withdrawn_at, f.received_at, (f.s3_key IS NOT NULL OR f.bytes IS NOT NULL) AS has_file, f.photo_id AS id, e.client_id AS entry_client_id
            FROM srca.field_photos f JOIN srca.field_entries e USING (entry_id)
           ORDER BY f.entry_id, f.photo_num`,
       )).rows;
@@ -271,7 +285,7 @@ function createFieldStore(pool) {
       const entry = (await pool.query(`${ENTRY_SELECT} WHERE e.entry_id = $1`, [id])).rows[0];
       if (!entry) return null;
       const photos = (await pool.query(`SELECT f.photo_id, f.client_id, f.entry_id, f.photo_num, f.file_name, f.consent_by, f.consent_at, f.shows_children,
-                  f.guardian_consent, f.withdrawn_at, f.received_at, f.bytes IS NOT NULL AS has_file, f.photo_id AS id FROM srca.field_photos f
+                  f.guardian_consent, f.withdrawn_at, f.received_at, (f.s3_key IS NOT NULL OR f.bytes IS NOT NULL) AS has_file, f.photo_id AS id FROM srca.field_photos f
         WHERE f.entry_id = $1 ORDER BY f.photo_num`, [id])).rows;
       return { ...entry, photos };
     }
@@ -342,8 +356,8 @@ function createFieldStore(pool) {
   async function photoBytes(fileName) {
     if (pool) {
       const { rows } = await pool.query(
-        'SELECT bytes FROM srca.field_photos WHERE file_name = $1 AND withdrawn_at IS NULL', [fileName]);
-      return rows[0]?.bytes || null;
+        'SELECT s3_key, bytes FROM srca.field_photos WHERE file_name = $1 AND withdrawn_at IS NULL', [fileName]);
+      return photoStorage.savedBytes(rows[0]);
     }
     const photo = mem.photos.find((p) => p.file_name === fileName && !p.withdrawn_at);
     return photo?.bytes || null;

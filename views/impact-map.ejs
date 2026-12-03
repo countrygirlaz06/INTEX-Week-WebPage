@@ -16,7 +16,7 @@
   };
   const kindName = (p) => (p.kind === 'business' ? 'Business' : 'Project');
   const mapData = regions.map(area => ({
-    key: area.key, name: area.name, lat: area.lat, lng: area.lng,
+    key: area.key, name: area.name, lat: area.lat, lng: area.lng, labelLeft: Boolean(area.labelLeft),
     projects: area.projects.map(p => ({
       name: p.name, slug: p.slug, label: p.location.label, lat: p.location.lat, lng: p.location.lng,
       kind: kindName(p), pillar: pillarName(p.pillar), facts: facts(p), photo: p.report.photos[0] || null,
@@ -32,10 +32,10 @@
       <button type="button" class="impact-map-reset" data-map-reset><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Show All of the Solomon Islands</button>
     </div>
     <div class="impact-map-image" data-impact-map-fallback>
-      <img src="/assets/images/solomon-islands-map.png" width="1680" height="938" alt="Map of the Solomon Islands, with Guadalcanal in the center and Makira to the southeast.">
+      <img src="/assets/images/solomon-islands-map.png" width="1680" height="938" alt="Map of the Solomon Islands, with Guadalcanal and the capital Honiara in the center and Makira to the southeast.">
       <div class="map-country-name">Solomon Islands <span aria-hidden="true">↑ N</span></div>
       <% regions.forEach(area => { %>
-        <a class="map-marker" href="#location-<%= area.key %>" data-view-choice="<%= area.key %>" data-map-marker aria-controls="project-locations" style="left:<%= area.x %>%;top:<%= area.y %>%" aria-label="<%= area.name %>: <%= area.projects.length %> <%= area.projects.length === 1 ? 'project' : 'projects' %>"><strong><%= area.projects.length %></strong><span><%= area.name %></span></a>
+        <a class="map-marker<%= area.labelLeft ? ' label-left' : '' %>" href="#location-<%= area.key %>" data-view-choice="<%= area.key %>" data-map-marker aria-controls="project-locations" style="left:<%= area.x %>%;top:<%= area.y %>%" aria-label="<%= area.name %>: <%= area.projects.length %> <%= area.projects.length === 1 ? 'project' : 'projects' %>"><strong><%= area.projects.length %></strong><span><%= area.name %></span></a>
       <% }) %>
     </div>
     <figcaption><span data-map-caption-live hidden>Numbered markers show how many projects are on each island; zoom in or choose an island to see each one. Pins show the area of the latest approved field report, rounded to about 1&nbsp;km, never an exact address. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</span><span data-map-caption-fallback>Markers show approximate project areas. Map outlines from <a href="https://www.naturalearthdata.com/about/terms-of-use/">Natural Earth</a>.</span></figcaption>
@@ -86,5 +86,5 @@
 <link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css">
 <script src="/assets/vendor/leaflet/leaflet.js" defer></script>
 <script src="/assets/js/public-views.js" defer></script>
-<script src="/assets/js/impact-map.js?v=3" defer></script>
+<script src="/assets/js/impact-map.js?v=5" defer></script>
 <%- include('partials/footer') %>

@@ -439,7 +439,7 @@ self.addEventListener('activate', (e) => e.waitUntil(
 
       const fileName = photoId + '.jpg'; // our name, never the phone's
 
-      // saved in the database with its consent record (the server's disk is wiped on every deploy)
+      // Wait for the store to commit the photo and consent before acknowledging the offline queue.
       const { duplicate } = await store.addPhoto({
         bytes: buf,
         client_id: photoId,
@@ -470,8 +470,7 @@ self.addEventListener('activate', (e) => e.waitUntil(
     res.set('Cache-Control', 'no-store');
     next();
   });
-  // Photos come from the database. A photo whose consent was withdrawn is never served, even
-  // from an old link. Photos received before they were kept in the database are gone (404).
+  // Check consent before reading the file from S3 or legacy database storage.
   router.get('/admin/photos/:file', staffOnly, async (req, res) => {
     try {
       const bytes = await store.photoBytes(req.params.file);

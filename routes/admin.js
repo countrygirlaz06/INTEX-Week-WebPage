@@ -475,6 +475,20 @@ module.exports = function adminRoutes({
     return res.redirect(back);
   });
 
+  // Admins delete spam and test inquiries (the "D" in CRUD). Notes, contacts, replies, triage and any
+  // booked call go with it (ON DELETE CASCADE). The activity log keeps who deleted which inquiry, but
+  // only its type and received date, not the person's details.
+  router.post('/admin/inquiries/:id/delete', adminOnly, csrf.verify, async (req, res) => {
+    const id = req.params.id;
+    if (!validRecordId(id)) return missingInquiry(res);
+    const { rows } = await pool.query(
+      'DELETE FROM srca.inquiries WHERE inquiry_id = $1 RETURNING inquiry_type, status, received_at', [id]);
+    if (!rows.length) return missingInquiry(res);
+    await audit(pool, req, 'inquiry_deleted', null, { inquiry_id: id, type: rows[0].inquiry_type, status: rows[0].status, received_at: rows[0].received_at });
+    req.session.flash = { type: 'ok', text: 'Inquiry deleted.' };
+    return res.redirect('/admin/inquiries');
+  });
+
   // A new owner (other than the admin making the change) gets an email.
   async function notifyNewOwner(req, id, ownerId) {
     if (!ownerId || String(ownerId) === String(req.user.user_id)) return;

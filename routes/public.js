@@ -111,11 +111,10 @@ module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = cr
   router.get('/news', async (req, res) => render.news(res, await site()));
   router.get('/news/:slug', async (req, res) => (await render.newsItem(res, await site(), req.params.slug)) || notFound(res));
 
-  // Photos uploaded in Site Content are stored in the database. A withdrawn photo (or one whose
-  // field-app consent was withdrawn) is gone at once: 404.
+  // Serve library photos through the app so withdrawal checks apply to both storage backends.
   router.get('/media/:id', async (req, res) => {
     if (!pool || !/^[1-9]\d{0,17}$/.test(req.params.id)) return notFound(res);
-    const file = await siteContent.mediaFile(pool, req.params.id).catch(() => null);
+    const file = await siteContent.mediaFile(pool, req.params.id);
     if (!file) return res.status(404).type('text').send('Not found');
     res.set({ 'Content-Type': file.mime_type, 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff',
       'Last-Modified': new Date(file.uploaded_at).toUTCString() });
@@ -136,7 +135,7 @@ module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = cr
   // Photos on the map: approved reports only, with consent still in place (otherwise 404).
   router.get('/impact-map/photos/:id', async (req, res) => {
     if (!/^[1-9]\d{0,17}$/.test(req.params.id)) return notFound(res);
-    const bytes = await mapPhoto(pool, req.params.id).catch(() => null);
+    const bytes = await mapPhoto(pool, req.params.id);
     if (!bytes) return res.status(404).type('text').send('Not found');
     res.set({ 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' });
     return res.type('image/jpeg').send(bytes);

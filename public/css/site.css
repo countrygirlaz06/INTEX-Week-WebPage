@@ -40,6 +40,8 @@ a{color:#123f35}
 .btn.light{background:#fffdf7;color:#123f35}
 .btn.gold{background:#f2c879;color:#16413a}
 .btn.ghost{background:transparent;color:#123f35;border:1.5px solid #123f35}
+.btn.danger{background:#9b3424;color:#fff;border:1.5px solid #9b3424}.btn.danger:hover{background:#7f2a1c}
+.crm-delete{margin-top:36px;padding-top:20px;border-top:1px solid #e2d9c6}.crm-delete h2{font-size:1.1rem;margin:0 0 6px}
 .g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:22px}
 .g5{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px}
 .g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:22px}

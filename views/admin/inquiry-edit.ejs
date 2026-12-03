@@ -30,7 +30,16 @@
       <a class="btn ghost" href="/admin/inquiries/<%= inquiryId %>">Cancel</a>
     </p>
   </form>
+  <section class="crm-delete" aria-labelledby="delete-heading">
+    <h2 id="delete-heading">Delete This Inquiry</h2>
+    <p class="hint">For spam and test submissions. This permanently removes the inquiry with its notes, contacts, replies, AI triage and any booked call. It cannot be undone; to keep the history, set the status to Closed instead.</p>
+    <form method="post" action="/admin/inquiries/<%= inquiryId %>/delete" data-confirm="Permanently delete this inquiry and everything attached to it? This cannot be undone.">
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+      <button class="btn danger" type="submit">Delete Inquiry</button>
+    </form>
+  </section>
 </div></div>
+<script src="/assets/js/confirm-submit.js" defer></script>
 <script src="/assets/js/inquiry.js" defer></script>
 <script src="/assets/js/phone-input.js" defer></script>
 <%- include('../partials/footer') %>

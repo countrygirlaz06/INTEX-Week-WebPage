@@ -17,7 +17,7 @@ const userList = require('../lib/adminUsers');
 const { createFieldStore } = require('../db/field-store');
 const fieldView = require('../lib/adminFieldEntries');
 
-let db, server, origin, contactId, aiCalls = 0;
+let db, pool, server, origin, contactId, aiCalls = 0;
 let aiPlan = {};
 let draftInput, mailEnabled = true, mailFailure = false;
 let triageInput, triageKey = 'synthetic-test-key', donorInput, donorKey = 'synthetic-test-key';
@@ -77,7 +77,7 @@ before(async () => {
   app.use(express.urlencoded({ extended: false }), csrf.attach);
   // Exercise transaction-backed routes inside the outer rollback-only fixture transaction.
   let transactionNumber = 0;
-  const pool = {
+  pool = {
     query: (...args) => db.query(...args),
     connect: async () => {
       const savepoint = `route_${++transactionNumber}`;
@@ -743,6 +743,26 @@ test('Resend invite shows only for invited accounts, and the server refuses it f
   } finally { await db.query('ROLLBACK TO SAVEPOINT resend_invite'); }
 });
 
+test('admins can delete an inquiry with everything attached; editors cannot', async () => {
+  await db.query('SAVEPOINT delete_inquiry');
+  try {
+    const post = (path, role) => request(path, role, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: '_csrf=test-session-token',
+    });
+    const id = (await db.query('SELECT min(inquiry_id) AS id FROM srca.inquiries')).rows[0].id;
+    await db.query("INSERT INTO srca.inquiry_notes (inquiry_id, author_id, body) VALUES ($1, 1, 'note')", [id]);
+    assert.equal((await post(`/admin/inquiries/${id}/delete`, 'editor')).status, 403);
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM srca.inquiries WHERE inquiry_id = $1', [id])).rows[0].n, 1, 'editor refused');
+    const res = await post(`/admin/inquiries/${id}/delete`, 'admin');
+    assert.equal(res.status, 302);
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM srca.inquiries WHERE inquiry_id = $1', [id])).rows[0].n, 0);
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM srca.inquiry_notes WHERE inquiry_id = $1', [id])).rows[0].n, 0, 'notes cascade');
+    const log = (await db.query("SELECT detail FROM srca.audit_log WHERE action = 'inquiry_deleted' ORDER BY audit_id DESC LIMIT 1")).rows[0];
+    assert.ok(log && !JSON.stringify(log.detail).includes('@'), 'logged without contact details');
+    assert.equal((await post('/admin/inquiries/999999/delete', 'admin')).status, 404);
+  } finally { await db.query('ROLLBACK TO SAVEPOINT delete_inquiry'); }
+});
+
 test('empty database renders useful overview and queue empty states', async () => {
   await db.query('SAVEPOINT empty_state');
   try {
@@ -1049,6 +1069,88 @@ test('the Impact Map uses only approved field reports, rounds GPS, and serves on
     assert.equal(await mapPhoto(db, withdrawn), null);
     assert.equal(await mapPhoto(db, pending), null);
   } finally { await db.query('ROLLBACK TO SAVEPOINT impact_map'); }
+});
+
+test('S3 photo uploads can retry safely, retain consent checks and preserve legacy photos', async (t) => {
+  const { S3Client, PutObjectCommand, GetObjectCommand } = require('@aws-sdk/client-s3');
+  const { hashToken } = require('../lib/passwords');
+  const site = require('../lib/siteContent');
+  const { mapFeed, mapPhoto } = require('../lib/publicWork');
+  const images = new Map();
+  let interrupt = true;
+  for (const [key, value] of Object.entries({ PHOTO_S3_BUCKET: 'synthetic-photo-bucket', PHOTO_S3_REGION: 'ap-southeast-2', PHOTO_S3_WRITE: 'true' })) {
+    const original = process.env[key];
+    process.env[key] = value;
+    t.after(() => { if (original === undefined) delete process.env[key]; else process.env[key] = original; });
+  }
+  t.mock.method(S3Client.prototype, 'send', async (command) => {
+    const { Bucket, Key, Body, IfNoneMatch } = command.input;
+    assert.equal(Bucket, 'synthetic-photo-bucket');
+    if (command instanceof PutObjectCommand) {
+      assert.equal(IfNoneMatch, '*');
+      if (images.has(Key)) throw Object.assign(new Error('already uploaded'), { $metadata: { httpStatusCode: 412 } });
+      images.set(Key, Buffer.from(Body));
+      // Simulate S3 persisting the file but the request timing out before the app sees success.
+      if (interrupt) { interrupt = false; throw new Error('simulated interruption'); }
+      return {};
+    }
+    assert.ok(command instanceof GetObjectCommand);
+    assert.ok(images.has(Key));
+    return { Body: { transformToByteArray: async () => images.get(Key) } };
+  });
+  await db.query('SAVEPOINT s3_storage');
+  try {
+    const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32, 7)]);
+    const entryId = randomUUID();
+    const photoId = randomUUID();
+    const deviceKey = randomUUID();
+    await db.query(`INSERT INTO srca.auth_tokens (user_id, purpose, token_hash, expires_at)
+      VALUES (2, 'field_device', $1, now() + interval '3 days')`, [hashToken(deviceKey)]);
+    const { rows: [entry] } = await db.query(`INSERT INTO srca.field_entries
+      (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, status)
+      VALUES ($1, 1, 2, 'visit', current_date, now(), 'Approved') RETURNING entry_id`, [entryId]);
+
+    const send = () => {
+      const form = new FormData();
+      form.set('client_id', photoId);
+      form.set('consent_by', 'Test consent');
+      form.set('consent_at', '2026-11-20T00:00:00Z');
+      form.set('photo', new Blob([jpg], { type: 'image/jpeg' }), 'test.jpg');
+      return request(`/api/field-entries/${entryId}/photos`, 'employee', {
+        method: 'POST', body: form, headers: { Authorization: `Bearer ${deviceKey}` },
+      });
+    };
+    assert.equal((await send()).status, 500);
+    assert.equal((await db.query('SELECT 1 FROM srca.field_photos WHERE client_id = $1', [photoId])).rowCount, 0);
+    assert.deepEqual(await (await send()).json(), { ok: true, duplicate: false });
+    assert.deepEqual(await (await send()).json(), { ok: true, duplicate: true });
+    assert.equal(images.size, 1);
+    const { rows: [photo] } = await db.query('SELECT * FROM srca.field_photos WHERE client_id = $1', [photoId]);
+    assert.equal(photo.bytes, null);
+    assert.equal(photo.s3_byte_size, jpg.length);
+    assert.deepEqual(Buffer.from(await (await request(`/admin/photos/${photo.file_name}`)).arrayBuffer()), jpg);
+    assert.ok((await mapFeed(db)).get('test-project').photos.includes(photo.photo_id));
+    assert.deepEqual(await mapPhoto(db, photo.photo_id), jpg);
+    assert.ok((await site.fieldPhotoChoices(db)).some((row) => row.photo_id === photo.photo_id));
+
+    const copied = await site.importFieldPhoto(pool, photo.photo_id, { userId: 1, alt: 'Test import' });
+    assert.deepEqual((await site.mediaFile(db, copied)).bytes, jpg);
+    const { rows: [media] } = await db.query('SELECT bytes, s3_key FROM srca.site_media WHERE media_id = $1', [copied]);
+    assert.equal(media.bytes, null);
+    assert.ok(images.has(media.s3_key));
+    const libraryUpload = await site.addMedia(pool, { buffer: jpg, originalname: 'test.jpg' },
+      site.readMediaForm({ alt_text: 'Test upload', shows_people: 'no' }).values, 1);
+    assert.deepEqual((await site.mediaFile(db, libraryUpload.id)).bytes, jpg);
+
+    await db.query('UPDATE srca.field_photos SET withdrawn_at = now() WHERE photo_id = $1', [photo.photo_id]);
+    assert.equal((await request(`/admin/photos/${photo.file_name}`)).status, 404);
+    assert.equal(await mapPhoto(db, photo.photo_id), null);
+    assert.equal(await site.mediaFile(db, copied), null);
+
+    await db.query(`INSERT INTO srca.field_photos (client_id, entry_id, photo_num, file_name, consent_by, consent_at, bytes)
+      VALUES ($1, $2, 2, 'legacy.jpg', 'Test consent', now(), $3)`, [randomUUID(), entry.entry_id, jpg]);
+    assert.deepEqual(Buffer.from(await (await request('/admin/photos/legacy.jpg')).arrayBuffer()), jpg);
+  } finally { await db.query('ROLLBACK TO SAVEPOINT s3_storage'); }
 });
 
 // ---- AI inquiry triage and donor update drafts ----
