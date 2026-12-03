@@ -124,7 +124,8 @@
     }
     let drag = null;
     box.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || box.classList.contains('empty')) return;
+      e.preventDefault(); // no text selection or native image drag, which would cancel the drag
       drag = { x: e.clientX, y: e.clientY, fx: fr.x, fy: fr.y, room: overflow() };
       try { box.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
       box.classList.add('dragging');

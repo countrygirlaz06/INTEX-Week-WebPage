@@ -174,7 +174,8 @@ a.site-row-view:hover{background:#e3eee4;color:var(--ink)}
 .site-image-controls [data-image-browse]{justify-self:start}
 /* photo framing (stories, news): the small preview is the card shape; drag it, zoom under it */
 .site-image-col{display:grid;gap:8px;min-width:0;align-content:start}
-.site-image-frame.adjustable,.site-image-frame.adjustable.empty{position:relative;aspect-ratio:16/10;cursor:grab;touch-action:none}
+.site-image:has(.site-image-frame.adjustable){grid-template-columns:minmax(0,340px) minmax(0,1fr)}
+.site-image-frame.adjustable,.site-image-frame.adjustable.empty{position:relative;aspect-ratio:16/10;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .site-image-frame.adjustable.locked,.site-image-frame.adjustable.empty{cursor:default;touch-action:auto}
 .site-image-frame.adjustable.dragging{cursor:grabbing}
 .site-image-frame.adjustable img{width:100%;height:100%;max-height:none;object-fit:cover;pointer-events:none;user-select:none}
@@ -337,7 +338,7 @@ a.site-row-view:hover{background:#e3eee4;color:var(--ink)}
 }
 @media (max-width:640px){
   .site-section{padding:18px 16px}
-  .site-image{grid-template-columns:minmax(0,1fr)}
+  .site-image,.site-image:has(.site-image-frame.adjustable){grid-template-columns:minmax(0,1fr)}
   .site-image-frame{max-width:280px}
   .site-row-main{grid-template-columns:44px minmax(0,1fr);row-gap:6px}
   .site-row-main .site-pill{grid-column:2;justify-self:start}
