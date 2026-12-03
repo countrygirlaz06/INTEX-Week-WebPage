@@ -8,16 +8,16 @@
       <%- logo(40) %>
       <span class="sn-brand-name">Solomon Rise <span>&amp; Care</span></span>
     </a>
-    <nav class="sn-menu" aria-label="Main">
+    <button class="sn-burger" type="button" aria-expanded="false" aria-controls="sn-menu" aria-label="Open menu"><span></span><span></span><span></span></button>
+    <nav class="sn-menu" id="sn-menu" aria-label="Main">
       <ul class="sn-links">
         <li><a class="sn-lnk" href="/" data-match="/">Home</a></li>
 
         <li class="sn-dd">
-          <button class="sn-lnk sn-dd-btn" type="button" aria-expanded="false" aria-controls="sn-work" data-match="/our-work /impact-map /stories /news">Our Work <%- chev %></button>
+          <button class="sn-lnk sn-dd-btn" type="button" aria-expanded="false" aria-controls="sn-work" data-match="/our-work /stories /news">Our Work <%- chev %></button>
           <div class="sn-panel" id="sn-work"><ul class="sn-card">
             <% pillars.forEach(function (p) { %><li><a href="/our-work/<%= p.key %>"><%= p.label %></a></li>
-            <% }) %><li><a href="/impact-map">Impact Map</a></li>
-            <li><a href="/stories">Stories</a></li>
+            <% }) %><li><a href="/stories">Stories</a></li>
             <li><a href="/news">News &amp; Updates</a></li>
           </ul></div>
         </li>
@@ -32,8 +32,9 @@
           </ul></div>
         </li>
 
-        <li><a class="sn-lnk sn-gold" href="/inquiry" data-match="/inquiry">Inquire</a></li>
-        <li><a class="sn-lnk sn-donate" href="/donate" data-match="/donate">Donate</a></li>
+        <li><a class="sn-lnk" href="/impact-map" data-match="/impact-map">Impact Map</a></li>
+        <li><a class="sn-lnk sn-gold" href="/donate" data-match="/donate">Donate</a></li>
+        <li><a class="sn-lnk sn-donate" href="/inquiry" data-match="/inquiry">Inquire</a></li>
 
         <% if (user) { %>
         <li class="sn-dd right">
@@ -44,9 +45,10 @@
             <% }) %><li><form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken() %>"><button type="submit">Log Out</button></form></li>
           </ul></div>
         </li>
+        <% } else { %>
+        <li class="sn-login"><a class="btn line" href="/login">Log In</a></li>
         <% } %>
       </ul>
-      <% if (!user) { %><div class="sn-cta"><a class="btn line" href="/login">Log In</a></div><% } %>
     </nav>
   </div>
   <% if (flash?.toast) { %>
