@@ -345,3 +345,106 @@ img[src*="water-tank-family.jpg"]{object-position:center 65%}
 .impact-map-wrap a,.impact-map-wrap a:hover,.impact-map-wrap .map-card h4 a:hover,.impact-map-wrap .map-marker span,.impact-map-wrap .map-pin-region span{text-decoration:none!important}
 .impact-map-wrap figcaption a,.impact-map .leaflet-popup-content a,.impact-map .leaflet-control-attribution a{color:#1f6b52;font-weight:600}
 .impact-map-wrap figcaption a:hover,.impact-map .leaflet-popup-content a:hover,.impact-map-wrap .map-card h4 a:hover{color:#2c8a69}
+
+/* ---------- Admin calendar: week grid + call hours panel (views/admin/calendar.ejs) ---------- */
+.calx{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start}
+.calx-main{min-width:0}
+.calx-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin-bottom:14px}
+.calx-step{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.calx-step h2{margin:0 0 0 8px;font-size:clamp(1.1rem,1.8vw,1.35rem)}
+.calx-arrow{display:grid;place-items:center;width:38px;height:38px;border:1px solid #cfd8cc;border-radius:50%;background:#fffdf7;color:#123f35;font:600 22px/1 Inter,sans-serif;text-decoration:none}
+.calx-arrow:hover{background:#123f35;color:#fff;border-color:#123f35}
+.calx-today{display:inline-flex;align-items:center;min-height:0;height:38px;padding:0 16px}
+.calx-today.is-current{opacity:.55}
+.calx-views{display:inline-flex;gap:4px;padding:4px;background:#e8ede4;border:1px solid #d3dccf;border-radius:10px}
+.calx-views a{padding:7px 16px;border-radius:7px;color:#33504a;font:600 14px Inter,sans-serif;text-decoration:none}
+.calx-views a:hover{background:rgba(255,255,255,.7)}
+.calx-views a[aria-current]{background:#123f35;color:#fff;box-shadow:0 2px 6px rgba(18,63,53,.25)}
+.calx-legend{display:flex;flex-wrap:wrap;gap:6px 18px;list-style:none;margin:0 0 4px;padding:0;font-size:13px;color:#3d4d47}
+.calx-legend li{display:flex;align-items:center;gap:7px}
+.calx-legend .sw{width:16px;height:16px;border-radius:4px;border:1px solid rgba(0,0,0,.08)}
+.sw.open{background:#dcefe2}
+.sw.booked{background:#123f35}
+.sw.cancelled{background:#f1ece1;border-style:dashed;border-color:#b9ad93}
+.sw.closed{background:repeating-linear-gradient(135deg,#f3f1ec 0 4px,#e7e3da 4px 8px)}
+.calx-tip{margin:6px 0 14px}
+
+.calx-scroll{overflow-x:auto;border:1px solid #dfe5dc;border-radius:12px;background:#fff}
+.calx-grid{--slot-h:34px;display:grid;grid-template-columns:64px repeat(7,minmax(108px,1fr));grid-template-rows:auto;min-width:820px}
+.calx-corner{border-bottom:1px solid #dfe5dc;background:#fbfaf6}
+.calx-dayhead{display:grid;justify-items:center;gap:2px;padding:10px 4px;border-bottom:1px solid #dfe5dc;border-left:1px solid #eef1ec;background:#fbfaf6;text-align:center}
+.calx-dow{font:600 11.5px Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#5d6f67}
+.calx-date{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;font:600 18px Lora,Georgia,serif;color:#123f35}
+.calx-dayhead.is-today .calx-date{background:#123f35;color:#fff}
+.calx-dayhead.is-today .calx-dow{color:#123f35}
+.calx-dayhours{font-size:12px;color:#5d6f67;white-space:nowrap}
+.calx-times{display:grid;grid-template-rows:repeat(var(--rows),var(--slot-h));grid-row:2;grid-column:1;border-right:1px solid #dfe5dc}
+.calx-times span{padding:0 8px 0 0;text-align:right;font-size:11.5px;color:#6b7a73;transform:translateY(-7px)}
+.calx-times span:first-child{transform:none;padding-top:3px}
+.calx-col{position:relative;display:grid;grid-template-rows:repeat(var(--rows),var(--slot-h));grid-row:2;border-left:1px solid #eef1ec}
+.calx-col.is-today{background:rgba(18,63,53,.025)}
+.calx-slot{grid-column:1;border-top:1px dashed #eef1ec}
+.calx-slot.hour{border-top:1px solid #e3e8e1}
+.calx-slot.open{background:#dcefe2}
+.calx-slot.closed{background:repeating-linear-gradient(135deg,#f6f4ef 0 4px,#eeebe3 4px 8px)}
+.calx-slot.past{opacity:.55}
+.calx-slot.open.past{background:#edf2ee}
+.calx-now{position:absolute;left:0;right:0;top:calc(var(--at) * var(--slot-h));height:2px;background:#d9466f;z-index:3;pointer-events:none}
+.calx-now::before{content:"";position:absolute;left:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:#d9466f}
+.calx-slotcalls{grid-column:1;position:relative;z-index:2;display:flex;gap:3px;padding:2px 3px;min-width:0}
+.calx-call{position:relative;flex:1;min-width:0}
+.calx-call>summary{display:block;height:calc(var(--slot-h) - 4px);padding:4px 7px;border-radius:6px;list-style:none;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;line-height:1.35}
+.calx-call>summary::-webkit-details-marker{display:none}
+.calx-call>summary .t{font-weight:700}
+.calx-call.booked>summary{background:#123f35;color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.calx-call.booked>summary:hover,.calx-call.booked[open]>summary{background:#1d5a4b}
+.calx-call.cancelled>summary{background:#f1ece1;color:#7a6f58;border:1px dashed #b9ad93;text-decoration:line-through}
+.calx-call>summary:focus-visible{outline:3px solid var(--hl);outline-offset:2px}
+.calx-pop{position:absolute;top:calc(100% + 6px);left:0;z-index:20;width:270px;padding:14px 16px;background:#fff;border:1px solid #d6ddd3;border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.18);white-space:normal}
+.calx-call.pop-left .calx-pop{left:auto;right:0}
+.calx-pop p{margin:0 0 4px}
+.calx-pop-when{font:600 12px Inter,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#5d6f67}
+.calx-pop-name{font:600 18px/1.3 Lora,Georgia,serif;color:#123f35}
+.calx-pop-meta{font-size:13.5px;color:#3d4d47;overflow-wrap:anywhere}
+.calx-pop-status{font-size:13px;color:#8a5a1e}
+.calx-pop-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.calx-pop-actions form{margin:0}
+.calx-pop-actions .btn{display:inline-flex;align-items:center;min-height:0;height:36px;padding:0 14px;font-size:13.5px}
+.btn.ghost.danger{color:#9b2c2c;border-color:#e2b8b8}
+.btn.ghost.danger:hover{background:#9b2c2c;color:#fff;border-color:#9b2c2c}
+
+.calx-side{display:grid;gap:16px}
+.calx-side h2{margin:0 0 6px;font-size:1.2rem}
+.calx-hours-list{list-style:none;margin:12px 0 14px;padding:0;border:1px solid #e3e8e1;border-radius:10px;overflow:hidden}
+.calx-hours-list li{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;font-size:14px;border-top:1px solid #eef1ec;background:#f4f9f5}
+.calx-hours-list li:first-child{border-top:0}
+.calx-hours-list li span:first-child{font-weight:600;color:#123f35}
+.calx-hours-list li.is-closed{background:#faf9f6;color:#7d8a84}
+.calx-hours-list li.is-closed span:first-child{color:#7d8a84;font-weight:500}
+.calx-edit>summary{list-style:none;display:inline-flex;cursor:pointer}
+.calx-edit>summary::-webkit-details-marker{display:none}
+.calx-edit[open]>summary{display:none}
+.calx-hours-form{display:grid;gap:8px;margin-top:4px}
+.calx-hours-form .hint{margin:0 0 4px}
+.calx-hours-row{display:grid;grid-template-columns:86px minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center}
+.calx-hours-row label{margin:0;min-width:0}
+.calx-hours:has(.calx-edit[open]) .calx-hours-list{display:none}
+.calx-swipe{display:none}
+@media (max-width:820px){.calx-swipe{display:block;margin:-8px 0 10px}}
+.calx-hours-row input[type=time]{box-sizing:border-box;width:100%;max-width:100%;min-width:0;margin:0;padding:6px 6px;font-size:13.5px}
+.calx-hours-row .to{font-size:12.5px;color:#6b7a73}
+.calx-hours-row:has(.calx-switch input:not(:checked)) input[type=time]{opacity:.4}
+.calx-switch{display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:14px;color:#123f35}
+.calx-switch input{position:absolute;opacity:0;width:1px;height:1px}
+.calx-switch .track{position:relative;width:34px;height:20px;flex:none;border-radius:999px;background:#cdd5cf;transition:background .15s}
+.calx-switch .track::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.calx-switch input:checked+.track{background:#1f7a55}
+.calx-switch input:checked+.track::after{transform:translateX(14px)}
+.calx-switch input:focus-visible+.track{outline:3px solid var(--hl);outline-offset:2px}
+.calx-form-actions{margin-top:6px}
+.calx-help ol{margin:8px 0 0;padding-left:20px;display:grid;gap:6px;font-size:14px;color:#33443f}
+
+.calx-right{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.calx-editlink{min-height:0;height:38px;display:inline-flex;align-items:center;padding:0 16px}
+@media (max-width:1499px){.calx{grid-template-columns:minmax(0,1fr)}.calx-side{grid-template-columns:repeat(auto-fit,minmax(300px,1fr));align-items:start}}
+@media (max-width:700px){.calx-step h2{flex-basis:100%;margin:6px 0 0}}
