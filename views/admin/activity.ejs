@@ -37,7 +37,7 @@
   <div class="card"><div class="tblwrap" tabindex="0" role="region" aria-label="Activity table"><table>
     <tr><th scope="col">When</th><th scope="col">Event</th><th scope="col">By</th><th scope="col">Account</th><th scope="col">Network address</th></tr>
     <% rows.forEach(function (r) { %>
-      <tr><td><%= adminWhen(r.occurred_at) %></td><td><%= r.action.replace(/_/g, ' ') %><% if (r.action === 'pledge_status_changed' && r.detail) { %> (donation #<%= r.detail.pledge_id %> → <%= r.detail.status %>)<% } %></td><td><%= r.actor || '—' %></td><td><%= r.target || '—' %></td><td><%= r.ip || '—' %></td></tr>
+      <tr><td><%= adminWhen(r.occurred_at) %></td><td><%= r.action.replace(/_/g, ' ') %><% if (r.action === 'pledge_status_changed' && r.detail) { %> (donation #<%= r.detail.pledge_id %> → <%= r.detail.status %>)<% } %><% if (r.action.startsWith('inquiry_reply_') && r.detail?.inquiry_id) { %> · <a href="/admin/inquiries/<%= r.detail.inquiry_id %>">Inquiry #<%= r.detail.inquiry_id %></a><% } %></td><td><%= r.actor || '—' %></td><td><%= r.target || '—' %></td><td><%= r.ip || '—' %></td></tr>
     <% }) %>
   </table></div></div>
   <% } %>

@@ -1,6 +1,8 @@
 // Admin area: create accounts, choose each person's account type, disable, resend invitations.
 // Admins can change things. Editors and viewers can look but not change (read-only).
-const { Router } = require('express');
+const { randomUUID } = require('node:crypto');
+const { Router, json } = require('express');
+const { rateLimit } = require('express-rate-limit');
 const passwords = require('../lib/passwords');
 const mailer = require('../lib/mailer');
 const { audit } = require('../lib/audit');
@@ -12,12 +14,16 @@ const users = require('../lib/adminUsers');
 const schedule = require('../lib/schedule');
 const { inquiryTypes, contact } = require('../site-content');
 const { readInquiry, validateInquiry, regions } = require('../inquiries');
+const { createInquiryDrafter } = require('../lib/adminAi');
+const { claimReply, readReply, replyLimits, validReplyKey, validRecipient } = require('../lib/inquiryReplies');
 
 const INVITE_HOURS = 72;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PLEDGE_STATUSES = ['Pending', 'Received', 'Cancelled']; // must match donation_pledges.status in db/schema.sql
 
-module.exports = function adminRoutes({ pool, auth, csrf }) {
+module.exports = function adminRoutes({
+  pool, auth, csrf, draftInquiryReply = createInquiryDrafter(), inquiryMailer = mailer,
+}) {
   const router = Router();
   if (!pool) return router;
 
@@ -169,28 +175,86 @@ module.exports = function adminRoutes({ pool, auth, csrf }) {
     });
   });
 
-  router.get('/admin/inquiries/:id', viewers, async (req, res) => {
-    const id = req.params.id;
-    // Validate as text first: bigint IDs must not lose precision in JavaScript.
-    const validId = /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
-    const inquiry = validId ? await dashboard.inquiryDetail(pool, id) : null;
-    if (!inquiry) return res.status(404).render('error', {
-      page: 'admin', title: 'Inquiry not found', message: 'This inquiry could not be found.',
-    });
-    res.render('admin/inquiry', {
+  // Validate as text first: bigint IDs must not lose precision in JavaScript.
+  const validInquiryId = (id) => /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
+  const loadInquiry = (id) => validInquiryId(id) ? dashboard.inquiryDetail(pool, id) : null;
+  const missingInquiry = (res) => res.status(404).render('error', {
+    page: 'admin', title: 'Inquiry not found', message: 'This inquiry could not be found.',
+  });
+  async function renderInquiry(req, res, inquiry, { status = 200, reply } = {}) {
+    const canEdit = req.user.role_key === 'admin';
+    return res.status(status).render('admin/inquiry', {
       page: 'admin', section: 'inquiries', title: 'Inquiry | SR&C Admin', inquiry,
-      statuses: dashboard.INQUIRY_STATUSES, canEdit: req.user.role_key === 'admin',
-      owners: req.user.role_key === 'admin' ? await dashboard.inquiryOwners(pool) : [],
+      statuses: dashboard.INQUIRY_STATUSES, canEdit,
+      owners: canEdit ? await dashboard.inquiryOwners(pool) : [],
+      canReply: canEdit && inquiry.consent_to_contact && validRecipient(inquiry.email),
+      canSendReply: canEdit && inquiryMailer.configured(),
+      reply: { subject: '', body: '', error: '', key: randomUUID(), locked: false, ...reply },
+      replyLimits,
     });
+  }
+
+  router.get('/admin/inquiries/:id', viewers, async (req, res) => {
+    const inquiry = await loadInquiry(req.params.id);
+    return inquiry ? renderInquiry(req, res, inquiry) : missingInquiry(res);
+  });
+
+  router.post('/admin/inquiries/:id/reply/draft', adminOnly, json({ limit: '2kb' }), csrf.verify,
+    rateLimit({ windowMs: 5 * 60 * 1000, limit: 12, keyGenerator: req => String(req.user.user_id),
+      standardHeaders: 'draft-8', legacyHeaders: false,
+      handler: (req, res) => res.status(429).json({ error: 'Please wait a few minutes before generating more drafts.' }) }),
+    async (req, res) => {
+      const inquiry = await loadInquiry(req.params.id);
+      if (!inquiry) return res.status(404).json({ error: 'This inquiry could not be found.' });
+      if (!inquiry.consent_to_contact || !validRecipient(inquiry.email)) {
+        return res.status(422).json({ error: 'This inquiry needs a valid email address and permission to contact.' });
+      }
+      try {
+        return res.json(await draftInquiryReply(inquiry));
+      } catch (error) {
+        if (!error.status) console.error('Could not draft inquiry reply', error.code || error.name);
+        return res.status(error.status || 500).json({ error: error.status ? error.message : 'Could not generate a draft. Please try again.' });
+      }
+    });
+
+  router.post('/admin/inquiries/:id/reply', adminOnly, csrf.verify, async (req, res) => {
+    const id = req.params.id;
+    const inquiry = await loadInquiry(id);
+    if (!inquiry) return missingInquiry(res);
+    const { subject, body, error } = readReply(req.body || {});
+    const { reply_key: key, recipient } = req.body || {};
+    const validKey = validReplyKey(key);
+    const failReply = (status, error, { current = inquiry, locked = false } = {}) => renderInquiry(req, res, current, {
+      status, reply: { subject, body, error, key: validKey ? key : randomUUID(), locked },
+    });
+    if (error || !validKey) return failReply(422, error || 'Review the reply and try sending again.');
+    if (!inquiryMailer.configured()) return failReply(503, 'Email sending is unavailable. Ask an administrator to check the email configuration.');
+
+    const claim = await claimReply(pool, req, id, key, recipient);
+    if (claim === 'missing') return missingInquiry(res);
+    if (claim === 'changed' || claim === 'unavailable') {
+      const current = await loadInquiry(id);
+      if (!current) return missingInquiry(res);
+      return failReply(409, 'The contact details changed. Review the current email address before sending.', { current });
+    }
+    if (claim === 'duplicate') return failReply(409, 'This reply has already been submitted. Check the activity log before sending another reply.', { locked: true });
+
+    try {
+      const result = await inquiryMailer.send({ address: recipient }, { subject, text: body }, { replyTo: contact.email });
+      if (!result.delivered) throw new Error('Email not accepted');
+    } catch (error) {
+      console.error('Could not confirm inquiry reply send', error.code || error.name);
+      await audit(pool, req, 'inquiry_reply_unconfirmed', null, { inquiry_id: id });
+      return failReply(502, 'The email service could not confirm this send. Check with your team before sending the reply again.', { locked: true });
+    }
+    await audit(pool, req, 'inquiry_reply_sent', null, { inquiry_id: id });
+    req.session.flash = { type: 'ok', text: 'Reply submitted to the email service.' };
+    return res.redirect(303, `/admin/inquiries/${id}#inquiry-reply`);
   });
 
   // Admins correct what was submitted on the inquiry form (same fields and checks as the public form).
-  const validInquiryId = (id) => /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
   const renderInquiryEdit = (res, { status = 200, inquiryId, values, errors = {} }) => res.status(status).render('admin/inquiry-edit', {
     page: 'admin', section: 'inquiries', title: 'Edit Inquiry | SR&C Admin', inquiryId, values, errors, regions,
-  });
-  const missingInquiry = (res) => res.status(404).render('error', {
-    page: 'admin', title: 'Inquiry not found', message: 'This inquiry could not be found.',
   });
 
   router.get('/admin/inquiries/:id/edit', adminOnly, async (req, res) => {

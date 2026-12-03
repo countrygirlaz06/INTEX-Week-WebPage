@@ -21,7 +21,7 @@
         <dt>Newsletter opt-in</dt><dd><%= inquiry.newsletter_opt_in ? 'Yes' : 'No' %></dd>
         <dt>Submitted from</dt><dd><%= inquiry.source_page %></dd>
       </dl>
-      <p class="hint">Email opens your email app. Replies are not recorded here.</p>
+      <p class="hint">The email address opens your email app.</p>
       <% if (canEdit) { %>
       <h3>Owner &amp; status</h3>
       <form class="inquiry-edit" method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>">
@@ -42,4 +42,28 @@
       <% } else { %><p class="hint">Only admins can change the owner or status.</p><% } %>
     </section>
   </div>
+  <% if (canReply) { %>
+  <section id="inquiry-reply" class="card admin-panel" aria-labelledby="inquiry-reply-title">
+    <h2 id="inquiry-reply-title">Reply by email</h2>
+    <p>To <strong><%= inquiry.email %></strong></p>
+    <p class="hint">Write a reply or generate a draft from this inquiry. Review the subject and message before sending.</p>
+    <% if (!canSendReply) { %><p class="hint">Email sending is unavailable until the server’s email service is configured.</p><% } %>
+    <% if (reply.error) { %><p role="alert" class="err-text"><%= reply.error %></p><% } %>
+    <form class="inquiry-edit" method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>/reply" data-reply-form>
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+      <input type="hidden" name="reply_key" value="<%= reply.key %>">
+      <input type="hidden" name="recipient" value="<%= inquiry.email %>">
+      <div>
+        <button type="button" class="btn ghost" data-generate-reply hidden>Generate AI draft</button>
+        <p class="hint" data-draft-status role="status" hidden></p>
+      </div>
+      <label>Subject <input type="text" name="subject" maxlength="<%= replyLimits.subject %>" value="<%= reply.subject %>" required></label>
+      <label>Message <textarea name="body" rows="8" maxlength="<%= replyLimits.body %>" required><%= reply.body %></textarea></label>
+      <button type="submit" class="btn" <%= canSendReply && !reply.locked ? '' : 'disabled' %>>Send reply</button>
+    </form>
+  </section>
+  <script src="/assets/js/inquiry-reply.js" defer></script>
+  <% } else if (reply.error) { %>
+  <p role="alert" class="err-text"><%= reply.error %></p>
+  <% } %>
 </div></div><%- include('../partials/footer') %>
