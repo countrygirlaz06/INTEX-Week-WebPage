@@ -59,8 +59,9 @@ html{scroll-behavior:smooth}
 .sn-card a.on{color:var(--hl);font-weight:600}
 .sn-card form{margin:0}
 .sn-card .sn-who{padding:8px 14px 10px;margin-bottom:4px;border-bottom:1px solid rgba(255,255,255,.16);font-size:12px;color:rgba(255,255,255,.75)}
-.sn-cta{display:flex;align-items:center;gap:8px;flex:none}
-.sn-cta .btn{min-height:36px;padding:7px 18px;font-size:14px;border-width:1.5px}
+.sn-login{margin-left:10px}
+.sn-login .btn{min-height:36px;padding:7px 18px;font-size:14px;border-width:1.5px}
+.sn-burger{display:none}
 .btn.light-solid{background:#fff;color:var(--brand);border:0}
 .btn.light-solid:hover{background:var(--sage)}
 .btn.line{background:transparent;border:2px solid rgba(255,255,255,.55);color:#fff}
@@ -72,29 +73,33 @@ html{scroll-behavior:smooth}
 @media (max-width:1180px) and (min-width:701px){
   .sn-in{gap:14px}
   .sn-lnk{padding:7px 10px;font-size:13.5px;gap:4px}.sn-links{gap:2px}.sn-menu{gap:12px}
-  .sn-cta .btn{min-height:34px;padding:6px 14px;font-size:13.5px}
+  .sn-login{margin-left:6px}.sn-login .btn{min-height:34px;padding:6px 14px;font-size:13.5px}
 }
+/* Phones and tablets: the tabs fold into a menu under a three-line button. Tabs with
+   sub-tabs expand in place; a click anywhere else folds them (site-nav.js). */
 @media (max-width:1000px){
-  .sn-in{flex-wrap:wrap;min-height:0;padding-block:6px 2px;gap:6px 14px}
-  .sn-menu{display:contents}
-  .sn-cta{order:2;margin-left:auto}
-  .sn-links{order:3;flex:1 1 100%;flex-wrap:wrap;justify-content:flex-end;margin-right:-9px;gap:0 2px}
+  .sn-in{gap:12px}
+  .sn-burger{display:inline-flex;flex-direction:column;justify-content:center;gap:5px;width:44px;height:44px;margin-left:auto;padding:0 10px;border:1px solid rgba(255,255,255,.45);border-radius:8px;background:none;cursor:pointer}
+  .sn-burger span{display:block;height:2px;background:#fff;border-radius:2px;transition:transform .15s,opacity .15s}
+  .sn.menu-open .sn-burger span:nth-child(1){transform:translateY(7px) rotate(45deg)}
+  .sn.menu-open .sn-burger span:nth-child(2){opacity:0}
+  .sn.menu-open .sn-burger span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
+  .sn-menu{display:none;position:absolute;top:100%;left:0;right:0;background:#0d3029;border-top:1px solid rgba(255,255,255,.14);box-shadow:0 14px 28px rgba(0,0,0,.3);padding:10px var(--gut) 18px;max-height:calc(100vh - var(--nav-h));overflow-y:auto}
+  .sn.menu-open .sn-menu{display:block}
+  .sn-links{flex-direction:column;align-items:stretch;gap:2px}
   .sn-links>li{position:static}
-  .sn-panel,.sn-dd.right .sn-panel{left:var(--gut);right:var(--gut);top:100%;padding-top:0}
-  .sn-card{min-width:0;max-width:440px}
-  .sn-dd.right .sn-card{margin-left:auto}
+  .sn-lnk{display:flex;width:100%;justify-content:space-between;padding:12px 14px;font-size:16px}
+  .sn-lnk svg{width:14px;height:14px}
+  .sn-lnk.sn-donate{justify-content:center;margin-top:8px}
+  .sn-panel,.sn-dd.right .sn-panel{position:static;padding:2px 0 6px 14px}
+  .sn-card{min-width:0;max-width:none;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;border:0;border-left:2px solid rgba(242,200,121,.5);border-radius:0;box-shadow:none;padding:0 0 0 6px}
+  .sn-card a,.sn-card button{font-size:15px;padding:10px 14px}
+  .sn-login{margin:8px 0 0}
+  .sn-login .btn{display:flex;width:100%;justify-content:center;min-height:44px;font-size:15px}
 }
 @media (max-width:700px){
   .sn-brand-name span{display:block}
   .sn-brand svg{width:36px;height:36px}
-  .sn-lnk{padding:6px 7px;font-size:13px}
-  .sn-cta .btn{min-height:32px;padding:5px 11px;font-size:13px}
-}
-@media (max-width:420px){
-  .sn-in{column-gap:8px}
-  .sn-brand{gap:6px}
-  .sn-cta{gap:5px}
-  .sn-cta .btn{padding-inline:8px}
 }
 
 /* ---------- Home hero ---------- */

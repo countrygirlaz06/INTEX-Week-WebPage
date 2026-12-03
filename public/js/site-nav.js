@@ -5,6 +5,8 @@
   var dds = Array.prototype.slice.call(nav.querySelectorAll('.sn-dd'));
   var hoverOK = window.matchMedia('(hover: hover) and (pointer: fine)');
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var phone = window.matchMedia('(max-width: 1000px)');   // matches the CSS: tabs fold into a menu
+  var burger = nav.querySelector('.sn-burger');
   var timers = new WeakMap();
 
   function btnOf(dd) { return dd.querySelector('.sn-dd-btn'); }
@@ -19,13 +21,13 @@
   dds.forEach(function (dd) {
     var btn = btnOf(dd);
     dd.addEventListener('mouseenter', function () {
-      if (!hoverOK.matches) return;
+      if (!hoverOK.matches || phone.matches) return;
       clearTimeout(timers.get(dd));
       closeAll(dd);                                   // hovering another tab closes this one
       if (!dd.classList.contains('open')) setOpen(dd, true, false);
     });
     dd.addEventListener('mouseleave', function () {
-      if (!hoverOK.matches || dd.dataset.pinned === '1') return;
+      if (!hoverOK.matches || phone.matches || dd.dataset.pinned === '1') return;
       timers.set(dd, setTimeout(function () { setOpen(dd, false); }, 140));
     });
     btn.addEventListener('click', function (e) {
@@ -38,9 +40,26 @@
       if (!dd.contains(e.relatedTarget) && dd.dataset.pinned !== '1') setOpen(dd, false);
     });
   });
-  document.addEventListener('click', function (e) { if (!e.target.closest('.sn-dd')) closeAll(); });
+  // Phone menu: the three-line button opens it; a click outside the header closes it.
+  function setMenu(on) {
+    nav.classList.toggle('menu-open', on);
+    if (burger) { burger.setAttribute('aria-expanded', on ? 'true' : 'false'); burger.setAttribute('aria-label', on ? 'Close menu' : 'Open menu'); }
+    if (!on) closeAll();
+  }
+  if (burger) burger.addEventListener('click', function (e) {
+    e.stopPropagation();
+    setMenu(!nav.classList.contains('menu-open'));
+  });
+  phone.addEventListener('change', function () { setMenu(false); });
+
+  // A click anywhere outside a tab folds its sub-tabs; outside the header it also closes the phone menu.
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('.sn-dd')) closeAll();
+    if (!e.target.closest('#sn') && nav.classList.contains('menu-open')) setMenu(false);
+  });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
+    if (nav.classList.contains('menu-open') && !nav.querySelector('.sn-dd.open')) { setMenu(false); if (burger) burger.focus(); return; }
     var open = dds.filter(function (d) { return d.classList.contains('open'); });
     closeAll();
     if (open[0]) btnOf(open[0]).focus();
