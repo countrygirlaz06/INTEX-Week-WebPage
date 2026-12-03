@@ -3,6 +3,7 @@
 // (or, once Stripe is connected, the visitor is sent to Stripe Checkout after saving).
 const { pillars } = require('./site-content');
 const { countries } = require('./inquiries');
+const { phoneError } = require('./lib/phone');
 
 const presetAmounts = [50, 100, 250, 500];          // dollars, shown as buttons
 const frequencies = { 'one-time': 'One Time', monthly: 'Monthly' };
@@ -59,6 +60,7 @@ function validatePledge(pledge) {
   if (!pledge.firstName) errors.firstName = 'Enter your first name.';
   if (!pledge.lastName) errors.lastName = 'Enter your last name.';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pledge.email)) errors.email = 'Enter a valid email address.';
+  if (phoneError(pledge.phone)) errors.phone = phoneError(pledge.phone);
   if (pledge.country === 'Other' && !pledge.otherCountry) errors.otherCountry = 'Enter your country.';
   if (!pledge.consent) errors.consent = 'Confirm that SR&C may email you about this gift.';
 

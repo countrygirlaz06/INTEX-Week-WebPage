@@ -67,7 +67,7 @@
   </div>
   <div class="row2">
     <div><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" maxlength="254" value="<%= values.email %>"><% if (errors.email) { %><p class="err-text"><%= errors.email %></p><% } %></div>
-    <div><label for="phone">Phone (optional)</label><input id="phone" name="phone" type="tel" autocomplete="tel" maxlength="40" value="<%= values.phone %>"><% if (errors.phone) { %><p class="err-text"><%= errors.phone %></p><% } %></div>
+    <div><label for="phone">Phone (optional)</label><input id="phone" name="phone" type="tel" inputmode="tel" data-phone-input placeholder="Include your country code, like +1 555 123 4567" autocomplete="tel" maxlength="40" value="<%= values.phone %>"><% if (errors.phone) { %><p class="err-text"><%= errors.phone %></p><% } %></div>
   </div>
   <div class="row2">
     <div><label for="country">Country (optional)</label>
@@ -114,6 +114,7 @@
     </div>
   </div>
   <script src="/assets/js/quick-donate.js" defer></script>
+  <script src="/assets/js/phone-input.js" defer></script>
 <% } %>
 </div>
 <% if (!receipt) { %>
