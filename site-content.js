@@ -38,20 +38,21 @@ const supportTypes = {
   'not-sure': 'Still exploring',
 };
 
-const contact = {
-  name: process.env.SRCA_CONTACT_NAME?.trim() || '',
-  role: process.env.SRCA_CONTACT_ROLE?.trim() || 'Donor & partner inquiries',
-  email: process.env.SRCA_CONTACT_EMAIL?.trim() || 'solomonriseandcare@gmail.com',
-  responseTime: process.env.SRCA_RESPONSE_TIME?.trim() || '',
-};
-
 // Footer details taken from the SR&C company profile.
 const org = {
-  name: 'Solomon Rise & Care Association',
+  name: 'Solomon Rise and Care Association',
   tagline: 'Rising Together, Caring Forever',
   address: ['Unit F, Ace Compound, Kukum Highway', 'Honiara, Solomon Islands', 'PO Box 739'],
   phones: '+677 715 0132 or +677 756 6868',
-  legal: 'Registered under CT 134 of 2026, Charitable Trust Act',
+  email: 'solomonriseandcare@gmail.com',
+  legal: 'Registered in the Solomon Islands under the Charitable Trust Act, CT 134 of 2026',
+};
+
+const contact = {
+  name: process.env.SRCA_CONTACT_NAME?.trim() || '',
+  role: process.env.SRCA_CONTACT_ROLE?.trim() || 'Donor & partner inquiries',
+  email: process.env.SRCA_CONTACT_EMAIL?.trim() || org.email,
+  responseTime: process.env.SRCA_RESPONSE_TIME?.trim() || '',
 };
 
 module.exports = { pillars, audiences, inquiryTypes, supportTypes, contact, org };

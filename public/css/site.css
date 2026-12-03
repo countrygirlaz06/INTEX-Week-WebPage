@@ -62,11 +62,31 @@ a{color:#123f35}
 .gi p{margin:0;color:#33443f;font-size:14.5px;flex:1}
 .gi .ico{width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;color:#123f35}
 .note{font-size:12.5px;color:#4d5d57}
-.foot{background:#0d3029;color:#dbe8df;padding:36px 32px;margin-top:20px;position:relative;z-index:1}
-.foot .fw{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:28px;font-size:13.5px}
-.foot h2{color:#fff;font-size:15px;margin-bottom:8px}
-.foot p{margin:0 0 4px}
-.foot a{color:#fff;text-decoration:underline}
+.foot{background:#0d3029;color:#dbe8df;padding:clamp(24px,3vw,48px) clamp(16px,3.2vw,64px) 28px;margin-top:20px;position:relative;z-index:1}
+.foot .fw{max-width:1600px;margin-inline:auto;font-size:15px}
+.footer-section{border-top:1px solid #45615b;padding-block:clamp(22px,3vw,38px)}
+.footer-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px 32px}
+.foot h2{color:#ffd16b;font:700 13px/1.4 Inter,system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;margin-bottom:10px}
+.foot h3{color:#fff;font:600 15px/1.4 Inter,system-ui,sans-serif;margin-bottom:4px}
+.foot p{margin:0}
+.foot ul{list-style:none;padding:0;margin:0}
+.foot a{color:#fff;text-underline-offset:.2em}
+.foot nav a{display:inline-block;padding-block:5px;text-decoration:none}
+.foot nav a:hover,.foot nav a:focus-visible{text-decoration:underline}
+.foot a:focus-visible{outline:2px solid #ffd16b;outline-offset:3px}
+.footer-bottom{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:24px 32px;padding-bottom:0;font-size:14px}
+.footer-bottom .footer-wordmark{text-decoration:none}
+.footer-bottom address{font-style:normal;overflow-wrap:anywhere}
+.footer-phones{display:flex;flex-wrap:wrap;gap:0 16px}
+.footer-bottom nav a{text-decoration:underline}
+#footer-contact,#involved-title{scroll-margin-top:130px}
+@media(max-width:760px){
+  .footer-grid,.footer-bottom{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+  .footer-bottom nav{grid-column:1 / -1}
+}
+@media(max-width:520px){
+  .footer-bottom{grid-template-columns:minmax(0,1fr)}
+}
 .tag{display:inline-block;background:#e3eee4;color:#16413a;border-radius:999px;padding:3px 11px;font-size:12px;font-weight:600}
 .tag.pend{background:#fbe9d9;color:#6b3a14}
 .tag.sync{background:#e1ecf5;color:#1c3f66}
