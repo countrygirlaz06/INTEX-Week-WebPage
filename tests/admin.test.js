@@ -774,3 +774,34 @@ test('CRM overdue flag counts business days; repeat submitters are matched by em
   const html = await (await request(`/admin/inquiries/${contactId}`)).text();
   assert.ok(html.includes('Other inquiries from contact@example.test'));
 });
+
+const postConsentForm = (url, body, role = 'admin') => request(url, role, {
+  method: 'POST', body: new URLSearchParams({ _csrf: 'test-session-token', ...body }),
+});
+
+
+test('admins and editors can withdraw story and photo consent; viewers cannot', async () => {
+  await db.query('SAVEPOINT withdraw_consent');
+  try {
+    const { rows: [entry] } = await db.query(`INSERT INTO srca.field_entries
+      (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, story, story_consent_by, story_consent_at)
+      VALUES ($1, 1, 2, 'story', current_date, now(), 'A private story', 'Consent giver', now()) RETURNING entry_id, client_id`, [randomUUID()]);
+    const { rows: [photo] } = await db.query(`INSERT INTO srca.field_photos (client_id, entry_id, photo_num, file_name, consent_by, consent_at)
+      VALUES ($1, $2, 1, 'withdraw-test.jpg', 'Photo consent giver', now()) RETURNING photo_id`, [randomUUID(), entry.entry_id]);
+    const page = await (await request(`/admin/field-entries/${entry.entry_id}`, 'editor')).text();
+    assert.ok(page.includes('Withdraw Story Consent') && page.includes('Withdraw Photo Consent'));
+    assert.ok(!(await (await request(`/admin/field-entries/${entry.entry_id}`, 'viewer')).text()).includes('Withdraw Story Consent'));
+    assert.equal((await postConsentForm(`/admin/field-entries/${entry.entry_id}/withdraw`, {}, 'viewer')).status, 403);
+    assert.equal((await postConsentForm(`/admin/field-entries/${entry.entry_id}/withdraw`, { photo_id: String(photo.photo_id) }, 'editor')).status, 302);
+    assert.equal((await postConsentForm(`/admin/field-entries/${entry.entry_id}/withdraw`, {}, 'admin')).status, 302);
+    const { rows: [state] } = await db.query(`SELECT e.story_withdrawn_at IS NOT NULL AS story, f.withdrawn_at IS NOT NULL AS photo
+      FROM srca.field_entries e JOIN srca.field_photos f USING (entry_id) WHERE e.entry_id = $1`, [entry.entry_id]);
+    assert.deepEqual(state, { story: true, photo: true });
+    assert.equal((await request('/admin/photos/withdraw-test.jpg')).status, 404);
+    const after = await (await request(`/admin/field-entries/${entry.entry_id}`)).text();
+    assert.ok(after.includes('Story consent withdrawn') && after.includes('consent withdrawn') && !after.includes('A private story'));
+    const actions = (await db.query(`SELECT action FROM srca.audit_log WHERE action LIKE '%consent_withdrawn' ORDER BY audit_id`)).rows.map(r => r.action);
+    assert.deepEqual(actions, ['photo_consent_withdrawn', 'story_consent_withdrawn']);
+  } finally { await db.query('ROLLBACK TO SAVEPOINT withdraw_consent'); }
+});
+
