@@ -1,7 +1,7 @@
 <% const reviewHeading = groupName === 'Approved' ? 'Approved by' : groupName === 'Rejected' ? 'Rejected by' : ''; %>
 <div class="tblwrap field-table-wrap" tabindex="0" role="region" aria-label="<%= groupName %> entries">
 <table class="field-entry-table">
-  <thead><tr><th scope="col">Project / business</th><th scope="col">Recorded by</th><th scope="col">Received</th><% if (reviewHeading) { %><th scope="col"><%= reviewHeading %></th><% } %><th scope="col">Summary</th><th scope="col">Details</th></tr></thead>
+  <thead><tr><th scope="col">Project / business</th><th scope="col">Recorded by</th><th scope="col">Received</th><% if (reviewHeading) { %><th scope="col"><%= reviewHeading %></th><% } %><th scope="col">Summary</th><th scope="col"><%= typeof canReview !== 'undefined' && canReview ? 'Review' : 'Details' %></th></tr></thead>
   <tbody><% rows.forEach(function (entry) { %>
     <tr id="entry-<%= entry.id %>" class="field-entry-row">
       <th scope="row"><%= projectName(entry) %><small class="admin-subtext"><%= label[entry.entry_type] || entry.entry_type %> · #<%= entry.id %></small></th>
@@ -9,7 +9,21 @@
       <td data-label="Received"><%= fieldWhen(entry.received_at) %></td>
       <% if (reviewHeading) { %><td data-label="<%= reviewHeading %>"><%= entry.reviewed_by || 'Unknown' %><% if (entry.reviewed_at) { %><small class="admin-subtext"><%= fieldWhen(entry.reviewed_at) %></small><% } %></td><% } %>
       <td data-label="Summary"><%= summary(entry) %></td>
-      <td class="field-entry-action"><a class="btn ghost field-more" data-field-more href="/admin/field-entries/<%= entry.id %>" aria-label="More about entry <%= entry.id %>" aria-expanded="false" aria-controls="entry-details-<%= entry.id %>">More</a></td>
+      <td class="field-entry-action">
+        <% if (typeof canReview !== 'undefined' && canReview) { %>
+        <form class="field-quick" method="post" action="/admin/field-entries/<%= entry.id %>/review" data-quick-review data-entry="<%= entry.id %>">
+          <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+          <input type="hidden" name="from" value="list">
+          <% if (groupName === 'Pending review') { %>
+          <button class="btn field-approve" type="submit" name="decision" value="approve" aria-label="Approve entry <%= entry.id %>">Approve</button>
+          <button class="btn ghost field-reject" type="submit" name="decision" value="reject" aria-label="Reject entry <%= entry.id %>">Reject</button>
+          <% } else { %>
+          <button class="btn ghost field-reopen" type="submit" name="decision" value="reopen" aria-label="Move entry <%= entry.id %> back to pending review">Reopen</button>
+          <% } %>
+        </form>
+        <% } %>
+        <a class="btn ghost field-more" data-field-more href="/admin/field-entries/<%= entry.id %>" aria-label="More about entry <%= entry.id %>" aria-expanded="false" aria-controls="entry-details-<%= entry.id %>">More</a>
+      </td>
     </tr>
     <tr id="entry-details-<%= entry.id %>" class="field-entry-expand" hidden><td colspan="<%= reviewHeading ? 6 : 5 %>">
       <div class="field-inline-details" role="region" aria-label="Details for entry <%= entry.id %>">

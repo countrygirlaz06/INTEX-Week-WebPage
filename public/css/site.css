@@ -339,3 +339,12 @@ body.drawer-open{overflow:hidden}
 @media(max-width:760px){.side-pin{display:contents}}
 /* overflow:clip (not hidden) so the palm stays clipped but .side-pin can still stick */
 .admin-shell>.side,.side{overflow:clip}
+/* quick review on the field entries list */
+.field-entry-action{white-space:nowrap}
+.field-quick{display:inline-flex;gap:6px;margin:0 6px 0 0;vertical-align:middle}
+.field-quick .btn{font-size:12px;padding:8px 14px}
+.field-quick .field-reject{color:#9b2c1f;border-color:#c9a59f}
+.review-toast{position:sticky;top:calc(var(--nav-h,56px) + 8px);z-index:5;display:flex;align-items:center;gap:14px;margin:0 0 14px;padding:12px 16px;background:#16413a;color:#fff;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.15)}
+.review-toast.err{background:#9b2c1f}
+.review-toast .linkbtn{color:#f2c879;font-weight:700}
+@media(max-width:760px){.field-entry-action{white-space:normal}.field-quick{display:flex;width:100%;margin:0 0 8px}.field-quick .btn{flex:1 1 0;white-space:nowrap;padding:12px 10px;font-size:14px}}

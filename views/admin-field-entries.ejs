@@ -1,13 +1,20 @@
 <%- include('partials/head', { page: 'admin' }) %>
 <div class="admin-shell"><%- include('admin/_side') %><div class="admin-content">
   <p class="admin-eyebrow">SR&amp;C / Field work</p>
-  <div class="admin-heading"><div><h1>Field entries</h1><p class="lead">Review the essentials, then choose More for photos, notes and the full entry.</p></div><div class="admin-heading-actions"><%- include('admin/_ai-button') %><a class="btn ghost" href="/admin/field-entries">Refresh entries</a></div></div>
+  <div class="admin-heading"><div><h1>Field entries</h1><p class="lead"><%= canReview ? 'Approve or reject straight from the list. Choose More for photos, notes and the full entry.' : 'Review the essentials, then choose More for photos, notes and the full entry.' %></p></div><div class="admin-heading-actions"><%- include('admin/_ai-button') %><a class="btn ghost" href="/admin/field-entries">Refresh entries</a></div></div>
   <%- include('admin/_ai-panel', { aiPage: 'field-entries' }) %>
+
+  <%# quick review result + Undo, announced to screen readers %>
+  <div id="review-toast" class="review-toast" role="status" aria-live="polite" hidden>
+    <span id="review-toast-text"></span>
+    <button type="button" id="review-undo" class="linkbtn">Undo</button>
+  </div>
 
   <section id="pending-review" class="card admin-panel field-section field-pending" aria-labelledby="pending-heading">
     <div class="admin-heading"><h2 id="pending-heading">Pending review <span class="field-count attention"><%= pending.length %></span></h2></div>
     <p class="hint">Awaiting review · Oldest received first</p>
-    <% if (!pending.length) { %><p class="admin-empty">No entries are pending review.</p><% } else { %>
+    <p class="admin-empty" data-pending-empty <%= pending.length ? 'hidden' : '' %>>No entries are pending review.</p>
+    <% if (pending.length) { %>
       <%- include('admin/_field-entry-table', { rows: pending, groupName: 'Pending review' }) %>
     <% } %>
   </section>
@@ -28,5 +35,5 @@
   </details><% } %>
   <p class="hint admin-footnote">Times shown in Solomon Islands time. Received is when an entry reached the server; the date of the field work is under More.</p>
 </div></div>
-<script src="/assets/js/field-entries.js" defer></script>
+<script src="/assets/js/field-entries.js?v=2" defer></script>
 <%- include('partials/footer') %>

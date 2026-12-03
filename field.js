@@ -477,6 +477,7 @@ self.addEventListener('activate', (e) => e.waitUntil(
       res.render('admin-field-entries', {
         page: 'admin', section: 'field-entries', title: 'Field Entries | SR&C Admin',
         ...fieldView, ...fieldView.groups(entries),
+        canReview: !pool || req.user?.role_key === 'admin',
       });
     } catch (error) {
       console.error('[field] list failed', error.code || error.name);
@@ -499,22 +500,35 @@ self.addEventListener('activate', (e) => e.waitUntil(
   const adminOnly = pool && auth ? auth.requireRole('admin') : (req, res, next) => next();
   const verifyCsrf = csrf ? csrf.verify : (req, res, next) => next();
   const REVIEW = { approve: 'Approved', reject: 'Rejected', reopen: 'Pending review' };
+  // used from the full entry page AND straight from the list (from=list),
+  // so a reviewer can go down the pending list approving and rejecting.
+  // the list's script sends X-Requested-With: fetch and gets JSON back, so
+  // the page doesn't reload between decisions; without JavaScript it's a
+  // normal form post that comes back to the list.
   router.post('/admin/field-entries/:id/review', adminOnly, verifyCsrf, async (req, res) => {
     const id = req.params.id;
     const status = REVIEW[req.body.decision];
-    if (!fieldView.validId(id) || !status) return res.redirect('/admin/field-entries');
+    const fromList = req.body.from === 'list';
+    const quick = req.get('x-requested-with') === 'fetch';
+    const back = fromList ? `/admin/field-entries#${status === 'Pending review' ? 'pending-review' : 'entry-' + id}` : `/admin/field-entries/${id}`;
+    if (!fieldView.validId(id) || !status) {
+      return quick ? res.status(400).json({ error: 'bad request' }) : res.redirect('/admin/field-entries');
+    }
     try {
       const result = await store.reviewEntry(id, status, req.user?.user_id ?? null);
-      if (!result) return res.redirect('/admin/field-entries');
+      if (!result) return quick ? res.status(404).json({ error: 'That entry no longer exists.' }) : res.redirect('/admin/field-entries');
       if (pool && result.old_status !== status) {
         await audit(pool, req, 'field_entry_reviewed', null, { entry_id: id, status: { from: result.old_status, to: status } });
       }
-      req.session.flash = { type: 'ok', text: result.old_status === status ? 'No change.' : `Entry #${id} marked ${status}.` };
+      const text = result.old_status === status ? 'No change.' : `Entry #${id} marked ${status}.`;
+      if (quick) return res.json({ ok: true, id, status, old_status: result.old_status, message: text });
+      req.session.flash = { type: 'ok', text };
     } catch (error) {
       console.error('[field] review failed', error.code || error.name);
+      if (quick) return res.status(500).json({ error: 'Could not save the review. Try again.' });
       req.session.flash = { type: 'err', text: 'Could not save the review. Try again.' };
     }
-    return res.redirect(`/admin/field-entries/${id}`);
+    return res.redirect(back);
   });
 
   return router;
