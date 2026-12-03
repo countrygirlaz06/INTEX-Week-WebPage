@@ -1,0 +1,14 @@
+<%- include('partials/head') %>
+<%- include('partials/pagehead', { heading: story.title, lead: story.summary, parentLink: { href: '/stories', label: 'Stories' } }) %>
+<article class="sec article-body" aria-label="<%= story.title %>">
+  <% if (story.photo) { %><figure class="article-photo"><img src="<%= imageSrc(story.photo) %>" alt="<%= story.photo_alt %>"></figure><% } %>
+  <div class="article-text">
+    <% paragraphs(story.body).forEach(function (para) { %><p><%= para %></p><% }) %>
+    <% if (story.person_name) { %><p class="article-byline">— <%= story.person_name %></p><% } %>
+    <p class="article-meta">Shared with consent<% if (pillar) { %> · <a href="/our-work/<%= pillar.key %>"><%= pillar.label %></a><% } %></p>
+  </div>
+</article>
+<% if (more.length) { %>
+<section class="sec alt" aria-labelledby="more-stories"><h2 id="more-stories">More Stories</h2><%- include('partials/story-cards', { items: more }) %></section>
+<% } %>
+<%- include('partials/footer') %>

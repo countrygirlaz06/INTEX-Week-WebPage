@@ -7,9 +7,10 @@ const { readPledge, validatePledge, presetAmounts, frequencies, designations } =
 const express = require('express');
 const { rateLimit } = require('express-rate-limit');
 const payments = require('../lib/stripe');
-const { listProjects, getProject, DETAIL_IMAGES } = require('../lib/projects');
-const { LOCATIONS, publishedImpact, buildPillars, mapRegions } = require('../lib/publicWork');
-const { organizationJsonLd } = require('../lib/seo');
+const { listProjects } = require('../lib/projects');
+const siteContent = require('../lib/siteContent');
+const publicRenderers = require('../lib/publicRender');
+const { LOCATIONS, mapRegions } = require('../lib/publicWork');
 const schedule = require('../lib/schedule');
 const mailer = require('../lib/mailer');
 const { money } = require('../lib/format');
@@ -48,28 +49,20 @@ async function giftThanks(gift) {
 
 module.exports = function publicRoutes({ pool, demoMode, app }) {
   const router = Router();
+  const render = publicRenderers({ pool });
 
-  router.get('/', async (req, res) => {
-    const [projects, stats] = await Promise.all([listProjects(pool), publishedImpact(pool)]);
-    res.render('home', {
-      page: 'home', title: 'Solomon Rise & Care Association', workPillars: buildPillars(projects, stats),
-      description: 'Solomon Rise & Care Association (SR&C) helps Solomon Islands families through education, clean water and safe shelter, and paid local jobs.',
-      jsonLd: organizationJsonLd(res.locals.baseUrl),
-    });
-  });
+  // Pages with wording from Site Content (admin). lib/publicRender.js renders them, so the staff
+  // Preview and the live page always match. publishedSite() is cached for a few seconds.
+  const site = () => siteContent.publishedSite(pool);
+  const notFound = (res) => res.status(404).render('error', { title: 'Page not found', message: 'We could not find that page.' });
 
-  router.get('/about', (req, res) => res.render('about', {
-    page: 'about', title: 'About | SR&C',
-    description: 'Who we are: a non-profit charitable association in Honiara, Solomon Islands, working with about 115 local people on schooling, water, shelter and jobs.',
-  }));
+  router.get('/', async (req, res) => render.home(res, await site()));
+  router.get('/about', async (req, res) => render.about(res, await site()));
   router.get('/about/founders', (req, res) => res.render('founders', {
     page: 'about', title: 'Our Founders | SR&C', ogImage: 'founders-beach.jpg',
     description: 'Corey and Janis Lindley founded and continue to fund Solomon Rise & Care Association after serving an 18-month mission in the Solomon Islands.',
   }));
-  router.get('/accountability', (req, res) => res.render('accountability', {
-    page: 'accountability', title: 'Accountability | SR&C',
-    description: 'How SR&C earns donor trust: field-verified results, a registered charity, giving history for partners, and governance documents on request.',
-  }));
+  router.get('/accountability', async (req, res) => render.accountability(res, await site()));
   // Privacy policy (brief: "a published privacy policy, consent on every form"). The effective date
   // is set here so it is changed deliberately whenever the policy text changes.
   router.get('/privacy', (req, res) => res.render('privacy', {
@@ -80,38 +73,35 @@ module.exports = function publicRoutes({ pool, demoMode, app }) {
   router.get('/businesses', (req, res) => res.redirect(301, '/our-work'));
   router.get('/businesses/:slug', (req, res) => res.redirect(301, '/our-work/projects/' + encodeURIComponent(req.params.slug)));
 
-  router.get('/our-work', async (req, res) => {
-    const [projects, stats] = await Promise.all([listProjects(pool), publishedImpact(pool)]);
-    res.render('businesses', {
-      page: 'work', title: 'Our Work | SR&C', workPillars: buildPillars(projects, stats),
-      description: 'Explore education, basic human needs and job creation projects in the Solomon Islands.',
-    });
-  });
+  router.get('/our-work', async (req, res) => render.ourWork(res, await site()));
 
   const missingProject = (res) => res.status(404).render('error', {
     title: 'Page not found', message: 'We could not find that program or project.',
   });
 
   router.get('/our-work/projects/:slug', async (req, res) => {
-    const project = await getProject(pool, req.params.slug);
-    if (!project) return missingProject(res);
-    if (project.slug !== req.params.slug) return res.redirect(301, '/our-work/projects/' + encodeURIComponent(project.slug));
-    const pillar = content.pillars.find(p => p.key === project.pillar);
-    res.render('business', {
-      page: 'work', title: `${project.name} | SR&C`, project, pillar,
-      location: LOCATIONS[project.slug], description: project.summary, ogImage: project.image,
-      detailImage: DETAIL_IMAGES[project.slug] || { src: project.image, alt: '' },
-    });
+    const legacy = { 'classroom-support': 'education-support', 'water-tanks': 'water-shelter' }[req.params.slug];
+    if (legacy) return res.redirect(301, '/our-work/projects/' + legacy);
+    return (await render.project(res, await site(), req.params.slug)) || missingProject(res);
   });
 
-  router.get('/our-work/:pillar', async (req, res) => {
-    if (!content.pillars.some(pillar => pillar.key === req.params.pillar)) return missingProject(res);
-    const [projects, stats] = await Promise.all([listProjects(pool), publishedImpact(pool)]);
-    const pillar = buildPillars(projects, stats).find(pillar => pillar.key === req.params.pillar);
-    res.render('pillar', {
-      page: 'work', title: `${pillar.label} | SR&C`, pillar,
-      description: pillar.text, ogImage: pillar.image,
-    });
+  router.get('/our-work/:pillar', async (req, res) => (await render.pillar(res, await site(), req.params.pillar)) || missingProject(res));
+
+  // Stories and news, written and published in Site Content.
+  router.get('/stories', async (req, res) => render.stories(res, await site()));
+  router.get('/stories/:slug', async (req, res) => (await render.story(res, await site(), req.params.slug)) || notFound(res));
+  router.get('/news', async (req, res) => render.news(res, await site()));
+  router.get('/news/:slug', async (req, res) => (await render.newsItem(res, await site(), req.params.slug)) || notFound(res));
+
+  // Photos uploaded in Site Content are stored in the database. A withdrawn photo (or one whose
+  // field-app consent was withdrawn) is gone at once: 404.
+  router.get('/media/:id', async (req, res) => {
+    if (!pool || !/^[1-9]\d{0,17}$/.test(req.params.id)) return notFound(res);
+    const file = await siteContent.mediaFile(pool, req.params.id).catch(() => null);
+    if (!file) return res.status(404).type('text').send('Not found');
+    res.set({ 'Content-Type': file.mime_type, 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff',
+      'Last-Modified': new Date(file.uploaded_at).toUTCString() });
+    return res.send(file.bytes);
   });
 
   router.get('/impact-map', async (req, res) => {

@@ -6,7 +6,7 @@
   </div>
   <% workPillars.forEach(pillar => { %>
     <article class="pillar-view" id="pillar-view-<%= pillar.key %>" data-view-panel="<%= pillar.key %>">
-      <img src="/assets/images/<%= pillar.image %>" alt="<%= pillar.alt %>" loading="lazy">
+      <img src="<%= imageSrc(pillar.image) %>" alt="<%= pillar.alt %>" loading="lazy">
       <div class="pillar-view-copy">
         <h3><%= pillar.label %></h3>
         <p><%= pillar.text %></p>

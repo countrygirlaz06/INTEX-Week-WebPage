@@ -1,7 +1,7 @@
 <%- include('partials/head') %>
 <%- include('partials/pagehead', { heading: pillar.label, lead: pillar.text, parentLink: { href: '/our-work', label: 'Our work' } }) %>
 <section class="sec pillar-overview" aria-labelledby="results-heading">
-  <img src="/assets/images/<%= pillar.pageImage %>" alt="<%= pillar.pageAlt %>">
+  <img src="<%= imageSrc(pillar.pageImage) %>" alt="<%= pillar.pageAlt %>">
   <div><h2 id="results-heading"><%= pillar.label %> in Numbers</h2><%- include('partials/work-metrics', { pillar }) %>
     <p style="margin:18px 0 0"><a class="btn" href="/donate?for=<%= pillar.key %>#give">Give to <%= pillar.label %> <%- icon('arrow', 16) %></a></p></div>
 </section>
@@ -9,5 +9,11 @@
   <div class="public-section-heading"><h2 id="projects-heading"><%= pillar.label %> Projects</h2><a href="/impact-map">Find Projects on the Map <%- icon('arrow', 16) %></a></div>
   <%- include('partials/project-explorer', { pillar }) %>
 </section>
+<% if (stories.length) { %>
+<section class="sec alt" aria-labelledby="stories-heading">
+  <div class="public-section-heading"><h2 id="stories-heading">Stories from <%= pillar.label %></h2><a href="/stories">All Stories <%- icon('arrow', 16) %></a></div>
+  <%- include('partials/story-cards', { items: stories }) %>
+</section>
+<% } %>
 <script src="/assets/js/public-views.js" defer></script>
 <%- include('partials/footer') %>

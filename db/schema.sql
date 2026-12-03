@@ -1,5 +1,5 @@
 -- =====================================================================
--- SR&C database: the 17 tables in the IS 402 ERD (db/erd.png), including
+-- SR&C database: the 22 tables below (ERD: db/erd.png; the CRM notes/contacts and site management tables are newer), including
 -- online gifts and call scheduling, plus the login session table
 -- express-session needs.
 -- =====================================================================
@@ -18,6 +18,7 @@
 --                      inquiry_notes, inquiry_contacts
 --   online giving      donation_pledges
 --   scheduling         schedule_hours, appointments
+--   site management    site_media, site_content, site_versions
 -- =====================================================================
 
 
@@ -142,6 +143,16 @@ CREATE TABLE IF NOT EXISTS projects (
   sort_order  INTEGER NOT NULL DEFAULT 100,
   published   BOOLEAN NOT NULL DEFAULT TRUE
 );
+-- Set from Site Content (admin). Photo descriptions, a second photo for the project's own page,
+-- and the business profile the brief asks for: when it started, people employed, and progress
+-- toward paying for itself.
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_alt VARCHAR(250);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS page_image TEXT;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS page_image_alt VARCHAR(250);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS started VARCHAR(40);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS employees INTEGER CHECK (employees >= 0);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS self_sustaining_pct SMALLINT CHECK (self_sustaining_pct BETWEEN 0 AND 100);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS progress_note VARCHAR(300);
 
 -- Donations RECORDED by staff (the site doesn't take payments).
 -- Amounts in integer cents.
@@ -373,6 +384,79 @@ CREATE UNIQUE INDEX IF NOT EXISTS appointments_booked_slot_idx
 
 -- ---------------------------------------------------------------------
 -- LOGIN SESSIONS (infrastructure, not in the ERD)
+-- ---------------------------------------------------------------------
+-- SITE MANAGEMENT (admin "Site Content")
+-- ---------------------------------------------------------------------
+-- Staff edit the public site without a developer. Every item (a page, a
+-- program, a headline figure, a project/business, a story, a news update)
+-- is one site_content row. Edits are saved to `draft` and go live only
+-- when an editor or admin publishes; each publish adds a site_versions row,
+-- so the newest version is what the public sees and older ones can be
+-- compared and restored (restoring copies a version back into the draft).
+--   status: draft  = never published (staff only)
+--           live   = on the public site (newest version)
+--           hidden = taken off the public site; history kept
+-- draft_rev goes up on every save, so two people editing at once can't
+-- silently overwrite each other.
+
+-- Photos uploaded from Site Content. Stored in the database (not on the
+-- server's disk, which Beanstalk wipes on every deploy). The browser
+-- shrinks each photo before upload; 1.5 MB is the hard ceiling. Photos of
+-- people record who consented and when; children need a guardian's consent.
+-- Withdrawing takes the photo off the public site at once.
+CREATE TABLE IF NOT EXISTS site_media (
+  media_id          BIGSERIAL PRIMARY KEY,
+  file_name         VARCHAR(160) NOT NULL,            -- uploader's file name, for search only
+  mime_type         TEXT NOT NULL CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/webp')),
+  bytes             BYTEA NOT NULL,
+  byte_size         INTEGER NOT NULL CHECK (byte_size BETWEEN 1 AND 1572864),
+  width             INTEGER CHECK (width > 0),
+  height            INTEGER CHECK (height > 0),
+  alt_text          VARCHAR(250) NOT NULL CHECK (length(btrim(alt_text)) > 0),
+  shows_people      BOOLEAN NOT NULL DEFAULT FALSE,
+  consent_by        VARCHAR(100),
+  consent_on        DATE,
+  shows_children    BOOLEAN NOT NULL DEFAULT FALSE,
+  guardian_consent  BOOLEAN NOT NULL DEFAULT FALSE,
+  source_photo_id   BIGINT REFERENCES field_photos (photo_id) ON DELETE SET NULL,  -- copied from a field entry
+  uploaded_by       BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  uploaded_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  withdrawn_at      TIMESTAMPTZ,
+  CHECK (NOT shows_people OR (consent_by IS NOT NULL AND consent_on IS NOT NULL)),
+  CHECK (NOT shows_children OR (shows_people AND guardian_consent))
+);
+
+CREATE TABLE IF NOT EXISTS site_content (
+  content_id          BIGSERIAL PRIMARY KEY,
+  content_type        TEXT NOT NULL CHECK (content_type IN ('page', 'pillar', 'result', 'project', 'story', 'update')),
+  content_key         VARCHAR(80) NOT NULL CHECK (content_key ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),  -- page key or web address
+  project_id          INTEGER UNIQUE REFERENCES projects (project_id) ON DELETE CASCADE,       -- projects: the row it publishes to
+  source_entry_id     BIGINT REFERENCES field_entries (entry_id) ON DELETE SET NULL,          -- stories started from a field entry
+  status              TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'live', 'hidden')),
+  draft               JSONB,
+  draft_rev           INTEGER NOT NULL DEFAULT 0,
+  draft_by            BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  draft_at            TIMESTAMPTZ,
+  withdrawn_at        TIMESTAMPTZ,                     -- story consent withdrawn: off the site for good
+  first_published_at  TIMESTAMPTZ,
+  created_by          BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (content_type, content_key),
+  CHECK (status = 'draft' OR first_published_at IS NOT NULL)
+);
+
+CREATE TABLE IF NOT EXISTS site_versions (
+  version_id     BIGSERIAL PRIMARY KEY,
+  content_id     BIGINT NOT NULL REFERENCES site_content (content_id) ON DELETE CASCADE,
+  version_num    INTEGER NOT NULL CHECK (version_num > 0),
+  data           JSONB NOT NULL,
+  note           VARCHAR(200),                       -- optional "what changed" from the publisher
+  restored_from  INTEGER,                            -- version_num this one was restored from, if any
+  published_by   BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+  published_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (content_id, version_num)
+);
+
 -- ---------------------------------------------------------------------
 -- connect-pg-simple keeps sessions here so every Elastic Beanstalk
 -- instance shares them.

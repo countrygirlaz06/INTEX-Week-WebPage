@@ -1,0 +1,5 @@
+<%# Site Content sub-navigation: the content list and the photo library. %>
+<nav class="site-tabs" aria-label="Site Content sections">
+  <a href="/admin/site" class="<%= tab === 'content' ? 'on' : '' %>" <%- tab === 'content' ? 'aria-current="page"' : '' %>><%- icon('file', 16) %> Content</a>
+  <a href="/admin/site/photos" class="<%= tab === 'photos' ? 'on' : '' %>" <%- tab === 'photos' ? 'aria-current="page"' : '' %>><%- icon('camera', 16) %> Photo Library</a>
+</nav>

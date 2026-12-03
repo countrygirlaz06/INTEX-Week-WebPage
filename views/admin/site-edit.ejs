@@ -1,0 +1,170 @@
+<%- include('../partials/head', { page: 'admin' }) %>
+<%
+  const t = item.content_type;
+  const st = item.state.key;
+  const withdrawn = st === 'withdrawn';
+  const publishLabel = item.status === 'draft' ? 'Publish' : item.status === 'hidden' ? 'Publish and Show on Site' : 'Publish Changes';
+  const fieldsBySection = [];
+  item.fields.forEach(function (f) { if (f.section || !fieldsBySection.length) fieldsBySection.push({ title: f.section || '', fields: [] }); fieldsBySection[fieldsBySection.length - 1].fields.push(f); });
+  const errorList = Object.entries(errors).map(([name, message]) => ({ name, message }));
+%>
+<div class="admin-shell"><%- include('_side') %><div class="admin-content site-admin site-editor-page">
+  <nav class="site-crumbs" aria-label="Breadcrumb"><a href="/admin/site">Site Content</a><span aria-hidden="true">/</span><a href="/admin/site?type=<%= t %>"><%= meta.plural %></a></nav>
+
+  <div class="site-edit-head">
+    <div>
+      <h1 data-live-title><%= item.title %></h1>
+      <p class="site-edit-sub">
+        <span class="site-pill state-<%= st %>" data-state-pill><%= item.state.label %></span>
+        <span data-state-help><%= item.state.help %></span>
+        <% if (item.url && ['live', 'changed'].includes(st)) { %><a href="<%= item.url %>" target="_blank" rel="noopener">View on website <%- icon('external', 13) %><span class="sr-only"> (opens a new tab)</span></a><% } %>
+      </p>
+    </div>
+  </div>
+
+  <% if (notice || errorList.length) { %>
+    <div class="site-notice err" role="alert" tabindex="-1" data-focus-on-load>
+      <strong><%= notice || 'Some fields need attention.' %></strong>
+      <% if (errorList.length) { %><ul><% errorList.forEach(function (e) { %><li><a href="#f-<%= e.name.replace(/_alt$/, '') %><%= /_alt$/.test(e.name) ? '-alt' : '' %>"><%= e.message %></a></li><% }) %></ul><% } %>
+    </div>
+  <% } %>
+  <% if (conflict) { %>
+    <div class="site-notice warn" role="alert">
+      <strong><%= conflict.by %> saved changes to this draft <%= ago(conflict.at) %>.</strong>
+      Your edits are still below and haven’t been saved. Saving now will replace their changes. To keep theirs instead, <a href="/admin/site/<%= item.content_id %>">reload the page</a>.
+    </div>
+  <% } %>
+  <% if (restoredFrom && !conflict) { %>
+    <div class="site-notice info" role="status"><strong>Restored from version <%= restoredFrom %>.</strong> Check it, then publish to put it back on the site. Until then the site shows the current live version.</div>
+  <% } %>
+  <% if (withdrawn) { %>
+    <div class="site-notice err" role="status"><strong>Consent for this story was withdrawn.</strong> It is off the public site for good and can no longer be edited or published. Its history is kept for the record.</div>
+  <% } %>
+  <% if (resultInfo) { %>
+    <div class="site-notice info" role="status">This figure shows on the public site until approved field reports provide a live total. Once they do, the field total replaces it automatically.</div>
+  <% } %>
+
+  <div class="site-edit-grid">
+    <form id="site-form" class="site-edit-main" method="post" action="/admin/site/<%= item.content_id %>" novalidate
+          data-site-editor data-editable="<%= editable ? 'yes' : 'no' %>">
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+      <input type="hidden" name="rev" value="<%= item.draft_rev %>" data-rev>
+      <% if (restoredFrom) { %><input type="hidden" name="restored_from" value="<%= restoredFrom %>"><% } %>
+      <% fieldsBySection.forEach(function (section, i) { %>
+        <section class="card site-section" <% if (section.title) { %>aria-labelledby="sec-<%= i %>"<% } else { %>aria-label="<%= meta.label %> details"<% } %>>
+          <% if (section.title) { %><h2 class="site-section-title" id="sec-<%= i %>"><%= section.title %></h2><% } %>
+          <% section.fields.forEach(function (f) { %><%- include('_site-field', { f, values, errors, editable, choices, projects }) %><% }) %>
+        </section>
+      <% }) %>
+    </form>
+
+    <aside class="site-edit-side" aria-label="Publishing">
+      <section class="card site-publish" aria-labelledby="publish-heading">
+        <h2 id="publish-heading">Publish</h2>
+        <div class="site-publish-state" data-pending-box>
+          <% if (pending.length) { %>
+            <p><strong data-pending-count><%= pending.length %> unpublished <%= pending.length === 1 ? 'change' : 'changes' %></strong></p>
+            <ul class="site-pending" data-pending-list><% pending.slice(0, 6).forEach(function (c) { %><li><%= c.label %></li><% }) %><% if (pending.length > 6) { %><li>and <%= pending.length - 6 %> more</li><% } %></ul>
+          <% } else if (item.status === 'draft') { %>
+            <p><strong data-pending-count>Not published yet</strong></p><ul class="site-pending" data-pending-list hidden></ul>
+          <% } else { %>
+            <p><strong data-pending-count>Everything is published</strong></p><ul class="site-pending" data-pending-list hidden></ul>
+          <% } %>
+        </div>
+        <% if (history[0]) { %>
+          <p class="site-meta-line"><%- icon('check', 14) %> Live version <%= history[0].version_num %>, published <time title="<%= adminWhen(history[0].published_at) %>"><%= ago(history[0].published_at) %></time><%= history[0].published_by_name ? ` by ${history[0].published_by_name}` : '' %></p>
+        <% } %>
+        <p class="site-save-status" data-save-status role="status" aria-live="polite"><% if (item.draft_at) { %>Draft saved <%= ago(item.draft_at) %><%= item.draft_by_name ? ` by ${item.draft_by_name}` : '' %><% } %></p>
+
+        <% if (editable) { %>
+          <label for="publish-note" class="site-sublabel">What changed? <span class="site-optional">optional</span></label>
+          <input id="publish-note" name="note" form="site-form" type="text" maxlength="200" value="<%= note %>" placeholder="e.g. New café photo" autocomplete="off">
+          <button class="btn site-publish-btn" type="submit" form="site-form" formaction="/admin/site/<%= item.content_id %>/publish" data-publish><%- icon('globe', 16) %> <%= publishLabel %></button>
+          <div class="site-btn-row">
+            <button class="btn ghost" type="submit" form="site-form" data-save-draft><%- icon('save', 16) %> Save Draft</button>
+            <a class="btn ghost" href="/admin/site/<%= item.content_id %>/preview" target="_blank" rel="noopener" data-preview><%- icon('eye', 16) %> Preview</a>
+          </div>
+          <p class="hint site-autosave-hint">Your work saves automatically as a draft. Nothing changes on the website until you publish.</p>
+        <% } else { %>
+          <a class="btn ghost site-publish-btn" href="/admin/site/<%= item.content_id %>/preview" target="_blank" rel="noopener"><%- icon('eye', 16) %> Preview</a>
+          <p class="hint"><%= withdrawn ? 'This story can no longer be changed.' : 'You can view and preview content. Editors and admins make changes.' %></p>
+        <% } %>
+      </section>
+
+      <section class="card site-history-card" aria-labelledby="history-heading">
+        <div class="site-card-head"><h2 id="history-heading">History</h2><span class="site-muted"><%= versionCount %> <%= versionCount === 1 ? 'version' : 'versions' %></span></div>
+        <% if (!history.length) { %><p class="site-muted">Each time this is published, a version is saved here.</p><% } else { %>
+          <ol class="site-mini-timeline">
+            <% history.forEach(function (v, i) { %>
+              <li>
+                <a href="/admin/site/<%= item.content_id %>/history?v=<%= v.version_num %>"><strong>Version <%= v.version_num %></strong><% if (i === 0 && item.status !== 'draft') { %> <span class="site-pill state-live sm">Live</span><% } %></a>
+                <span><%= v.published_by_name || (v.version_num === 1 ? 'Original website' : 'Former staff member') %> · <time title="<%= adminWhen(v.published_at) %>"><%= ago(v.published_at) %></time></span>
+                <% if (v.note) { %><span class="site-note">“<%= v.note %>”</span><% } %>
+              </li>
+            <% }) %>
+          </ol>
+          <a class="site-card-link" href="/admin/site/<%= item.content_id %>/history"><%- icon('restore', 14) %> Compare and restore versions</a>
+        <% } %>
+      </section>
+
+      <% const showSettings = meta.canCreate || item.source_entry_id || (editable && ((item.has_draft && item.status !== 'draft') || meta.canHide || meta.canDelete || t === 'story')); %>
+      <% if (showSettings) { %>
+      <section class="card site-more" aria-labelledby="more-heading">
+        <h2 id="more-heading">Settings</h2>
+        <% if (meta.canCreate) { %>
+          <div class="site-setting">
+            <p class="site-setting-label">Web address</p>
+            <% if (item.status === 'draft' && editable) { %>
+              <form method="post" action="/admin/site/<%= item.content_id %>/address" class="site-address">
+                <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+                <span class="site-address-prefix"><%= item.url.replace(item.content_key, '') %></span>
+                <label class="sr-only" for="address">Web address</label>
+                <input id="address" name="address" value="<%= item.content_key %>" maxlength="70" autocomplete="off">
+                <button class="btn ghost sm" type="submit">Change</button>
+              </form>
+              <p class="hint">Fixed once published, so shared links keep working.</p>
+            <% } else { %><p class="site-code"><%= item.url %></p><% } %>
+          </div>
+        <% } %>
+        <% if (item.source_entry_id) { %>
+          <div class="site-setting"><p class="site-setting-label">Source</p><p><a href="/admin/field-entries/<%= item.source_entry_id %>">Field entry #<%= item.source_entry_id %></a>. Its consent record carries over.</p></div>
+        <% } %>
+        <% if (editable) { %>
+          <div class="site-danger-actions">
+            <% if (item.has_draft && item.status !== 'draft') { %>
+              <form method="post" action="/admin/site/<%= item.content_id %>/discard" data-confirm="Discard all unpublished changes? The editor will go back to the live version. This can’t be undone.">
+                <input type="hidden" name="_csrf" value="<%= csrfToken() %>"><button class="linkbtn" type="submit"><%- icon('restore', 14) %> Discard unpublished changes</button>
+              </form>
+            <% } %>
+            <% if (meta.canHide && item.status === 'live') { %>
+              <form method="post" action="/admin/site/<%= item.content_id %>/hide" data-confirm="Take this off the public website? You can show it again any time.">
+                <input type="hidden" name="_csrf" value="<%= csrfToken() %>"><button class="linkbtn" type="submit"><%- icon('eye-off', 14) %> Hide from website</button>
+              </form>
+            <% } else if (meta.canHide && item.status === 'hidden' && !withdrawn) { %>
+              <form method="post" action="/admin/site/<%= item.content_id %>/show">
+                <input type="hidden" name="_csrf" value="<%= csrfToken() %>"><button class="linkbtn" type="submit"><%- icon('eye', 14) %> Show on website again</button>
+              </form>
+            <% } %>
+            <% if (t === 'story' && item.status !== 'draft') { %>
+              <form method="post" action="/admin/site/<%= item.content_id %>/withdraw" data-confirm="Record that consent was withdrawn? The story comes off the website now and can never be published again.">
+                <input type="hidden" name="_csrf" value="<%= csrfToken() %>"><button class="linkbtn danger" type="submit"><%- icon('shield', 14) %> Consent withdrawn</button>
+              </form>
+            <% } %>
+            <% if (meta.canDelete && (item.status !== 'live' || withdrawn)) { %>
+              <form method="post" action="/admin/site/<%= item.content_id %>/delete" data-confirm="Delete “<%= item.title %>” permanently, including its history? This can’t be undone.">
+                <input type="hidden" name="_csrf" value="<%= csrfToken() %>"><button class="linkbtn danger" type="submit"><%- icon('trash', 14) %> Delete</button>
+              </form>
+            <% } %>
+          </div>
+        <% } %>
+      </section>
+      <% } %>
+    </aside>
+  </div>
+
+  <% if (editable) { %><%- include('_site-picker', { choices }) %><% } %>
+</div></div>
+<script src="/assets/js/confirm-submit.js" defer></script>
+<script src="/assets/js/site-photo.js?v=1" defer></script>
+<script src="/assets/js/site-editor.js?v=1" defer></script>
+<%- include('../partials/footer') %>

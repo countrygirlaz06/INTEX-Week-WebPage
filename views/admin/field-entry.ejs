@@ -15,6 +15,14 @@
     </div>
   </form>
   <% } %>
+  <% if (entry.entry_type === 'story' && entry.status === 'Approved' && !entry.story_withdrawn_at && user && ['admin', 'editor'].includes(user.role_key)) { %>
+  <form class="card admin-panel field-review" method="post" action="/admin/site/new/story">
+    <input type="hidden" name="_csrf" value="<%= csrfToken() %>"><input type="hidden" name="entry_id" value="<%= entry.id %>">
+    <h2>Share on the Website</h2>
+    <p class="hint">Start a draft public story from this entry. Its consent record and first photo carry over. Nothing goes live until an editor or admin publishes it in Site Content.</p>
+    <div class="field-review-actions"><button class="btn" type="submit"><%- icon('heart', 16) %> Make a Public Story</button></div>
+  </form>
+  <% } %>
   <div class="card admin-panel field-single-entry"><%- include('_field-entry-details') %></div>
   <p class="hint admin-footnote">Times shown in Solomon Islands time.</p>
 </div></div><%- include('../partials/footer') %>

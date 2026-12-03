@@ -1,9 +1,11 @@
 <details class="site-nav-group">
-  <summary<% if (page === 'work' || page === 'impact-map') { %> class="on"<% } %>>Our Work</summary>
+  <summary<% if (['work', 'impact-map', 'stories', 'news'].includes(page)) { %> class="on"<% } %>>Our Work</summary>
   <div class="site-nav-options">
     <a href="/our-work">All Programs and Projects</a>
     <% pillars.forEach(pillar => { %><a href="/our-work/<%= pillar.key %>"><%= pillar.label %></a><% }) %>
     <a href="/impact-map">Impact Map</a>
+    <a href="/stories">Stories</a>
+    <a href="/news">News &amp; Updates</a>
   </div>
 </details>
 <details class="site-nav-group">

@@ -1,0 +1,64 @@
+<%# One Site Content field. f: field definition (lib/siteTypes.js); values, errors, editable, choices, projects from the editor. %>
+<%
+  const id = `f-${f.name}`;
+  const v = values[f.name];
+  const err = errors[f.name];
+  const hidden = f.showIf && !Object.entries(f.showIf).every(([k, want]) => values[k] === want);
+  const describedBy = [f.hint || f.kind === 'paragraphs' ? `${id}-hint` : '', err ? `${id}-error` : '', f.max && (f.kind === 'text' || f.kind === 'paragraphs') ? `${id}-count` : ''].filter(Boolean).join(' ');
+  const len = typeof v === 'string' ? v.length : 0;
+%>
+<div class="site-field<%= err ? ' has-error' : '' %>" data-field="<%= f.name %>" <% if (f.showIf) { %>data-show-if="<%= JSON.stringify(f.showIf) %>"<% } %> <%= hidden ? 'hidden' : '' %>>
+  <% if (f.kind === 'checkbox') { %>
+    <label class="site-check" for="<%= id %>"><input type="checkbox" id="<%= id %>" name="<%= f.name %>" value="yes" <%= v ? 'checked' : '' %> <%= editable ? '' : 'disabled' %> <% if (describedBy) { %>aria-describedby="<%= describedBy %>"<% } %> <%- err ? 'aria-invalid="true"' : '' %>> <span><%= f.label %></span></label>
+  <% } else { %>
+    <div class="site-label-row">
+      <label for="<%= id %>"><%= f.label %><% if (!f.required) { %> <span class="site-optional">optional</span><% } %></label>
+      <% if (f.max && (f.kind === 'text' || f.kind === 'paragraphs')) { %><span class="site-count<%= len > f.max ? ' over' : '' %>" id="<%= id %>-count" data-count-for="<%= id %>" data-max="<%= f.max %>"><%= len.toLocaleString('en-US') %> / <%= f.max.toLocaleString('en-US') %></span><% } %>
+    </div>
+  <% } %>
+  <% if (f.hint || f.kind === 'paragraphs') { %><p class="hint" id="<%= id %>-hint"><%= f.hint || '' %><% if (f.kind === 'paragraphs') { %><%= f.hint ? ' ' : '' %>Leave a blank line between paragraphs.<% } %></p><% } %>
+
+  <% if (f.kind === 'text' && !f.title && f.max > 100) { %>
+    <%# A sentence: wraps like a text box so all of it is visible, but stays one paragraph (Enter is ignored). %>
+    <textarea id="<%= id %>" name="<%= f.name %>" rows="2" class="site-line" data-autogrow data-single-line <%= editable ? '' : 'readonly' %> <% if (describedBy) { %>aria-describedby="<%= describedBy %>"<% } %> <%- err ? 'aria-invalid="true"' : '' %>><%= v %></textarea>
+  <% } else if (f.kind === 'text') { %>
+    <input type="text" id="<%= id %>" name="<%= f.name %>" value="<%= v %>" <%= editable ? '' : 'readonly' %> <% if (f.title) { %>class="site-title-input" data-title-input<% } %> <% if (describedBy) { %>aria-describedby="<%= describedBy %>"<% } %> <%- err ? 'aria-invalid="true"' : '' %> autocomplete="off">
+  <% } else if (f.kind === 'paragraphs') { %>
+    <textarea id="<%= id %>" name="<%= f.name %>" rows="<%= Math.min(18, Math.max(6, Math.ceil(len / 90) + 2)) %>" data-autogrow <%= editable ? '' : 'readonly' %> <% if (describedBy) { %>aria-describedby="<%= describedBy %>"<% } %> <%- err ? 'aria-invalid="true"' : '' %>><%= v %></textarea>
+  <% } else if (f.kind === 'number') { %>
+    <input type="text" inputmode="numeric" pattern="[0-9,]*" id="<%= id %>" name="<%= f.name %>" value="<%= v == null ? '' : v %>" class="site-number" <%= editable ? '' : 'readonly' %> <% if (describedBy) { %>aria-describedby="<%= describedBy %>"<% } %> <%- err ? 'aria-invalid="true"' : '' %> autocomplete="off">
+  <% } else if (f.kind === 'date') { %>
+    <input type="date" id="<%= id %>" name="<%= f.name %>" value="<%= v %>" class="site-date" max="<%= new Date().toISOString().slice(0, 10) %>" <%= editable ? '' : 'readonly' %> <% if (describedBy) { %>aria-describedby="<%= describedBy %>"<% } %> <%- err ? 'aria-invalid="true"' : '' %>>
+  <% } else if (f.kind === 'select') { %>
+    <% const opts = f.optionsFrom === 'projects' ? [['', 'None'], ...projects] : f.options; %>
+    <select id="<%= id %>" name="<%= f.name %>" <%= editable ? '' : 'disabled' %> <% if (describedBy) { %>aria-describedby="<%= describedBy %>"<% } %> <%- err ? 'aria-invalid="true"' : '' %>>
+      <% if (f.required && !v) { %><option value="">Choose…</option><% } %>
+      <% opts.forEach(function ([k, label]) { %><option value="<%= k %>" <%= (v || '') === k ? 'selected' : '' %>><%= label %></option><% }) %>
+    </select>
+  <% } else if (f.kind === 'image') { %>
+    <% const alt = values[`${f.name}_alt`] || ''; const altErr = errors[`${f.name}_alt`]; %>
+    <div class="site-image" data-image-field>
+      <div class="site-image-frame<%= v ? '' : ' empty' %>" data-image-frame>
+        <img src="<%= v ? imageSrc(v) : '' %>" alt="" data-image-preview <%= v ? '' : 'hidden' %>>
+        <span class="site-image-none" data-image-none <%= v ? 'hidden' : '' %>><%- icon('camera', 26) %><span>No photo</span></span>
+      </div>
+      <div class="site-image-controls">
+        <select id="<%= id %>" name="<%= f.name %>" data-image-select <%= editable ? '' : 'disabled' %> <% if (describedBy) { %>aria-describedby="<%= describedBy %>"<% } %> <%- err ? 'aria-invalid="true"' : '' %>>
+          <option value=""><%= f.required ? 'Choose a photo…' : 'No photo' %></option>
+          <% if (choices.media.length) { %><optgroup label="Photo library">
+            <% choices.media.forEach(function (m) { %><option value="media:<%= m.media_id %>" data-src="/media/<%= m.media_id %>" data-alt="<%= m.alt_text %>" <%= v === `media:${m.media_id}` ? 'selected' : '' %>><%= m.alt_text.length > 60 ? m.alt_text.slice(0, 57) + '…' : m.alt_text %></option><% }) %>
+          </optgroup><% } %>
+          <optgroup label="Photos that came with the site">
+            <% choices.builtIn.forEach(function (b) { %><option value="<%= b %>" data-src="/assets/images/<%= b %>" <%= v === b ? 'selected' : '' %>><%= b.replace(/\.[a-z]+$/, '').replace(/-/g, ' ') %></option><% }) %>
+          </optgroup>
+        </select>
+        <% if (editable) { %><button type="button" class="btn ghost sm" data-image-browse hidden><%- icon('grid', 14) %> Browse photos</button><% } %>
+        <label for="<%= id %>-alt" class="site-sublabel">Photo description</label>
+        <input type="text" id="<%= id %>-alt" name="<%= f.name %>_alt" value="<%= alt %>" data-alt-input <%= editable ? '' : 'readonly' %> aria-describedby="<%= id %>-alt-hint<%= altErr ? ` ${id}-alt-error` : '' %>" <%- altErr ? 'aria-invalid="true"' : '' %> autocomplete="off">
+        <p class="hint" id="<%= id %>-alt-hint">What’s in the photo, for people using screen readers.</p>
+        <% if (altErr) { %><p class="err-text" id="<%= id %>-alt-error"><%= altErr %></p><% } %>
+      </div>
+    </div>
+  <% } %>
+  <% if (err) { %><p class="err-text" id="<%= id %>-error"><%= err %></p><% } %>
+</div>

@@ -1,0 +1,85 @@
+<%- include('../partials/head', { page: 'admin' }) %>
+<%
+  const nameOf = (v) => v === 'draft' ? 'Current draft' : v == null ? 'nothing (first version)' : `Version ${v}`;
+  const isImage = (r) => r.kind === 'image';
+%>
+<div class="admin-shell"><%- include('_side') %><div class="admin-content site-admin">
+  <nav class="site-crumbs" aria-label="Breadcrumb"><a href="/admin/site">Site Content</a><span aria-hidden="true">/</span><a href="/admin/site/<%= item.content_id %>"><%= item.title %></a></nav>
+  <div class="admin-heading"><div><h1>Version History</h1><p class="lead">Every time “<%= item.title %>” is published, a version is saved. Pick one to see what changed, or bring an older version back.</p></div>
+    <div class="admin-heading-actions"><a class="btn ghost" href="/admin/site/<%= item.content_id %>"><%- icon('pencil', 16) %> Back to Editor</a></div></div>
+
+  <div class="site-history">
+    <nav class="card site-timeline-card" aria-label="Versions">
+      <ol class="site-timeline">
+        <% if (hasDraft) { %>
+          <li class="<%= selected === 'draft' ? 'on' : '' %>"><a href="?v=draft" <%- selected === 'draft' ? 'aria-current="true"' : '' %>>
+            <span class="site-timeline-dot draft" aria-hidden="true"></span>
+            <span><strong>Current draft</strong> <span class="site-pill state-changed sm">Not published</span><small><%= item.draft_by_name || '' %><%= item.draft_at ? ` · ${ago(item.draft_at)}` : '' %></small></span></a></li>
+        <% } %>
+        <% versions.forEach(function (v) { %>
+          <li class="<%= selected === v.version_num ? 'on' : '' %>"><a href="?v=<%= v.version_num %>" <%- selected === v.version_num ? 'aria-current="true"' : '' %>>
+            <span class="site-timeline-dot<%= v.version_num === live && item.status === 'live' ? ' live' : '' %>" aria-hidden="true"></span>
+            <span><strong>Version <%= v.version_num %></strong><% if (v.version_num === live && item.status === 'live') { %> <span class="site-pill state-live sm">Live</span><% } %>
+              <small><%= v.published_by_name || (v.version_num === 1 ? 'Original website' : 'Former staff member') %> · <time title="<%= adminWhen(v.published_at) %>"><%= adminWhen(v.published_at) %></time></small>
+              <% if (v.note) { %><small class="site-note">“<%= v.note %>”</small><% } %>
+              <% if (v.restored_from) { %><small>Restored from version <%= v.restored_from %></small><% } %></span></a></li>
+        <% }) %>
+      </ol>
+    </nav>
+
+    <section class="card site-compare" aria-labelledby="compare-heading">
+      <div class="site-compare-head">
+        <div>
+          <h2 id="compare-heading"><%= nameOf(selected) %></h2>
+          <form method="get" class="site-compare-with">
+            <input type="hidden" name="v" value="<%= selected %>">
+            <label for="with">Compared with</label>
+            <select id="with" name="with" data-autosubmit>
+              <option value="">the version before it</option>
+              <% if (selected !== live) { %><option value="live" <%= against === live && selected !== 'draft' ? 'selected' : '' %>>the live version (<%= live %>)</option><% } %>
+              <% if (hasDraft && selected !== 'draft') { %><option value="draft" <%= against === 'draft' ? 'selected' : '' %>>the current draft</option><% } %>
+            </select>
+            <noscript><button class="btn ghost sm" type="submit">Compare</button></noscript>
+          </form>
+          <p class="site-muted">Showing changes from <strong><%= nameOf(against) %></strong> to <strong><%= nameOf(selected) %></strong>. <span class="site-legend"><del>Removed</del> <ins>Added</ins></span></p>
+        </div>
+        <% if (canEdit && selected !== 'draft' && !(selected === live && !hasDraft && item.status === 'live')) { %>
+          <form method="post" action="/admin/site/<%= item.content_id %>/restore" data-confirm="Copy version <%= selected %> into the draft? <%= hasDraft ? 'This replaces the current unpublished draft. ' : '' %>Nothing changes on the website until you publish.">
+            <input type="hidden" name="_csrf" value="<%= csrfToken() %>"><input type="hidden" name="version" value="<%= selected %>">
+            <button class="btn" type="submit"><%- icon('restore', 16) %> Restore This Version</button>
+          </form>
+        <% } %>
+      </div>
+
+      <% if (!changedCount) { %><p class="site-empty-inline"><%- icon('check', 16) %> No differences.</p><% } %>
+      <div class="site-diff-list">
+        <% rows.filter(function (r) { return r.changed; }).forEach(function (r) { %>
+          <div class="site-diff">
+            <h3><%= r.label %></h3>
+            <% if (isImage(r)) { %>
+              <div class="site-diff-images">
+                <figure><% if (r.before) { %><img src="<%= imageSrc(r.before) %>" alt=""><% } else { %><span class="site-image-none"><%- icon('camera', 20) %>No photo</span><% } %><figcaption>Before</figcaption></figure>
+                <span aria-hidden="true"><%- icon('arrow', 18) %></span>
+                <figure><% if (r.after) { %><img src="<%= imageSrc(r.after) %>" alt=""><% } else { %><span class="site-image-none"><%- icon('camera', 20) %>No photo</span><% } %><figcaption>After</figcaption></figure>
+              </div>
+            <% } else if (r.parts) { %>
+              <p class="site-diff-text"><% r.parts.forEach(function (p) { %><% if (p.op === 'eq') { %><%= p.text %><% } else if (p.op === 'del') { %><del><%= p.text %></del><% } else { %><ins><%= p.text %></ins><% } %><% }) %></p>
+            <% } else { %>
+              <p class="site-diff-text"><del><%= r.beforeText || '(empty)' %></del> <%- icon('arrow', 14) %> <ins><%= r.afterText || '(empty)' %></ins></p>
+            <% } %>
+          </div>
+        <% }) %>
+      </div>
+      <% const same = rows.filter(function (r) { return !r.changed; }); %>
+      <% if (same.length) { %>
+        <details class="site-unchanged">
+          <summary><%= same.length %> unchanged <%= same.length === 1 ? 'field' : 'fields' %></summary>
+          <dl><% same.forEach(function (r) { %><dt><%= r.label %></dt><dd><%= isImage(r) ? (r.afterText || 'No photo') : (r.afterText || '(empty)') %></dd><% }) %></dl>
+        </details>
+      <% } %>
+    </section>
+  </div>
+</div></div>
+<script src="/assets/js/confirm-submit.js" defer></script>
+<script src="/assets/js/site-editor.js?v=1" defer></script>
+<%- include('../partials/footer') %>

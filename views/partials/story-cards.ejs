@@ -1,0 +1,14 @@
+<%# Cards for stories (Stories page, program and project pages). items: published stories from Site Content. %>
+<div class="story-grid">
+<% items.forEach(function (s) { %>
+  <article class="story-card">
+    <% if (s.photo) { %><img src="<%= imageSrc(s.photo) %>" alt="<%= s.photo_alt %>" loading="lazy"><% } else { %><div class="story-card-plain" aria-hidden="true"><%- icon('heart', 28) %></div><% } %>
+    <div class="story-card-bd">
+      <% const sp = pillars.find(function (p) { return p.key === s.pillar; }); %>
+      <% if (sp) { %><p class="story-card-meta"><%= sp.label %></p><% } %>
+      <h3><a href="/stories/<%= s.slug %>"><%= s.title %></a></h3>
+      <p><%= s.summary %></p>
+    </div>
+  </article>
+<% }) %>
+</div>

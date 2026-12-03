@@ -8,7 +8,7 @@ const { createPool } = require('./lib/db');
 const { makeAuth } = require('./lib/auth');
 const csrf = require('./lib/csrf');
 const { icon, logo } = require('./lib/icons');
-const { money, dateLong } = require('./lib/format');
+const { money, dateLong, imageSrc, paragraphs } = require('./lib/format');
 const { ROLE_INFO } = require('./lib/roles');
 const seo = require('./lib/seo');
 const { listProjects } = require('./lib/projects');
@@ -33,7 +33,7 @@ app.set('views', path.join(__dirname, 'views'));
 
 Object.assign(app.locals, content, {
   countries, givingRanges, organizationTypes, organizationRequiredTypes, demoMode,
-  icon, logo, money, dateLong, ROLE_INFO, page: '',
+  icon, logo, money, dateLong, imageSrc, paragraphs, ROLE_INFO, page: '',
 });
 
 // Health check for the load balancer: no database, no redirect, no session.
@@ -54,7 +54,7 @@ app.use((req, res, next) => {
       "script-src 'self'",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src https://fonts.gstatic.com",
-      "img-src 'self' data:",
+      "img-src 'self' data: blob:", // blob: previews a photo in the browser before it's uploaded
       "form-action 'self' https://checkout.stripe.com", // the gift form redirects to Stripe Checkout
       "frame-ancestors 'none'",
       "base-uri 'self'",
@@ -74,6 +74,9 @@ app.use('/assets', express.static(path.join(__dirname, 'public'), { maxAge: '1h'
 app.get('/favicon.ico', (req, res) => res.sendFile(path.join(__dirname, 'public', 'images', 'favicon.ico'), { maxAge: '7d' }));
 app.get('/robots.txt', seo.robotsTxt);
 app.get('/sitemap.xml', seo.sitemapRoute(listProjects, pool));
+// Site Content edits carry long stories and news (up to 6,000 characters a field), so those staff
+// pages get a larger limit than the public forms. Parsed here first; the general parser then skips.
+app.use('/admin/site', express.urlencoded({ extended: false, limit: '256kb', parameterLimit: 120 }));
 app.use(express.urlencoded({ extended: false, limit: '24kb', parameterLimit: 60 }));
 
 // Sessions live in PostgreSQL so every Elastic Beanstalk instance recognises a logged-in visitor.
@@ -99,6 +102,7 @@ app.use(require('./routes/public')(deps));
 app.use(require('./routes/account')(deps));
 app.use(require('./routes/admin')(deps));
 app.use(require('./routes/adminAi')(deps));
+app.use(require('./routes/site')(deps));
 app.use(require('./routes/portal')(deps));
 // Field app for SR&C staff (offline-first PWA + sync API). Everything for it lives in field.js.
 app.use(require('./field')({ pool, auth, csrf, production: isProduction }));

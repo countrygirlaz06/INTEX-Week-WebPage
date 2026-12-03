@@ -10,6 +10,7 @@
     <a class="card admin-stat" href="/admin/inquiries?owner=unassigned&amp;open=yes"><span><%- icon('users', 20) %> Unassigned Inquiries</span><strong><%= totals.unassigned_inquiries %></strong><small>Open Inquiries Without an Owner <span aria-hidden="true">→</span></small></a>
     <a class="card admin-stat<%= totals.overdue_inquiries ? ' admin-stat-alert' : '' %>" href="/admin/inquiries?overdue=yes"><span><%- icon('mail', 20) %> No Response Yet</span><strong><%= totals.overdue_inquiries %></strong><small>New for 5+ Business Days <span aria-hidden="true">→</span></small></a>
     <a class="card admin-stat" href="/admin/field-entries"><span><%- icon('book', 20) %> Pending Field Entries</span><strong><%= totals.pending_entries %></strong><small>Browse Field Submissions <span aria-hidden="true">→</span></small></a>
+    <a class="card admin-stat" href="/admin/site<%= siteWaiting ? '?state=waiting' : '' %>"><span><%- icon('globe', 20) %> Website Changes</span><strong><%= siteWaiting %></strong><small><%= siteWaiting ? 'Waiting to Be Published' : 'Edit the Public Website' %> <span aria-hidden="true">→</span></small></a>
     <a class="card admin-stat" href="/admin/users"><span><%- icon('briefcase', 20) %> Active Employees</span><strong><%= totals.active_employees %></strong><small>View Staff Accounts <span aria-hidden="true">→</span></small></a>
   </div>
   <div class="admin-columns">

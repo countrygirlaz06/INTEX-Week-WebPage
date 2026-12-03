@@ -1,0 +1,50 @@
+<%- include('../partials/head', { page: 'admin' }) %>
+<% const live = media.filter(function (m) { return !m.withdrawn_at; }); const gone = media.filter(function (m) { return m.withdrawn_at; }); %>
+<div class="admin-shell"><%- include('_side') %><div class="admin-content site-admin">
+  <p class="admin-eyebrow">SR&amp;C / Website</p>
+  <div class="admin-heading"><div><h1>Photo Library</h1><p class="lead">Photos you upload here can be used anywhere on the website. Each one records who agreed to it being used.</p></div></div>
+  <%- include('_site-tabs') %>
+
+  <div class="site-photos<%= canEdit ? ' two' : '' %>">
+    <% if (canEdit) { %>
+    <section class="card site-upload-card" aria-labelledby="upload-heading">
+      <h2 id="upload-heading">Upload a Photo</h2>
+      <%- include('_site-photo-form', { prefix: 'lib', errors, values }) %>
+    </section>
+    <% } %>
+
+    <section aria-labelledby="library-heading">
+      <div class="site-card-head"><h2 id="library-heading">Uploaded Photos</h2><span class="site-muted"><%= live.length %></span></div>
+      <% if (!live.length) { %><div class="site-empty"><p>No photos uploaded yet.<%= canEdit ? ' Upload one to use it on any page.' : '' %></p></div><% } else { %>
+      <ul class="site-media-grid">
+        <% live.forEach(function (m) { %>
+          <li class="card site-media">
+            <img src="/media/<%= m.media_id %>" alt="<%= m.alt_text %>" loading="lazy">
+            <div class="site-media-bd">
+              <p class="site-media-alt"><%= m.alt_text %></p>
+              <p class="site-media-consent"><%- icon(m.shows_people ? 'shield' : 'check', 14) %>
+                <% if (!m.shows_people) { %>No identifiable people<% } else { %>Consent: <%= m.consent_by %>, <%= dateLong(m.consent_on) %><%= m.shows_children ? ' · child, guardian agreed' : '' %><% } %></p>
+              <p class="site-muted"><%= Math.round(m.byte_size / 1024) %> KB<%= m.width ? ` · ${m.width}×${m.height}` : '' %> · <%= m.uploaded_by_name || 'staff' %>, <%= ago(m.uploaded_at) %><%= m.source_photo_id ? ' · from the field app' : '' %></p>
+              <% if (m.used_in.length) { %><p class="site-media-used">Used in: <% m.used_in.forEach(function (u, i) { %><a href="/admin/site/<%= u.id %>"><%= u.title %></a><%= i < m.used_in.length - 1 ? ', ' : '' %><% }) %></p><% } else { %><p class="site-muted">Not used yet</p><% } %>
+              <% if (canEdit) { %>
+                <form method="post" action="/admin/site/photos/<%= m.media_id %>/withdraw" data-confirm="Withdraw this photo? It disappears from every page that uses it, straight away.">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken() %>"><button class="linkbtn danger" type="submit"><%- icon('eye-off', 14) %> Withdraw</button>
+                </form>
+              <% } %>
+            </div>
+          </li>
+        <% }) %>
+      </ul>
+      <% } %>
+      <% if (gone.length) { %>
+        <details class="site-unchanged"><summary><%= gone.length %> withdrawn <%= gone.length === 1 ? 'photo' : 'photos' %></summary>
+          <ul class="site-gone"><% gone.forEach(function (m) { %><li><%= m.alt_text %> · withdrawn <%= ago(m.withdrawn_at) %></li><% }) %></ul></details>
+      <% } %>
+      <details class="site-unchanged"><summary><%= builtIn.length %> photos that came with the site</summary>
+        <ul class="site-media-grid small"><% builtIn.forEach(function (b) { %><li><img src="/assets/images/<%= b %>" alt="" loading="lazy"><span><%= b %></span></li><% }) %></ul></details>
+    </section>
+  </div>
+</div></div>
+<script src="/assets/js/confirm-submit.js" defer></script>
+<script src="/assets/js/site-photo.js?v=1" defer></script>
+<%- include('../partials/footer') %>

@@ -1,0 +1,7 @@
+<%- include('partials/head') %>
+<%- include('partials/pagehead', { heading: 'News & Updates', lead: 'What SR&C teams have finished, started and learned across the Solomon Islands.' }) %>
+<section class="sec" aria-label="News and updates">
+  <% if (updates.length) { %><%- include('partials/news-cards', { items: updates }) %>
+  <% } else { %><p class="note">News will appear here soon.</p><% } %>
+</section>
+<%- include('partials/footer') %>

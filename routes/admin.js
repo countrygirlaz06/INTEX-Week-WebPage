@@ -70,9 +70,9 @@ module.exports = function adminRoutes({
   });
 
   router.get('/admin', viewers, async (req, res) => {
+    const [data, siteWaiting] = await Promise.all([dashboard.overview(pool), require('../lib/siteContent').waitingCount(pool)]);
     res.render('admin/overview', {
-      page: 'admin', section: 'overview', title: 'Overview | SR&C Admin',
-      ...(await dashboard.overview(pool)),
+      page: 'admin', section: 'overview', title: 'Overview | SR&C Admin', ...data, siteWaiting,
     });
   });
 

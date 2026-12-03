@@ -1,0 +1,43 @@
+<%# Upload a photo to the library: the photo, a description, and consent (brief: who and when; a guardian for children).
+    Used on the Photo Library page and inside the editor's photo picker. errors/values from a failed upload (library page). %>
+<% const pe = typeof errors === 'undefined' ? {} : errors; const pv = typeof values === 'undefined' ? {} : values; const px = typeof prefix === 'undefined' ? 'up' : prefix; %>
+<form class="site-upload" method="post" action="/admin/site/photos" enctype="multipart/form-data" data-photo-upload novalidate>
+  <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+  <input type="hidden" name="width" data-photo-width><input type="hidden" name="height" data-photo-height>
+  <div class="site-drop" data-drop>
+    <input type="file" id="<%= px %>-photo" name="photo" accept="image/jpeg,image/png,image/webp" required data-photo-file <%- pe.photo ? `aria-invalid="true" aria-describedby="${px}-photo-error"` : '' %>>
+    <label for="<%= px %>-photo" class="site-drop-label">
+      <span class="site-drop-icon" aria-hidden="true"><%- icon('camera', 26) %></span>
+      <span><strong>Choose a photo</strong> or drag it here</span>
+      <small>JPEG, PNG or WebP. Large photos are made smaller automatically so pages stay fast on phones.</small>
+    </label>
+    <img class="site-drop-preview" alt="" data-photo-preview hidden>
+    <p class="site-drop-size" data-photo-size role="status" aria-live="polite"></p>
+  </div>
+  <% if (pe.photo) { %><p class="err-text" id="<%= px %>-photo-error"><%= pe.photo %></p><% } %>
+
+  <label for="<%= px %>-alt">Photo description</label>
+  <p class="hint" id="<%= px %>-alt-hint">What’s in the photo, for people using screen readers. e.g. “Two girls carrying water buckets home”.</p>
+  <input type="text" id="<%= px %>-alt" name="alt_text" maxlength="250" value="<%= pv.alt_text || '' %>" aria-describedby="<%= px %>-alt-hint<%= pe.alt_text ? ` ${px}-alt-error` : '' %>" <%- pe.alt_text ? 'aria-invalid="true"' : '' %> autocomplete="off">
+  <% if (pe.alt_text) { %><p class="err-text" id="<%= px %>-alt-error"><%= pe.alt_text %></p><% } %>
+
+  <fieldset class="site-consent" <%- pe.shows_people ? `aria-describedby="${px}-people-error"` : '' %>>
+    <legend>Can anyone be recognised in this photo?</legend>
+    <label class="site-check"><input type="radio" name="shows_people" value="no" <%= pv.shows_people === false ? 'checked' : '' %> data-people="no"> <span>No, nobody can be recognised</span></label>
+    <label class="site-check"><input type="radio" name="shows_people" value="yes" <%= pv.shows_people ? 'checked' : '' %> data-people="yes"> <span>Yes, it shows people</span></label>
+    <% if (pe.shows_people) { %><p class="err-text" id="<%= px %>-people-error"><%= pe.shows_people %></p><% } %>
+    <div class="site-consent-detail" data-consent-detail <%= pv.shows_people ? '' : 'hidden' %>>
+      <label for="<%= px %>-consent-by">Who gave consent?</label>
+      <input type="text" id="<%= px %>-consent-by" name="consent_by" maxlength="100" value="<%= pv.consent_by || '' %>" <%- pe.consent_by ? `aria-invalid="true" aria-describedby="${px}-cb-error"` : '' %> autocomplete="off">
+      <% if (pe.consent_by) { %><p class="err-text" id="<%= px %>-cb-error"><%= pe.consent_by %></p><% } %>
+      <label for="<%= px %>-consent-on">Date consent was given</label>
+      <input type="date" id="<%= px %>-consent-on" name="consent_on" value="<%= pv.consent_on || '' %>" max="<%= new Date().toISOString().slice(0, 10) %>" <%- pe.consent_on ? `aria-invalid="true" aria-describedby="${px}-co-error"` : '' %>>
+      <% if (pe.consent_on) { %><p class="err-text" id="<%= px %>-co-error"><%= pe.consent_on %></p><% } %>
+      <label class="site-check"><input type="checkbox" name="shows_children" value="yes" <%= pv.shows_children ? 'checked' : '' %>> <span>A child (under 18) can be recognised</span></label>
+      <label class="site-check"><input type="checkbox" name="guardian_consent" value="yes" <%= pv.guardian_consent ? 'checked' : '' %> <%- pe.guardian_consent ? `aria-invalid="true" aria-describedby="${px}-gc-error"` : '' %>> <span>A parent or guardian agreed</span></label>
+      <% if (pe.guardian_consent) { %><p class="err-text" id="<%= px %>-gc-error"><%= pe.guardian_consent %></p><% } %>
+    </div>
+  </fieldset>
+  <p class="err-text" data-upload-error role="alert" hidden></p>
+  <button class="btn" type="submit" data-upload-submit><%- icon('plus', 16) %> Add to Library</button>
+</form>

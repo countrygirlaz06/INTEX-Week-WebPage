@@ -1,0 +1,36 @@
+<%# The photo picker: browse the library and the site's own photos, or upload a new one. Opened by "Browse photos"
+    (public/js/site-editor.js). Without JavaScript the plain photo menu still works. %>
+<dialog class="site-picker" data-picker aria-labelledby="picker-title">
+  <div class="site-picker-head">
+    <h2 id="picker-title">Choose a Photo</h2>
+    <button type="button" class="site-icon-btn" data-picker-close aria-label="Close"><%- icon('close', 20) %></button>
+  </div>
+  <div class="site-picker-tabs" role="tablist" aria-label="Photo sources">
+    <button type="button" role="tab" id="pick-tab-browse" aria-controls="pick-browse" aria-selected="true" data-picker-tab="browse">Browse</button>
+    <button type="button" role="tab" id="pick-tab-upload" aria-controls="pick-upload" aria-selected="false" data-picker-tab="upload" tabindex="-1">Upload New</button>
+  </div>
+  <div class="site-picker-body" id="pick-browse" role="tabpanel" aria-labelledby="pick-tab-browse">
+    <label class="sr-only" for="picker-search">Search photos</label>
+    <input type="search" id="picker-search" placeholder="Search photos" data-picker-search autocomplete="off">
+    <% if (choices.media.length) { %><h3 class="site-picker-group">Photo library</h3><% } %>
+    <div class="site-picker-grid" data-picker-grid="media">
+      <% choices.media.forEach(function (m) { %>
+        <button type="button" class="site-picker-item" data-pick="media:<%= m.media_id %>" data-src="/media/<%= m.media_id %>" data-alt="<%= m.alt_text %>" data-search="<%= (m.alt_text + ' ' + m.file_name).toLowerCase() %>">
+          <img src="/media/<%= m.media_id %>" alt="" loading="lazy"><span><%= m.alt_text %></span>
+        </button>
+      <% }) %>
+    </div>
+    <h3 class="site-picker-group">Photos that came with the site</h3>
+    <div class="site-picker-grid">
+      <% choices.builtIn.forEach(function (b) { const name = b.replace(/\.[a-z]+$/, '').replace(/-/g, ' '); %>
+        <button type="button" class="site-picker-item" data-pick="<%= b %>" data-src="/assets/images/<%= b %>" data-alt="" data-search="<%= name %>">
+          <img src="/assets/images/<%= b %>" alt="" loading="lazy"><span><%= name %></span>
+        </button>
+      <% }) %>
+    </div>
+    <p class="site-muted" data-picker-empty hidden>No photos match.</p>
+  </div>
+  <div class="site-picker-body" id="pick-upload" role="tabpanel" aria-labelledby="pick-tab-upload" hidden>
+    <%- include('_site-photo-form', { prefix: 'pick' }) %>
+  </div>
+</dialog>

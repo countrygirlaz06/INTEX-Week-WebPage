@@ -63,7 +63,7 @@ before(async () => {
   const app = express();
   app.set('view engine', 'ejs');
   app.set('views', path.join(__dirname, '../views'));
-  Object.assign(app.locals, require('../site-content'), { icon, logo, dateLong, money, page: '', demoMode: false });
+  Object.assign(app.locals, require('../site-content'), { icon, logo, ...require('../lib/format'), page: '', demoMode: false });
   // Test-only identities. The production app continues to load users from its session store.
   app.use((req, res, next) => {
     req.session = { csrf: 'test-session-token' };

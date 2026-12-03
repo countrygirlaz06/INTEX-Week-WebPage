@@ -1,12 +1,12 @@
 <%- include('partials/head', { page: 'home' }) %>
 <section class="hero mission-hero">
-  <img src="/assets/images/village.jpg" alt="Children and families gathered with an SR&amp;C volunteer on a path beside a thatched-roof house in a Solomon Islands village" fetchpriority="high">
+  <img src="<%= imageSrc(home.hero_image) %>" alt="<%= home.hero_image_alt %>" fetchpriority="high">
   <div class="shade"></div>
   <div class="in">
     <div class="hero-copy">
       <div class="eyebrow">Rising Together, Caring Forever</div>
-      <h1>Empowering Communities in the Solomon Islands</h1>
-      <p>Uplifting families by bridging the gap between need and opportunity, with dignity, faith, and self-reliance.</p>
+      <h1><%= home.hero_heading %></h1>
+      <p><%= home.hero_text %></p>
       <div class="hero-btns">
         <a class="btn accent" id="seeHelp" href="#what-we-do">See How We Help <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></a>
         <a class="btn glass" href="/donate">Donate <%- icon('arrow', 16) %></a>
@@ -17,8 +17,8 @@
 
 <section id="what-we-do" class="sec mission-intro" aria-labelledby="mission-title">
   <p class="page-kicker">Solomon Rise &amp; Care Association</p>
-  <h2 id="mission-title">Helping Solomon Islands Families Learn, Live Safely, and Earn a Living</h2>
-  <p class="lead">Our Honiara team helps families cover school costs, access clean water, repair homes, and find paid work.</p>
+  <h2 id="mission-title"><%= home.intro_heading %></h2>
+  <p class="lead"><%= home.intro_text %></p>
   <a class="textlink" href="/about">Meet the Team in Honiara <%- icon('arrow', 16) %></a>
 </section>
 
@@ -34,11 +34,21 @@
     <img src="/assets/images/solomon-islands-map.png" alt="Map of the Solomon Islands" loading="lazy">
     <div class="maptx">
       <h2 id="where-title">Where We Work</h2>
-      <p class="lead">Find projects across the Solomon Islands, from school fees in Honiara to the HER Project in Makira.</p>
+      <p class="lead"><%= home.where_text %></p>
       <a class="btn ghost" href="/impact-map">Open the Impact Map <%- icon('arrow', 16) %></a>
     </div>
   </div>
 </section>
+
+<% if (latestUpdates.length) { %>
+<section class="sec alt" aria-labelledby="news-title">
+  <div class="public-section-heading">
+    <div><h2 id="news-title">Latest News</h2><p class="lead">What SR&amp;C teams have been working on.</p></div>
+    <a href="/news">All News &amp; Updates <%- icon('arrow', 16) %></a>
+  </div>
+  <%- include('partials/news-cards', { items: latestUpdates }) %>
+</section>
+<% } %>
 
 <section class="gi-band" aria-labelledby="involved-title">
   <h2 id="involved-title">Get Involved</h2>

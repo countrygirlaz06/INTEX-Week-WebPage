@@ -1,0 +1,88 @@
+<%- include('../partials/head', { page: 'admin' }) %>
+<%
+  const qs = (extra) => { const p = new URLSearchParams(Object.entries({ ...filters, ...extra }).filter(([, v]) => v)); const s = p.toString(); return s ? `?${s}` : ''; };
+  const stateNames = { live: 'Live', changed: 'Unpublished changes', draft: 'Draft', hidden: 'Hidden', withdrawn: 'Consent withdrawn' };
+%>
+<div class="admin-shell"><%- include('_side') %><div class="admin-content site-admin">
+  <p class="admin-eyebrow">SR&amp;C / Website</p>
+  <div class="admin-heading">
+    <div><h1>Site Content</h1><p class="lead">Edit the words and photos on the public website. Changes are saved as drafts and only go live when you publish.</p></div>
+    <div class="admin-heading-actions">
+      <a class="btn ghost" href="/" target="_blank" rel="noopener"><%- icon('external', 16) %> View Website</a>
+      <% if (canEdit) { %>
+      <details class="site-new-menu">
+        <summary class="btn"><%- icon('plus', 16) %> New</summary>
+        <div class="site-menu" role="list">
+          <a role="listitem" href="/admin/site/new/update"><span><%- icon('mail', 18) %></span><b>News update</b><small>Share news with donors and partners</small></a>
+          <a role="listitem" href="/admin/site/new/story"><span><%- icon('heart', 18) %></span><b>Story</b><small>A person’s story, with their consent</small></a>
+          <a role="listitem" href="/admin/site/new/project"><span><%- icon('briefcase', 18) %></span><b>Project or business</b><small>A new program page</small></a>
+        </div>
+      </details>
+      <% } %>
+    </div>
+  </div>
+  <%- include('_site-tabs') %>
+
+  <% if (counts.waiting && filters.state !== 'waiting') { %>
+    <a class="site-waiting" href="/admin/site?state=waiting"><span class="site-dot" aria-hidden="true"></span><strong><%= counts.waiting %> <%= counts.waiting === 1 ? 'item has' : 'items have' %> changes waiting to be published</strong><span>Review them <%- icon('arrow', 14) %></span></a>
+  <% } %>
+
+  <div class="site-layout">
+    <nav class="site-types" aria-label="Kinds of content">
+      <a href="/admin/site<%= qs({ type: '' }) %>" class="<%= !filters.type ? 'on' : '' %>" <%- !filters.type ? 'aria-current="true"' : '' %>><span>All content</span><small><%= counts.all %></small></a>
+      <% typeOrder.forEach(function (t) { %>
+        <a href="/admin/site<%= qs({ type: t }) %>" class="<%= filters.type === t ? 'on' : '' %>" <%- filters.type === t ? 'aria-current="true"' : '' %>><span><%- icon(types[t].icon, 16) %> <%= types[t].plural %></span><small><%= counts[t] || 0 %></small></a>
+      <% }) %>
+    </nav>
+
+    <div class="site-main">
+      <form class="site-search" method="get" action="/admin/site" role="search">
+        <% if (filters.type) { %><input type="hidden" name="type" value="<%= filters.type %>"><% } %>
+        <div class="site-search-box"><label class="sr-only" for="site-q">Search content</label><input id="site-q" type="search" name="q" value="<%= filters.q %>" placeholder="Search titles and text" maxlength="80"></div>
+        <label class="sr-only" for="site-state">Status</label>
+        <select id="site-state" name="state" data-autosubmit>
+          <option value="">Any status</option>
+          <option value="waiting" <%= filters.state === 'waiting' ? 'selected' : '' %>>Waiting to publish</option>
+          <% Object.entries(stateNames).forEach(function ([k, label]) { %><option value="<%= k %>" <%= filters.state === k ? 'selected' : '' %>><%= label %></option><% }) %>
+        </select>
+        <button class="btn ghost" type="submit">Search</button>
+        <% if (filters.q || filters.state) { %><a class="site-clear" href="/admin/site<%= filters.type ? `?type=${filters.type}` : '' %>">Clear</a><% } %>
+      </form>
+
+      <% if (filters.type) { %>
+        <div class="site-type-intro">
+          <p><%= types[filters.type].blurb %></p>
+          <% if (canEdit && types[filters.type].canCreate) { %><a class="btn sm" href="/admin/site/new/<%= filters.type %>"><%- icon('plus', 14) %> New <%= types[filters.type].label.toLowerCase() %></a><% } %>
+        </div>
+      <% } %>
+
+      <% if (!items.length) { %>
+        <div class="site-empty">
+          <% if (filters.q || filters.state) { %><p>Nothing matches. <a href="/admin/site<%= filters.type ? `?type=${filters.type}` : '' %>">Show everything</a></p>
+          <% } else if (filters.type === 'story' || filters.type === 'update') { %>
+            <p><strong>No <%= types[filters.type].plural.toLowerCase() %> yet.</strong></p>
+            <% if (canEdit) { %><p><a class="btn" href="/admin/site/new/<%= filters.type %>"><%- icon('plus', 16) %> Write the first one</a></p><% } %>
+          <% } else { %><p>Nothing here yet.</p><% } %>
+        </div>
+      <% } else { %>
+        <ul class="site-list" aria-label="Content">
+          <% items.forEach(function (item) { %>
+          <li class="site-row">
+            <a class="site-row-main" href="/admin/site/<%= item.content_id %>">
+              <span class="site-thumb<%= item.thumb ? '' : ' empty' %>" aria-hidden="true"><% if (item.thumb) { %><img src="<%= imageSrc(item.thumb) %>" alt="" loading="lazy"><% } else { %><%- icon(types[item.content_type].icon, 20) %><% } %></span>
+              <span class="site-row-text">
+                <span class="site-row-title"><%= item.title %></span>
+                <span class="site-row-meta"><%= types[item.content_type].label %><% if (item.url) { %> · <%= item.url %><% } %><% if (item.edited_at) { %> · Edited <time datetime="<%= new Date(item.edited_at).toISOString() %>" title="<%= adminWhen(item.edited_at) %>"><%= ago(item.edited_at) %></time><% if (item.edited_by) { %> by <%= item.edited_by %><% } %><% } %></span>
+              </span>
+              <span class="site-pill state-<%= item.state.key %>"><%= item.state.label %></span>
+            </a>
+            <% if (item.url && ['live', 'changed'].includes(item.state.key)) { %><a class="site-row-view" href="<%= item.url %>" target="_blank" rel="noopener" aria-label="View <%= item.title %> on the website (opens a new tab)"><%- icon('external', 16) %></a><% } else { %><span class="site-row-view" aria-hidden="true"></span><% } %>
+          </li>
+          <% }) %>
+        </ul>
+      <% } %>
+    </div>
+  </div>
+</div></div>
+<script src="/assets/js/site-editor.js?v=1" defer></script>
+<%- include('../partials/footer') %>

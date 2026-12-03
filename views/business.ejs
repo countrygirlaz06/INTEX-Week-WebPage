@@ -1,10 +1,22 @@
 <%- include('partials/head') %>
 <%- include('partials/pagehead', { heading: project.name, lead: project.summary, parentLink: pillar ? { href: '/our-work/' + pillar.key, label: pillar.label } : { href: '/our-work', label: 'Our work' } }) %>
 <section class="sec project-profile" aria-labelledby="project-overview">
-  <img class="project-profile-image" src="/assets/images/<%= detailImage.src %>" alt="<%= detailImage.alt %>">
+  <img class="project-profile-image" src="<%= imageSrc(detailImage.src) %>" alt="<%= detailImage.alt %>">
   <div>
     <h2 id="project-overview">What This Project Does</h2>
-    <p><%= project.body %></p>
+    <% paragraphs(project.body).forEach(function (para) { %><p><%= para %></p><% }) %>
+    <% const hasProfile = project.kind === 'business' && (project.started || project.employees != null || project.self_sustaining_pct != null); %>
+    <% if (hasProfile) { %>
+      <dl class="business-profile" aria-label="Business profile">
+        <% if (project.started) { %><div><dt>Started</dt><dd><%= project.started %></dd></div><% } %>
+        <% if (project.employees != null) { %><div><dt>People employed</dt><dd><%= Number(project.employees).toLocaleString('en-US') %></dd></div><% } %>
+        <% if (project.self_sustaining_pct != null) { %>
+          <div class="business-progress"><dt>Toward self-sustaining</dt><dd><%= project.self_sustaining_pct %>%
+            <span class="progress-track" aria-hidden="true"><span style="width:<%= Math.min(100, Math.max(0, Number(project.self_sustaining_pct))) %>%"></span></span></dd></div>
+        <% } %>
+      </dl>
+      <% if (project.progress_note) { %><p class="business-note"><%= project.progress_note %></p><% } %>
+    <% } %>
     <% if (location) { %>
       <dl class="project-location"><dt>Project area</dt><dd><%= location.label %></dd></dl>
       <p><a href="/impact-map?area=<%= location.region %>#project-locations">Find This Area on the Impact Map <%- icon('arrow', 16) %></a></p>
@@ -19,6 +31,12 @@
     <img src="/assets/images/home-repair-before.jpg" alt="A family's damaged tin shelter before SR&amp;C repairs" loading="lazy">
     <img src="/assets/images/home-repair-after.jpg" alt="The same family's rebuilt home after SR&amp;C repairs" loading="lazy">
   </div>
+</section>
+<% } %>
+<% if (stories.length) { %>
+<section class="sec alt" aria-labelledby="project-stories">
+  <div class="public-section-heading"><h2 id="project-stories">Stories from <%= project.name %></h2><a href="/stories">All Stories <%- icon('arrow', 16) %></a></div>
+  <%- include('partials/story-cards', { items: stories }) %>
 </section>
 <% } %>
 <%- include('partials/footer') %>
