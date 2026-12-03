@@ -306,3 +306,37 @@
 .project-view .project-location { margin: 14px 0 6px; }
 .project-view-photos { grid-column: 1 / -1; }
 .project-view .project-view-photos img { aspect-ratio: 4 / 3; }
+
+/* Zoomable Impact Map (public/js/impact-map.js). */
+.impact-map-live { position: relative; }
+.impact-map-canvas {
+  height: clamp(380px, 62vh, 640px);
+  border: 1px solid #b1c0b5;
+  border-radius: 15px;
+  background: #aad3df;
+  z-index: 0;
+}
+.impact-map-reset { margin-top: 10px; }
+.map-pin-region { display: flex; align-items: center; gap: 5px; width: max-content !important; color: #16413a; cursor: pointer; }
+.map-pin-region strong {
+  display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+  background: #16413a; color: #fff; border: 2px solid #fff; box-shadow: 0 0 0 1px #16413a, 0 2px 6px rgba(0,0,0,.3);
+  font: 700 15px Inter, sans-serif;
+}
+.map-pin-region span {
+  font: 700 14px Inter, sans-serif; background: #fffdf7; border-radius: 5px; padding: 4px 8px;
+  box-shadow: 0 1px 4px rgba(0,0,0,.25); white-space: nowrap;
+}
+.map-pin-region.is-selected strong { background: #f2c879; color: #16413a; box-shadow: 0 0 0 2px #16413a, 0 2px 6px rgba(0,0,0,.3); }
+.map-pin-region:hover span, .map-pin-region:focus-visible span { text-decoration: underline; }
+.map-pin-project span {
+  display: block; width: 18px; height: 18px; margin: 2px; border-radius: 50%;
+  background: #f2c879; border: 3px solid #16413a; box-shadow: 0 2px 5px rgba(0,0,0,.35);
+}
+.leaflet-marker-icon:focus-visible { outline: 3px solid #f2c879; outline-offset: 3px; border-radius: 50%; }
+.leaflet-popup-content { font: 14px Inter, sans-serif; color: #16413a; margin: 12px 16px; }
+.leaflet-popup-content p { margin: 0 0 4px; }
+.map-popup-name { font-weight: 700; }
+.map-popup-area { color: #4d5d57; font-size: 13px; }
+.leaflet-popup-content a { font-weight: 600; color: #16413a; }
+.leaflet-container { font-family: Inter, sans-serif; }

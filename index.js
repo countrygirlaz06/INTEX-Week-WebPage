@@ -54,7 +54,8 @@ app.use((req, res, next) => {
       "script-src 'self'",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src https://fonts.gstatic.com",
-      "img-src 'self' data: blob:", // blob: previews a photo in the browser before it's uploaded
+      // blob: previews a photo in the browser before it's uploaded; the tile server draws the Impact Map
+      "img-src 'self' data: blob: https://tile.openstreetmap.org",
       "form-action 'self' https://checkout.stripe.com", // the gift form redirects to Stripe Checkout
       "frame-ancestors 'none'",
       "base-uri 'self'",
@@ -69,6 +70,8 @@ app.use((req, res, next) => {
 });
 
 app.use('/assets', express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
+// Leaflet (the Impact Map's zoomable map), served from this site so the CSP can stay 'self'.
+app.use('/assets/vendor/leaflet', express.static(path.join(__dirname, 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));
 // Browsers ask for /favicon.ico on every site even without a <link>; answering it (instead of a 404)
 // keeps the tab icon consistent and keeps those requests out of Beanstalk's 4xx error rate.
 app.get('/favicon.ico', (req, res) => res.sendFile(path.join(__dirname, 'public', 'images', 'favicon.ico'), { maxAge: '7d' }));

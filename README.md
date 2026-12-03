@@ -144,6 +144,10 @@ For the deployed app, choose **Sydney (ap-southeast-2)** in AWS. In Elastic Bean
 
 Set `SES_REGION` to the region that holds the verified SES identity and `MAIL_FROM` to a sender on that identity. The instance role signs SES requests and needs `ses:SendEmail`. In SES, check **Account dashboard** for production access so staff can reply to unverified inquiry addresses. After a send, the confirmation shows when Amazon SES accepted the reply. The Activity Log records the mail transport and stores the SES message ID when available. The recipient can confirm inbox delivery.
 
+## Impact Map
+
+`/impact-map` uses [Leaflet](https://leafletjs.com/) (npm `leaflet`, served from `/assets/vendor/leaflet`) with OpenStreetMap tiles, so visitors can zoom from the whole country down to town and village names. Numbered markers show projects per island and filter the **Projects by Area** list; from zoom 9 they become one pin per project area with a popup. Pin positions are approximate area centres set in `lib/publicWork.js` (`LOCATIONS`), not addresses. The CSP allows images from `https://tile.openstreetmap.org` for the tiles; visitors' browsers request them directly, under the [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/). Without JavaScript, or if Leaflet fails to load, the page shows the original static map and marker links.
+
 ## Prototype behavior
 
 - Home explains the three pillars and offers direct inquiry paths for donors, funders, and partners.

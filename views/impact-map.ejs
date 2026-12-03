@@ -1,15 +1,25 @@
 <%- include('partials/head') %>
 <%- include('partials/pagehead', { heading: 'Impact Map', lead: 'Explore the areas in the Solomon Islands where SR&C’s published projects take place.', parentLink: { href: '/our-work', label: 'Our work' } }) %>
 <div class="sec impact-map-wrap" data-view-group data-initial-view="<%= regions.some(area => area.key === selectedArea) ? selectedArea : 'all' %>">
+  <%
+    const mapData = regions.map(area => ({
+      key: area.key, name: area.name, lat: area.lat, lng: area.lng,
+      projects: area.projects.map(p => ({ name: p.name, slug: p.slug, label: p.location.label, lat: p.location.lat, lng: p.location.lng })),
+    }));
+  %>
   <figure class="impact-map">
-    <div class="impact-map-image">
+    <div class="impact-map-live" data-impact-map="<%= JSON.stringify(mapData) %>" hidden>
+      <div class="impact-map-canvas" role="region" aria-label="Zoomable map of the Solomon Islands with SR&amp;C project areas. The same projects are listed below the map."></div>
+      <button type="button" class="btn ghost impact-map-reset" data-map-reset>Show all of the Solomon Islands</button>
+    </div>
+    <div class="impact-map-image" data-impact-map-fallback>
       <img src="/assets/images/solomon-islands-map.png" width="1680" height="938" alt="Map of the Solomon Islands, with Guadalcanal in the center and Makira to the southeast.">
       <div class="map-country-name">Solomon Islands <span aria-hidden="true">↑ N</span></div>
       <% regions.forEach(area => { %>
         <a class="map-marker" href="#location-<%= area.key %>" data-view-choice="<%= area.key %>" data-map-marker aria-controls="project-locations" style="left:<%= area.x %>%;top:<%= area.y %>%" aria-label="<%= area.name %>: <%= area.projects.length %> published <%= area.projects.length === 1 ? 'project' : 'projects' %>"><strong><%= area.projects.length %></strong><span><%= area.name %></span></a>
       <% }) %>
     </div>
-    <figcaption>Markers show approximate project areas. Map outlines from <a href="https://www.naturalearthdata.com/about/terms-of-use/">Natural Earth</a>.</figcaption>
+    <figcaption><span data-map-caption-live hidden>Zoom in to see towns and villages. Numbered markers show how many projects are in each island; pins show approximate project areas, not exact addresses. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</span><span data-map-caption-fallback>Markers show approximate project areas. Map outlines from <a href="https://www.naturalearthdata.com/about/terms-of-use/">Natural Earth</a>.</span></figcaption>
   </figure>
 
   <section id="project-locations" aria-labelledby="locations-heading">
@@ -36,5 +46,8 @@
     <% } %>
   </section>
 </div>
+<link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css">
+<script src="/assets/vendor/leaflet/leaflet.js" defer></script>
 <script src="/assets/js/public-views.js" defer></script>
+<script src="/assets/js/impact-map.js?v=2" defer></script>
 <%- include('partials/footer') %>
