@@ -181,6 +181,12 @@
 .work-metrics dt { font-size: .9rem; }
 .work-metrics .metric-number { order: -1; color: #16413a; font: 700 clamp(2.2rem,4vw,3.25rem)/1.05 Lora,Georgia,serif; margin-bottom: 5px; }
 .metric-source { color: #4d5d57; font-size: .75rem; padding-top: 7px; }
+/* Home: live "From the field" band under the hero (approved field reports, last 30 days). */
+.field-pulse { padding-top: clamp(28px, 4vw, 44px); padding-bottom: clamp(22px, 3vw, 34px); border-bottom: 1px solid #ded6c3; }
+.field-pulse-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 18px; }
+.field-pulse-head h2 { font-size: clamp(1.25rem, 2.2vw, 1.6rem); margin: 0; }
+.field-pulse-head .metric-source { padding-top: 0; }
+.field-pulse-metrics { max-width: none; margin-bottom: 16px; }
 .work-category { border-top: 1px solid #ded6c3; padding: 35px 0; scroll-margin-top: 20px; }
 .work-category:last-child { padding-bottom: 0; }
 .project-view img { aspect-ratio: 2.3 / 1; }

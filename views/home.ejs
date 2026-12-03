@@ -15,6 +15,21 @@
   </div>
 </section>
 
+<% if (typeof activity !== 'undefined' && activity) { %>
+<section class="sec field-pulse" aria-labelledby="pulse-title">
+  <div class="field-pulse-head">
+    <h2 id="pulse-title">From the Field, Last <%= activity.days %> Days</h2>
+    <p class="metric-source">Counted from field reports approved by SR&amp;C staff · as of <%= dateLong(activity.asOf) %></p>
+  </div>
+  <dl class="work-metrics field-pulse-metrics" aria-label="Field activity in the last <%= activity.days %> days">
+    <div><dt><%= activity.visits === 1 ? 'field visit recorded' : 'field visits recorded' %></dt><dd class="metric-number"><%= activity.visits.toLocaleString('en-US') %></dd></div>
+    <% if (activity.people > 0) { %><div><dt>people served at those visits</dt><dd class="metric-number"><%= activity.people.toLocaleString('en-US') %></dd></div><% } %>
+    <div><dt><%= activity.projects === 1 ? 'project with work underway' : 'projects with work underway' %></dt><dd class="metric-number"><%= activity.projects %></dd></div>
+  </dl>
+  <a class="textlink" href="/impact-map">See where on the Impact Map <%- icon('arrow', 16) %></a>
+</section>
+<% } %>
+
 <section id="what-we-do" class="sec mission-intro" aria-labelledby="mission-title">
   <p class="page-kicker">Solomon Rise &amp; Care Association</p>
   <h2 id="mission-title"><%= home.intro_heading %></h2>

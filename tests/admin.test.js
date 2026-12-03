@@ -846,6 +846,28 @@ test('field entry photos appear in the Site Content photo picker and are copied 
   } finally { await db.query('ROLLBACK TO SAVEPOINT field_gallery'); }
 });
 
+test('home page field activity counts only approved reports from the last 30 days', async () => {
+  await db.query('SAVEPOINT field_activity');
+  try {
+    const { getFieldActivity } = require('../db/store');
+    const before = await getFieldActivity(db);
+    const { rows: [second] } = await db.query(`INSERT INTO srca.projects (project_id, pillar_id, slug, name, kind, summary, body, image)
+      SELECT max(project_id) + 1, 1, 'activity-test', 'Activity test', 'project', 'S', 'B', 'hero.jpg' FROM srca.projects RETURNING project_id`);
+    const add = (status, daysAgo, people, project = 1) => db.query(`INSERT INTO srca.field_entries
+      (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, status, people_served)
+      VALUES ($1, $2, 2, 'people_served', current_date - $3::int, now(), $4, $5)`, [randomUUID(), project, daysAgo, status, people]);
+    await add('Approved', 2, 12);
+    await add('Approved', 5, 8, second.project_id);
+    await add('Pending review', 1, 50);
+    await add('Rejected', 1, 50);
+    await add('Approved', 45, 50);
+    const after = await getFieldActivity(db);
+    assert.equal(after.visits - before.visits, 2);
+    assert.equal(after.people - before.people, 20);
+    assert.ok(after.projects >= 2 && after.days === 30);
+  } finally { await db.query('ROLLBACK TO SAVEPOINT field_activity'); }
+});
+
 test('admins and editors can withdraw story and photo consent; viewers cannot', async () => {
   await db.query('SAVEPOINT withdraw_consent');
   try {

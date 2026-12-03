@@ -135,4 +135,16 @@ async function setPledgeStatusByReference(pool, reference, status) {
   return rows[0] || null;
 }
 
-module.exports = { saveInquiry, savePledge, getPublishedResults, setPledgePaymentReference, setPledgeStatusByReference };
+// "From the field" on the home page: what approved field reports show for the last `days` days.
+// Counted as activity in a window (visits, people served at those visits, projects with work underway), so
+// nothing needs de-duplicating: someone served at two visits counts twice because two visits happened.
+async function getFieldActivity(pool, days = 30) {
+  const { rows } = await pool.query(
+    `SELECT count(*)::int AS visits, COALESCE(SUM(e.people_served), 0)::int AS people,
+            count(DISTINCT e.project_id)::int AS projects, MAX(e.entry_date)::text AS "asOf"
+       FROM srca.field_entries e JOIN srca.projects p USING (project_id)
+      WHERE p.published AND e.status = 'Approved' AND e.entry_date >= current_date - $1::int`, [days]);
+  return { days, ...rows[0] };
+}
+
+module.exports = { saveInquiry, savePledge, getPublishedResults, getFieldActivity, setPledgePaymentReference, setPledgeStatusByReference };
