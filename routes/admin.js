@@ -23,6 +23,7 @@ const { readInquiry, validateInquiry, regions } = require('../inquiries');
 const { createInquiryDrafter, createInquiryTriager, TRIAGE_PILLARS, TRIAGE_VALUES } = require('../lib/adminAi');
 const triage = require('../lib/inquiryTriage');
 const { claimReply, readReply, replyLimits, validReplyKey, validRecipient } = require('../lib/inquiryReplies');
+const docs = require('../lib/docs');
 
 const INVITE_HOURS = 72;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -83,6 +84,24 @@ module.exports = function adminRoutes({
   });
 
   router.get('/admin/users', viewers, (req, res) => renderAdmin(req, res));
+
+  // Resources: the admin guide for all staff; the runbook, README and S3 guide for admins only
+  // (they describe the infrastructure). Rendered from the Markdown files in the repo (lib/docs.js).
+  router.get('/admin/resources', viewers, (req, res) => res.render('admin/resources', {
+    page: 'admin', section: 'resources', title: 'Resources | SR&C Admin', docs: docs.forRole(req.user.role_key), doc: null,
+  }));
+  router.get('/admin/resources/:slug', viewers, (req, res) => {
+    const doc = docs.find(req.params.slug);
+    if (!doc || !doc.roles.includes(req.user.role_key)) {
+      return res.status(doc ? 403 : 404).render('error', {
+        page: 'admin', title: doc ? 'Admins only' : 'Page not found',
+        message: doc ? 'This document is for admins. Ask an SR&C admin if you need it.' : 'We could not find that document.',
+      });
+    }
+    return res.render('admin/resources', {
+      page: 'admin', section: 'resources', title: `${doc.title} | SR&C Admin`, docs: docs.forRole(req.user.role_key), doc, body: docs.load(doc),
+    });
+  });
 
   const missingAccount = (res) => res.status(404).render('error', {
     page: 'admin', title: 'Account not found', message: 'This account could not be found.',

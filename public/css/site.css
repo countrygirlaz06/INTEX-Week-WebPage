@@ -472,3 +472,34 @@ body.drawer-open{overflow:hidden}
 .donor-figure-table{width:100%;font-size:14px}.donor-figure-table td,.donor-figure-table th{text-align:left;vertical-align:top;padding:8px 10px}
 .donor-sources{max-width:40ch;overflow-wrap:anywhere}
 .donor-stories ul{list-style:none;padding:0;margin:0}.donor-stories li{padding:10px 0;border-top:1px solid #eee5d0}
+
+/* Admin Resources: handoff docs rendered from docs/*.md (lib/docs.js) */
+.doc-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.doc-list li{padding:0;display:flex;flex-direction:column}
+.doc-list a{display:flex;gap:14px;align-items:flex-start;padding:20px;color:#123f35;text-decoration:none;flex:1;box-sizing:border-box}
+.doc-list a:hover b{text-decoration:underline}
+.doc-list b{display:block;font-size:1.1rem;margin-bottom:6px}
+.doc-list small{display:block;color:#4d5d57;line-height:1.45}
+.doc-list .tag{align-self:flex-start;margin:-8px 20px 18px 56px}
+.doc-list svg{flex:none;width:22px;height:22px;margin-top:2px}
+.doc-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
+@media (min-width:1100px){.doc-layout{grid-template-columns:240px minmax(0,1fr)}.doc-toc{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}}
+.doc-toc{padding:16px 18px}
+.doc-toc h2{font-size:.85rem;text-transform:uppercase;letter-spacing:.06em;margin:0 0 8px;color:#4d5d57}
+.doc-toc ol{margin:0;padding-left:18px;font-size:.92rem;line-height:1.5}
+.doc-toc a{color:#123f35}
+.doc-body{padding:24px 28px;line-height:1.6;max-width:880px;overflow-wrap:anywhere}
+.doc-body h2{font-size:1.45rem;margin:32px 0 10px;padding-top:12px;border-top:1px solid #e2d9c6;scroll-margin-top:16px}
+.doc-body h2:first-child{margin-top:0;border-top:0;padding-top:0}
+.doc-body h3{font-size:1.15rem;margin:24px 0 8px;scroll-margin-top:16px}
+.doc-body h4,.doc-body h5{font-size:1rem;margin:18px 0 6px}
+.doc-body p,.doc-body ul,.doc-body ol{margin:0 0 12px}
+.doc-body li{margin:4px 0}
+.doc-body a{color:#123f35;text-decoration:underline}
+.doc-body code{background:#f3eee2;padding:1px 5px;border-radius:4px;font-size:.9em}
+.doc-body pre{background:#123f35;color:#f8f4ea;padding:14px 16px;border-radius:8px;overflow:auto;margin:0 0 14px}
+.doc-body pre code{background:none;padding:0;color:inherit}
+.doc-table{overflow-x:auto;margin:0 0 14px}
+.doc-table table{border-collapse:collapse;width:100%;font-size:.94rem}
+.doc-table th,.doc-table td{border:1px solid #e2d9c6;padding:8px 10px;text-align:left;vertical-align:top}
+.doc-table th{background:#f3eee2}

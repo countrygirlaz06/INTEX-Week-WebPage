@@ -1,0 +1,28 @@
+<%- include('../partials/head', { page: 'admin' }) %>
+<div class="admin-shell"><%- include('_side') %><div class="admin-content">
+<% if (!doc) { %>
+  <p class="admin-eyebrow">SR&amp;C / HELP AND HANDOFF</p>
+  <div class="admin-heading"><div><h1>Resources</h1><p class="lead">Guides for running SR&amp;C’s website, admin site and field app. Start with the Admin Guide for everyday work.</p></div></div>
+  <ul class="doc-list">
+    <% docs.forEach(function (d) { %>
+    <li class="card"><a href="/admin/resources/<%= d.slug %>"><%- icon(d.slug === 'admin-guide' ? 'book' : d.slug === 'runbook' ? 'cog' : d.slug === 'readme' ? 'file' : 'camera', 22) %><span><b><%= d.title %></b><small><%= d.blurb %></small></span></a><% if (d.roles.length === 1) { %><span class="tag">Admins only</span><% } %></li>
+    <% }) %>
+  </ul>
+  <% if (typeof user !== 'undefined' && user && user.role_key !== 'admin') { %><p class="hint">Technical documents (runbook, README) are visible to admins.</p><% } %>
+<% } else { %>
+  <a href="/admin/resources">← All Resources</a>
+  <p class="admin-eyebrow user-manage-eyebrow">SR&amp;C / RESOURCES</p>
+  <div class="admin-heading"><div><h1><%= doc.title %></h1><p class="lead"><%- body.title %></p></div></div>
+  <div class="doc-layout">
+    <% const sections = body.toc.filter(function (t) { return t.level === 2; }); %>
+    <% if (sections.length > 2) { %>
+    <nav class="doc-toc card" aria-label="On this page">
+      <h2>On this page</h2>
+      <ol><% sections.forEach(function (t) { %><li><a href="#<%= t.id %>"><%= t.text.replace(/&amp;/g, '&').replace(/&#39;/g, '\'').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>') %></a></li><% }) %></ol>
+    </nav>
+    <% } %>
+    <article class="doc-body card"><%- body.html %></article>
+  </div>
+<% } %>
+</div></div>
+<%- include('../partials/footer') %>

@@ -763,6 +763,26 @@ test('admins can delete an inquiry with everything attached; editors cannot', as
   } finally { await db.query('ROLLBACK TO SAVEPOINT delete_inquiry'); }
 });
 
+test('Resources shows the handoff docs: admin guide for staff, technical docs for admins only', async () => {
+  const index = await (await request('/admin/resources')).text();
+  for (const slug of ['admin-guide', 'runbook', 'readme', 's3-photo-storage']) assert.ok(index.includes(`href="/admin/resources/${slug}"`), slug);
+  const runbook = await request('/admin/resources/runbook');
+  assert.equal(runbook.status, 200);
+  const html = await runbook.text();
+  assert.ok(html.includes('<table>') && html.includes('<pre><code>'), 'tables and code blocks render');
+  assert.ok(html.includes('&lt;rds-endpoint&gt;'), 'angle brackets in the docs are escaped, not treated as HTML');
+  const viewerIndex = await (await request('/admin/resources', 'viewer')).text();
+  assert.ok(viewerIndex.includes('href="/admin/resources/admin-guide"'));
+  assert.ok(!viewerIndex.includes('href="/admin/resources/runbook"'));
+  assert.equal((await request('/admin/resources/admin-guide', 'viewer')).status, 200);
+  assert.equal((await request('/admin/resources/runbook', 'viewer')).status, 403);
+  assert.equal((await request('/admin/resources/nope')).status, 404);
+  const { render } = require('../lib/docs');
+  const out = render(['# T', '', '<img src=x onerror=alert(1)> [x](javascript:alert(1)) [ok](docs/runbook.md#backups)'].join('\n')).html;
+  assert.ok(!out.includes('<img') && !out.includes('href="javascript'), out);
+  assert.ok(out.includes('href="/admin/resources/runbook#backups"'));
+});
+
 test('empty database renders useful overview and queue empty states', async () => {
   await db.query('SAVEPOINT empty_state');
   try {
