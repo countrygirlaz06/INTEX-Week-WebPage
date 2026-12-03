@@ -176,8 +176,8 @@ module.exports = function adminRoutes({
   });
 
   // Validate as text first: bigint IDs must not lose precision in JavaScript.
-  const validInquiryId = (id) => /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
-  const loadInquiry = (id) => validInquiryId(id) ? dashboard.inquiryDetail(pool, id) : null;
+  const validRecordId = (id) => /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
+  const loadInquiry = (id) => validRecordId(id) ? dashboard.inquiryDetail(pool, id) : null;
   const missingInquiry = (res) => res.status(404).render('error', {
     page: 'admin', title: 'Inquiry not found', message: 'This inquiry could not be found.',
   });
@@ -259,14 +259,14 @@ module.exports = function adminRoutes({
 
   router.get('/admin/inquiries/:id/edit', adminOnly, async (req, res) => {
     const id = req.params.id;
-    const loaded = validInquiryId(id) ? await dashboard.inquiryFormValues(pool, id) : null;
+    const loaded = validRecordId(id) ? await dashboard.inquiryFormValues(pool, id) : null;
     if (!loaded) return missingInquiry(res);
     return renderInquiryEdit(res, { inquiryId: id, values: loaded.values });
   });
 
   router.post('/admin/inquiries/:id/edit', adminOnly, csrf.verify, async (req, res) => {
     const id = req.params.id;
-    if (!validInquiryId(id)) return missingInquiry(res);
+    if (!validRecordId(id)) return missingInquiry(res);
     const values = readInquiry({ ...req.body, consent: 'yes' }); // consent was given on the original form
     const errors = validateInquiry(values);
     if (Object.keys(errors).length) return renderInquiryEdit(res, { status: 422, inquiryId: id, values, errors });
@@ -286,7 +286,7 @@ module.exports = function adminRoutes({
   // sends only an owner (status unchanged) plus its filters, and goes back to the list.
   router.post('/admin/inquiries/:id', adminOnly, csrf.verify, async (req, res) => {
     const id = req.params.id;
-    const validId = /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
+    const validId = validRecordId(id);
     const fromList = req.body.from === 'list';
     const status = fromList ? null : String(req.body.status || ''); // null = keep the current status
     const ownerRaw = String(req.body.owner_id || '');
@@ -339,13 +339,22 @@ module.exports = function adminRoutes({
   const CAL_DAYS = 14;
   const validDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
     && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+  const calendarUrl = (view, start) => {
+    const params = new URLSearchParams();
+    if (view === 'calendar') params.set('view', view);
+    if (validDate(start)) params.set('start', start);
+    return params.size ? `/admin/calendar?${params}` : '/admin/calendar';
+  };
   router.get('/admin/calendar', viewers, async (req, res) => {
     const today = schedule.localDate(new Date());
-    const start = validDate(req.query.start) ? req.query.start : today;
+    const view = req.query.view === 'calendar' ? 'calendar' : 'list';
+    const requestedStart = validDate(req.query.start) ? req.query.start : today;
+    const start = view === 'calendar' ? schedule.weekStart(requestedStart) : requestedStart;
+    const currentStart = view === 'calendar' ? schedule.weekStart(today) : today;
     const [days, hours] = await Promise.all([schedule.agenda(pool, start, CAL_DAYS), schedule.getHours(pool)]);
     res.render('admin/calendar', {
       page: 'admin', section: 'calendar', title: 'Calendar | SR&C Admin',
-      days, hours, start, today, weekdays: schedule.WEEKDAYS,
+      days, hours, start, today, view, currentStart, calendarUrl, weekdays: schedule.WEEKDAYS,
       prev: schedule.addDays(start, -CAL_DAYS), next: schedule.addDays(start, CAL_DAYS),
       canEdit: req.user.role_key === 'admin',
     });
@@ -378,7 +387,7 @@ module.exports = function adminRoutes({
 
   router.post('/admin/calendar/:id/cancel', adminOnly, csrf.verify, async (req, res) => {
     const id = req.params.id;
-    const back = validDate(req.body.start) ? `/admin/calendar?start=${req.body.start}` : '/admin/calendar';
+    const back = calendarUrl(req.body.view, req.body.start);
     if (!/^[1-9]\d{0,18}$/.test(id)) return res.redirect(back);
     const { rows } = await pool.query(`UPDATE srca.appointments a SET status = 'Cancelled', cancelled_by = $2, cancelled_at = now()
       FROM srca.inquiries i
@@ -434,7 +443,7 @@ module.exports = function adminRoutes({
   });
 
   // Donations: every gift started on /donate (Stripe updates its status), newest first. Anyone in the admin area can look;
-  // only admins change the status (Pending -> Received once the money arrives, or Cancelled).
+  // only admins can update the status of gifts without a payment-provider reference.
   router.get('/admin/donations', viewers, async (req, res) => {
     const rows = (await pool.query(
       `SELECT d.*, concat_ws(' ', d.first_name, d.middle_name, d.last_name) AS name,
@@ -452,16 +461,26 @@ module.exports = function adminRoutes({
   });
 
   router.post('/admin/donations/:id/status', adminOnly, csrf.verify, async (req, res) => {
-    const id = Number(req.params.id);
+    const id = req.params.id;
     const status = String(req.body.status || '');
-    if (!Number.isInteger(id) || !PLEDGE_STATUSES.includes(status)) return res.redirect('/admin/donations');
+    const expectedStatus = String(req.body.expected_status || '');
+    if (!validRecordId(id) || !PLEDGE_STATUSES.includes(status) || !PLEDGE_STATUSES.includes(expectedStatus)) {
+      return res.redirect('/admin/donations');
+    }
     const { rowCount } = await pool.query(
       `UPDATE srca.donation_pledges SET status = $2, updated_by = $3, updated_at = now()
-        WHERE pledge_id = $1 AND status <> $2`,
-      [id, status, req.user.user_id],
+        WHERE pledge_id = $1 AND payment_reference IS NULL AND status = $4 AND status <> $2`,
+      [id, status, req.user.user_id, expectedStatus],
     );
-    if (rowCount) await audit(pool, req, 'pledge_status_changed', null, { pledge_id: id, status });
-    req.session.flash = { type: 'ok', text: rowCount ? `Donation marked ${status}.` : 'No change.' };
+    if (rowCount) {
+      await audit(pool, req, 'pledge_status_changed', null, { pledge_id: id, status });
+      req.session.flash = { type: 'ok', text: `Donation marked ${status}.` };
+    } else {
+      const { rows: [current] } = await pool.query('SELECT status, payment_reference FROM srca.donation_pledges WHERE pledge_id = $1', [id]);
+      const message = current?.payment_reference != null ? 'The payment provider manages this donation’s status.'
+        : current?.status !== expectedStatus ? 'Review the latest donation status before updating.' : '';
+      req.session.flash = message ? { type: 'err', text: message } : { type: 'ok', text: 'No change.' };
+    }
     return res.redirect('/admin/donations');
   });
 

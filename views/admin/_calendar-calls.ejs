@@ -1,0 +1,25 @@
+<% if (day.calls.length) { %>
+<ul class="cal-calls">
+  <% day.calls.forEach(function (call) { %>
+  <li class="<%= call.status === 'Cancelled' ? 'cancelled' : '' %>">
+    <time class="cal-time" datetime="<%= call.starts_at.toISOString() %>"><%= call.time %></time>
+    <a href="/admin/inquiries/<%= call.inquiry_id %>"><%= call.contact_name %></a>
+    <% if (view === 'list') { %>
+    <span class="hint cal-call-detail"><%= call.inquiry_type %><%= call.organization ? ' · ' + call.organization : '' %><%= call.status === 'Cancelled' ? ' · Cancelled' : '' %></span>
+    <% } else if (call.status === 'Cancelled') { %>
+    <span class="hint cal-call-detail">Cancelled</span>
+    <% } %>
+    <% if (canEdit && call.status === 'Booked') { %>
+    <form method="post" action="/admin/calendar/<%= call.appointment_id %>/cancel" data-confirm="Cancel the call with <%= call.contact_name %> at <%= call.time %>? The time opens up again on the inquiry form.">
+      <input type="hidden" name="_csrf" value="<%= csrfToken() %>">
+      <input type="hidden" name="start" value="<%= start %>">
+      <input type="hidden" name="view" value="<%= view %>">
+      <button class="linkbtn" type="submit">Cancel call</button>
+    </form>
+    <% } %>
+  </li>
+  <% }) %>
+</ul>
+<% } else if (view === 'list') { %>
+<p class="hint">No calls booked.</p>
+<% } %>
