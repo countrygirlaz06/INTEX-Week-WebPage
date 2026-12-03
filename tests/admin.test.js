@@ -103,7 +103,7 @@ before(async () => {
     send: async (to, message, options) => {
       sentReplies.push({ to, message, options });
       if (mailFailure) throw new Error('Test transport error');
-      return { delivered: true };
+      return { delivered: true, provider: 'ses', messageId: 'test-ses-message-id' };
     },
   };
   app.use(require('../routes/admin')({ pool, auth: makeAuth(db), csrf, draftInquiryReply, inquiryMailer }));
@@ -193,7 +193,10 @@ test('only admins can send to the current recipient and a duplicate POST is bloc
   assert.equal(sentReplies.length, 1);
   const { rows } = await db.query("SELECT action, detail FROM srca.audit_log WHERE action LIKE 'inquiry_reply_%' ORDER BY audit_id");
   assert.deepEqual(rows.map(row => row.action), ['inquiry_reply_requested', 'inquiry_reply_sent']);
-  assert.equal(rows[1].detail.inquiry_id, String(contactId));
+  assert.deepEqual(rows[1].detail, {
+    inquiry_id: String(contactId), mail_provider: 'ses', message_id: 'test-ses-message-id',
+  });
+  assert.match(await (await request('/admin/activity')).text(), /Accepted by Amazon SES/);
   assert.ok(!JSON.stringify(rows).includes(fields.body));
 });
 

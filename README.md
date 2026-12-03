@@ -142,7 +142,7 @@ Open an inquiry as an admin and select **Reply by email** under **Contact & foll
 
 For the deployed app, choose **Sydney (ap-southeast-2)** in AWS. In Elastic Beanstalk, open **src-web-env → Configuration → Updates, monitoring, and logging → Edit → Environment properties**. Find `OPENAI_API_KEY` and note its secret ARN. If the property is missing, create a secret containing an OpenAI project API key in Secrets Manager, then add the Elastic Beanstalk property with **Source** set to **Secrets Manager** and **Value** set to the secret ARN. The instance role needs `secretsmanager:GetSecretValue` for that secret. Apply the configuration to load the value. [AWS environment secrets guide](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/AWSHowTo.secrets.env-vars.html)
 
-Set `SES_REGION` to the region that holds the verified SES identity and `MAIL_FROM` to a sender on that identity. The instance role signs SES requests and needs `ses:SendEmail`. In SES, check **Account dashboard** for production access so staff can reply to unverified inquiry addresses. Draft generation and email delivery use separate configuration.
+Set `SES_REGION` to the region that holds the verified SES identity and `MAIL_FROM` to a sender on that identity. The instance role signs SES requests and needs `ses:SendEmail`. In SES, check **Account dashboard** for production access so staff can reply to unverified inquiry addresses. After a send, the confirmation shows when Amazon SES accepted the reply. The Activity Log records the mail transport and stores the SES message ID when available. The recipient can confirm inbox delivery.
 
 ## Prototype behavior
 
