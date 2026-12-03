@@ -102,17 +102,17 @@ test('new page fields start from today’s wording; contact emails and partner w
 
 test('photo framing is kept only when valid, and dropped with the photo', () => {
   const read = (extra) => site.readForm(storyFields, { ...storyBody, photo: 'girls.jpg', photo_alt: 'Two girls', ...extra }, { projects: [] }).values;
-  assert.equal(read({ photo_frame: '20 70 150' }).photo_frame, '20 70 150');
-  assert.equal(read({ photo_frame: '50 50 100' }).photo_frame, ''); // centred, no zoom = nothing to store
-  assert.equal(read({ photo_frame: '120 50 100' }).photo_frame, ''); // off the photo
-  assert.equal(read({ photo_frame: '20 70 900' }).photo_frame, ''); // too much zoom
-  assert.equal(read({ photo_frame: 'x;color:red' }).photo_frame, '');
-  assert.equal(read({ photo: '', photo_alt: '', photo_frame: '20 70 150' }).photo_frame, '');
-  assert.equal(photoStyle('20 70 150'), 'object-position:20% 70%;transform:scale(1.5);transform-origin:20% 70%');
-  assert.equal(photoStyle('20 70 100'), 'object-position:20% 70%');
+  assert.equal(read({ photo_frame: 'c -12 30 150' }).photo_frame, 'c -12 30 150');
+  assert.equal(read({ photo_frame: '20 70 150' }).photo_frame, ''); // old format: back to the default
+  assert.equal(read({ photo_frame: 'c 900 0 150' }).photo_frame, ''); // moved right off the card
+  assert.equal(read({ photo_frame: 'c 0 0 900' }).photo_frame, ''); // too much zoom
+  assert.equal(read({ photo_frame: 'c 0 0 100;color:red' }).photo_frame, '');
+  assert.equal(read({ photo: '', photo_alt: '', photo_frame: 'c 0 0 150' }).photo_frame, '');
+  assert.equal(photoStyle('c -12 30 150'), 'object-fit:contain;transform:translate(-12%,30%) scale(1.5)');
   assert.equal(photoStyle(''), '');
-  const rows = site.compare(storyFields, { photo_frame: '' }, { photo_frame: '20 70 150' });
+  const rows = site.compare(storyFields, { photo_frame: '' }, { photo_frame: 'c -12 30 150' });
   const row = rows.find((r) => r.field === 'photo_frame');
   assert.ok(row.changed);
-  assert.equal(row.afterText, 'Focus 20% across, 70% down, zoomed to 150%');
+  assert.equal(row.beforeText, 'Fills the card, centred');
+  assert.equal(row.afterText, 'Zoom 150%, moved 12% left, 30% down');
 });

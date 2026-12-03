@@ -79,77 +79,114 @@
     });
   });
 
-  // ---- photo framing (stories, news): drag the preview to move, slider to zoom ------------------
-  // Saved as "x y zoom" in a hidden field; the public pages apply it with object-position + scale.
+  // ---- photo framing (stories, news): drag the photo anywhere, zoom in or out ---------------------
+  // Saved as "c x y zoom": the photo is first fitted whole inside the card shape (object-fit:
+  // contain), then moved x% / y% of the box and scaled by zoom%. lib/format.js photoStyle draws
+  // the same thing on the public cards and story page. Empty = the default (fills the card, centred).
   form.querySelectorAll('[data-adjust]').forEach((panel) => {
     const field = panel.closest('[data-image-field]');
     const input = panel.querySelector('[data-frame-input]');
     const box = field.querySelector('[data-adjust-frame]');
     const img = field.querySelector('[data-image-preview]');
     const zoomInput = panel.querySelector('[data-adjust-zoom]');
+    const m = /^c (-?\d+) (-?\d+) (\d+)$/.exec(input.value || '');
+    let fr = m ? { x: Number(m[1]), y: Number(m[2]), zoom: Number(m[3]) } : null; // null = default
     let shown = img.getAttribute('src') || '';
-    const CENTRE = { x: 50, y: 50, zoom: 100 };
-    const parts = (input.value || '').split(' ').map(Number);
-    let fr = parts.length === 3 && parts.every(Number.isFinite) ? { x: parts[0], y: parts[1], zoom: parts[2] } : { ...CENTRE };
-    const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, Math.round(n)));
+    const MIN_ZOOM = 60;
 
+    // Zoom (of the whole photo) at which it just fills the box: what the default view shows.
+    function coverZoom() {
+      const r = box.getBoundingClientRect();
+      const ia = img.naturalWidth / img.naturalHeight;
+      const ba = r.width / r.height;
+      if (!ia || !ba) return 100;
+      return Math.round(100 * Math.max(ia / ba, ba / ia));
+    }
+    // How far the photo may go: its centre stays within the box plus half the photo.
+    function clampMove() {
+      const r = box.getBoundingClientRect();
+      const ia = img.naturalWidth / img.naturalHeight || r.width / r.height;
+      const fitW = Math.min(1, ia / (r.width / r.height)); // whole-photo width as a share of the box
+      const fitH = Math.min(1, (r.width / r.height) / ia);
+      const limX = 50 + (fitW * fr.zoom) / 2;
+      const limY = 50 + (fitH * fr.zoom) / 2;
+      fr.x = Math.round(Math.min(limX, Math.max(-limX, fr.x)));
+      fr.y = Math.round(Math.min(limY, Math.max(-limY, fr.y)));
+    }
+    function setSliderRange() {
+      const cover = coverZoom();
+      zoomInput.min = MIN_ZOOM;
+      zoomInput.max = Math.max(300, Math.round(cover * 2.5));
+      zoomInput.value = fr ? fr.zoom : cover;
+    }
     function paint(announce) {
-      const at = `${fr.x}% ${fr.y}%`;
-      img.style.objectPosition = at;
-      img.style.transformOrigin = at;
-      img.style.transform = fr.zoom > 100 ? `scale(${fr.zoom / 100})` : '';
-      zoomInput.value = fr.zoom;
-      const plain = fr.x === 50 && fr.y === 50 && fr.zoom === 100;
-      input.value = plain ? '' : `${fr.x} ${fr.y} ${fr.zoom}`;
+      if (fr) {
+        img.style.objectFit = 'contain';
+        img.style.transform = `translate(${fr.x}%, ${fr.y}%) scale(${fr.zoom / 100})`;
+        input.value = `c ${fr.x} ${fr.y} ${fr.zoom}`;
+      } else {
+        img.style.objectFit = '';
+        img.style.transform = '';
+        input.value = '';
+      }
       if (announce) input.dispatchEvent(new Event('change', { bubbles: true })); // autosave
     }
+    // Start adjusting from exactly what the default view shows.
+    const begin = () => { if (!fr) fr = { x: 0, y: 0, zoom: coverZoom() }; };
+
+    if (img.complete && img.naturalWidth) setSliderRange();
+    img.addEventListener('load', setSliderRange);
     paint(false);
 
-    // a different photo starts centred again
+    // a different photo starts from the default again
     field.querySelector('[data-image-select]').addEventListener('change', (event) => {
       const opt = event.target.selectedOptions[0];
       const src = opt && opt.dataset.src;
       panel.hidden = !src;
-      if (src && src !== shown) { shown = src; fr = { ...CENTRE }; paint(true); }
+      if (src && src !== shown) { shown = src; fr = null; paint(true); }
     });
     if (!editable) return;
 
-    // How far the photo can move inside the frame, in pixels, at the current zoom.
-    function overflow() {
-      const r = box.getBoundingClientRect();
-      const s = fr.zoom / 100;
-      const ia = (img.naturalWidth / img.naturalHeight) || (r.width / r.height);
-      const wide = ia > r.width / r.height;
-      return { x: (wide ? r.height * ia : r.width) * s - r.width, y: (wide ? r.height : r.width / ia) * s - r.height };
-    }
     let drag = null;
     box.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || box.classList.contains('empty')) return;
       e.preventDefault(); // no text selection or native image drag, which would cancel the drag
-      drag = { x: e.clientX, y: e.clientY, fx: fr.x, fy: fr.y, room: overflow() };
+      begin();
+      const r = box.getBoundingClientRect();
+      drag = { x: e.clientX, y: e.clientY, fx: fr.x, fy: fr.y, w: r.width, h: r.height };
       try { box.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
       box.classList.add('dragging');
     });
     box.addEventListener('pointermove', (e) => {
       if (!drag) return;
-      // dragging the photo right brings its left side into view
-      if (drag.room.x > 1) fr.x = clamp(drag.fx - ((e.clientX - drag.x) / drag.room.x) * 100, 0, 100);
-      if (drag.room.y > 1) fr.y = clamp(drag.fy - ((e.clientY - drag.y) / drag.room.y) * 100, 0, 100);
+      // the photo follows the pointer
+      fr.x = drag.fx + ((e.clientX - drag.x) / drag.w) * 100;
+      fr.y = drag.fy + ((e.clientY - drag.y) / drag.h) * 100;
+      clampMove();
       paint(false);
     });
     const end = () => { if (!drag) return; drag = null; box.classList.remove('dragging'); paint(true); };
     box.addEventListener('pointerup', end);
     box.addEventListener('pointercancel', end);
     box.addEventListener('keydown', (e) => {
-      const step = e.shiftKey ? 10 : 3;
+      const step = e.shiftKey ? 10 : 2;
       const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
       if (!move) return;
       e.preventDefault();
-      fr.x = clamp(fr.x + move[0], 0, 100); fr.y = clamp(fr.y + move[1], 0, 100);
+      begin();
+      fr.x += move[0]; fr.y += move[1];
+      clampMove();
       paint(true);
     });
-    zoomInput.addEventListener('input', () => { fr.zoom = clamp(Number(zoomInput.value), 100, 250); paint(false); });
-    panel.querySelector('[data-adjust-reset]').addEventListener('click', () => { fr = { ...CENTRE }; paint(true); });
+    // zoom around the middle of the box, so what's in the middle stays there
+    zoomInput.addEventListener('input', () => {
+      begin();
+      const zoom = Math.round(Number(zoomInput.value));
+      fr.x = (fr.x * zoom) / fr.zoom; fr.y = (fr.y * zoom) / fr.zoom; fr.zoom = zoom;
+      clampMove();
+      paint(false);
+    });
+    panel.querySelector('[data-adjust-reset]').addEventListener('click', () => { fr = null; setSliderRange(); paint(true); });
   });
 
   if (!editable) return;
