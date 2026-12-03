@@ -11,6 +11,8 @@
     <nav class="sn-menu" aria-label="Main">
       <ul class="sn-links">
         <li><a class="sn-lnk" href="/" data-match="/">Home</a></li>
+        <li><a class="sn-lnk" href="/inquiry" data-match="/inquiry">Inquire</a></li>
+        <li><a class="sn-lnk" href="/donate" data-match="/donate">Donate</a></li>
 
         <li class="sn-dd">
           <button class="sn-lnk sn-dd-btn" type="button" aria-expanded="false" aria-controls="sn-work" data-match="/our-work /impact-map">Our Work <%- chev %></button>
@@ -40,11 +42,7 @@
         </li>
         <% } %>
       </ul>
-      <div class="sn-cta">
-        <a class="btn accent<%= page === 'inquiry' ? ' on' : '' %>" href="/inquiry"<% if (page === 'inquiry') { %> aria-current="page"<% } %>>Inquire</a>
-        <a class="btn light-solid" href="/donate">Donate</a>
-        <% if (!user) { %><a class="btn line" href="/login">Log in</a><% } %>
-      </div>
+      <% if (!user) { %><div class="sn-cta"><a class="btn line" href="/login">Log in</a></div><% } %>
     </nav>
   </div>
 </header>
