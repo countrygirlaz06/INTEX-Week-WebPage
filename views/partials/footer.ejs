@@ -60,14 +60,14 @@
             </div>
             <div>
               <dt>Mailing address</dt>
-              <dd><%= org.address[2] %><br><%= org.address[1] %></dd>
+              <dd><%= org.mailing ? org.mailing[0] : org.address[2] %><br><%= org.mailing ? org.mailing[1] : org.address[1] %></dd>
             </div>
             <div>
               <dt>Phone</dt>
               <dd>
                 <ul>
-                  <% org.phones.split(' or ').forEach(function (phone) { %>
-                  <li><a href="tel:<%= phone.replace(/\s/g, '') %>"><%= phone %></a></li>
+                  <% (org.phoneList || org.phones.split(' or ')).forEach(function (phone) { %>
+                  <li><a href="tel:<%= phone.replace(/[^\d+]/g, '') %>"><%= phone %></a></li>
                   <% }) %>
                 </ul>
               </dd>

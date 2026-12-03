@@ -232,6 +232,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .mfa-switch[aria-checked=true] .mfa-track{background:#123f35}.mfa-switch[aria-checked=true] .mfa-track::after{left:17px}
 .account-save-form{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:0}
 .users-table .user-row-actions{text-align:right;min-width:110px}.user-cancel{font-size:12px}
+.user-resend{display:inline-block;margin:6px 0 0 6px}
 .account-edit-field{margin:0}.account-row input[type=email]{min-width:190px}.account-row select{min-width:125px}
 .account-row.is-editing{background:#edf3e9}.account-row-error>td{padding:12px 16px;background:#fbe3dc}
 .account-row-error p{margin:0;color:#812d1e;font-size:13px}.account-row-error .hint{margin-top:6px}

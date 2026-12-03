@@ -325,7 +325,9 @@ module.exports = function siteRoutes({ pool, auth, csrf }) {
     const preview = { label, back: back(item) };
     res.set('Cache-Control', 'no-store');
     const t = item.content_type; const k = item.content_key;
-    if (t === 'page') return k === 'home' ? render.home(res, siteData, preview) : k === 'about' ? render.about(res, siteData, preview) : render.accountability(res, siteData, preview);
+    // Contact details show on every page; Accountability has them all (Organization Details and the footer).
+    if (t === 'page') return ({ home: render.home, about: render.about, founders: render.founders }[k] || render.accountability)(res, siteData, preview);
+    if (t === 'partner') return render.about(res, siteData, preview);
     if (t === 'pillar') return render.pillar(res, siteData, k, preview);
     if (t === 'result') return render.pillar(res, siteData, STATS.find((s) => s.id === k)?.pillar || 'education', preview);
     if (t === 'project') return render.project(res, siteData, k, { ...preview, project: { slug: k, data } });

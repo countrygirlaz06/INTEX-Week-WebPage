@@ -82,3 +82,20 @@ test('photo addresses and paragraphs', () => {
   assert.equal(imageSrc('village.jpg'), '/assets/images/village.jpg');
   assert.deepEqual(paragraphs('One.\n\n  Two.\n \nThree.'), ['One.', 'Two.', 'Three.']);
 });
+
+test('new page fields start from today’s wording; contact emails and partner websites are checked', () => {
+  const acct = types.fieldsFor('page', 'accountability');
+  const filled = site.withDefaults(acct, { lead: 'Our lead' });
+  assert.equal(filled.lead, 'Our lead');
+  assert.equal(filled.commit1_heading, 'Field-Verified Results');
+  const contact = types.fieldsFor('page', 'contact');
+  assert.ok(site.readForm(contact, { contact_email: 'nobody' }).errors.contact_email);
+  assert.equal(site.readForm(contact, { contact_email: 'grace@example.org' }).errors.contact_email, undefined);
+  const partner = types.fieldsFor('partner');
+  assert.ok(site.readForm(partner, { website: 'javascript:alert(1)' }).errors.website);
+  assert.equal(site.readForm(partner, { website: 'https://example.org' }).errors.website, undefined);
+  // Unedited, the details are exactly today's (site-content.js).
+  const { org, contact: person } = site.orgDetails({ pages: { contact: site.withDefaults(contact, {}) } });
+  const content = require('../site-content');
+  assert.deepEqual([org.address, org.phones, org.email, org.legal, person.email], [content.org.address, content.org.phones, content.org.email, content.org.legal, content.contact.email]);
+});

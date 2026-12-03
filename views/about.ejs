@@ -16,4 +16,18 @@
     <% }) %>
   </div>
 </div>
+<% if (typeof partners !== 'undefined' && partners.length) { %>
+<section class="sec" style="padding-top:8px" aria-labelledby="partners-title" id="partners">
+  <h2 id="partners-title">Our Partners</h2>
+  <div class="g3" style="margin-top:14px">
+    <% partners.forEach(function (p) { %>
+      <div class="card"><div class="bd">
+        <% if (p.logo) { %><img src="<%= imageSrc(p.logo) %>" alt="<%= p.logo_alt %>" loading="lazy" style="max-height:64px;max-width:180px;width:auto;object-fit:contain;margin-bottom:10px"><% } %>
+        <h3><% if (p.website) { %><a href="<%= p.website %>" rel="noopener noreferrer"><%= p.name %></a><% } else { %><%= p.name %><% } %></h3>
+        <p style="color:#33443f"><%= p.summary %></p>
+      </div></div>
+    <% }) %>
+  </div>
+</section>
+<% } %>
 <%- include('partials/footer') %>

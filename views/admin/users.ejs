@@ -46,6 +46,10 @@
         <td data-label="Created"><%= adminWhen(a.created_at) %></td><td data-label="Last login"><%= a.last_login_at ? adminWhen(a.last_login_at) : 'Never' %></td>
         <% if (canEdit) { %><td class="user-row-actions">
           <a class="btn ghost user-manage" data-account-manage href="<%= editUrl(filters, a.user_id) %>" aria-label="Manage <%= a.full_name %>" <%= editing ? 'hidden' : '' %>>Manage</a>
+          <% if (a.status === 'invited' && !editing) { %><form class="user-resend" method="post" action="/admin/users/<%= a.user_id %>/resend" data-confirm="Send <%= a.full_name %> a new invitation email? Their old invitation link and temporary password stop working.">
+            <input type="hidden" name="_csrf" value="<%= csrfToken() %>"><%- include('_user-filter-fields') %>
+            <button class="btn ghost" type="submit" aria-label="Resend invite to <%= a.full_name %>">Resend invite</button>
+          </form><% } %>
           <form id="<%= formId %>" class="account-save-form" method="post" action="/admin/users/<%= a.user_id %>" data-account-save <%= editing ? '' : 'hidden' %>>
             <input type="hidden" name="_csrf" value="<%= csrfToken() %>"><%- include('_user-filter-fields') %>
             <input type="hidden" name="original_email" value="<%= a.email %>"><input type="hidden" name="original_role" value="<%= a.role_key %>">

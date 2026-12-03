@@ -16,7 +16,7 @@
       <% if (f.max && (f.kind === 'text' || f.kind === 'paragraphs')) { %><span class="site-count<%= len > f.max ? ' over' : '' %>" id="<%= id %>-count" data-count-for="<%= id %>" data-max="<%= f.max %>"><%= len.toLocaleString('en-US') %> / <%= f.max.toLocaleString('en-US') %></span><% } %>
     </div>
   <% } %>
-  <% if (f.hint || f.kind === 'paragraphs') { %><p class="hint" id="<%= id %>-hint"><%= f.hint || '' %><% if (f.kind === 'paragraphs') { %><%= f.hint ? ' ' : '' %>Leave a blank line between paragraphs.<% } %></p><% } %>
+  <% if (f.hint || f.kind === 'paragraphs') { %><p class="hint" id="<%= id %>-hint"><%= f.hint || '' %><% if (f.kind === 'paragraphs' && !f.lines) { %><%= f.hint ? ' ' : '' %>Leave a blank line between paragraphs.<% } %></p><% } %>
 
   <% if (f.kind === 'text' && !f.title && f.max > 100) { %>
     <%# A sentence: wraps like a text box so all of it is visible, but stays one paragraph (Enter is ignored). %>

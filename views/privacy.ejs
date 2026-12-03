@@ -126,7 +126,7 @@
           <li>Ask to see, correct, or delete the information we hold about you.</li>
           <li>Withdraw consent for a photo or story.</li>
         </ul>
-        <p>Email <a href="mailto:<%= contact.email %>"><%= contact.email %></a> or call <%= org.phones %>. We will reply as soon as we can.</p>
+        <p>Email <a href="mailto:<%= contact.email %>"><%= contact.email %></a> or call <%= (org.phoneList || [org.phones]).join(' or ') %>. We will reply as soon as we can.</p>
       </section>
 
       <section id="children">
@@ -143,7 +143,7 @@
 
     <section id="contact" class="pv-contact">
       <h2>Contact Us</h2>
-      <p><%= org.name %><br><%- org.address.join('<br>') %><br><a href="mailto:<%= contact.email %>"><%= contact.email %></a></p>
+      <p><%= org.name %><% org.address.forEach(function (line) { %><br><%= line %><% }) %><br><a href="mailto:<%= contact.email %>"><%= contact.email %></a></p>
     </section>
   </div>
 </div>

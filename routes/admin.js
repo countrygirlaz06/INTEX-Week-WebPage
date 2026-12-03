@@ -14,7 +14,10 @@ const crm = require('../lib/crm');
 const users = require('../lib/adminUsers');
 const mfa = require('../lib/mfa');
 const schedule = require('../lib/schedule');
-const { inquiryTypes, contact, pillars: sitePillars } = require('../site-content');
+const { inquiryTypes, pillars: sitePillars } = require('../site-content');
+const siteContent = require('../lib/siteContent');
+// The contact email published in Site Content ("Contact & organization details"); replies go there.
+const contactEmail = async (pool) => siteContent.orgDetails(await siteContent.publishedSite(pool)).contact.email;
 const pillarLabels = Object.fromEntries(sitePillars.map((p) => [p.key, p.label]));
 const { readInquiry, validateInquiry, regions } = require('../inquiries');
 const { createInquiryDrafter, createInquiryTriager, TRIAGE_PILLARS, TRIAGE_VALUES } = require('../lib/adminAi');
@@ -293,7 +296,7 @@ module.exports = function adminRoutes({
 
     let result;
     try {
-      result = await inquiryMailer.send({ address: recipient }, { subject, text: body }, { replyTo: contact.email });
+      result = await inquiryMailer.send({ address: recipient }, { subject, text: body }, { replyTo: await contactEmail(pool) });
       if (!result.delivered) throw new Error('Email not accepted');
     } catch (error) {
       console.error('Could not confirm inquiry reply send', error.code || error.name);
@@ -617,9 +620,10 @@ module.exports = function adminRoutes({
     let emailed = false;
     if (rows.length) {
       await audit(pool, req, 'appointment_cancelled', null, { appointment_id: id, inquiry_id: rows[0].inquiry_id, starts_at: rows[0].starts_at });
+      const replyTo = await contactEmail(pool);
       ({ delivered: emailed } = await mailer.notify(rows[0].email, mailer.buildCallCancelled({
-        firstName: rows[0].first_name, when: schedule.whenLabel(rows[0].starts_at), contactEmail: contact.email,
-      }), { replyTo: contact.email }));
+        firstName: rows[0].first_name, when: schedule.whenLabel(rows[0].starts_at), contactEmail: replyTo,
+      }), { replyTo }));
     }
     req.session.flash = { type: 'ok', text: !rows.length ? 'No change.' : emailed
       ? 'Call cancelled and the person was emailed. That time is open again on the form.'
@@ -888,8 +892,10 @@ module.exports = function adminRoutes({
     const id = Number(req.params.id);
     const { rows } = await pool.query(
       `SELECT u.user_id, u.email, u.first_name, r.role_key FROM srca.users u JOIN srca.roles r USING (role_id)
-        WHERE u.user_id = $1 AND u.status <> 'disabled'`, [id],
+        WHERE u.user_id = $1 AND u.status = 'invited'`, [id],
     );
+    // Only accounts still waiting on their invitation: resending resets the password, so an
+    // active account would be locked out. Active staff use "Forgot your password?" instead.
     if (!rows[0]) return backToUsers(req, res);
     const temp = passwords.generateTemporaryPassword();
     const { token, tokenHash } = passwords.newToken();

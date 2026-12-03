@@ -721,6 +721,28 @@ test('trash action disables the account while preserving its field entries and i
   } finally { await db.query('ROLLBACK TO SAVEPOINT soft_disable'); }
 });
 
+test('Resend invite shows only for invited accounts, and the server refuses it for active ones', async () => {
+  await db.query('SAVEPOINT resend_invite');
+  try {
+    await db.query("UPDATE srca.users SET status = 'invited' WHERE user_id = 2");
+    await db.query("UPDATE srca.users SET status = 'active' WHERE user_id = 3");
+    const html = await (await request('/admin/users')).text();
+    assert.ok(html.includes('action="/admin/users/2/resend"'), 'invited account has the button');
+    assert.ok(!html.includes('action="/admin/users/3/resend"'), 'active account has no button');
+    const before = (await db.query('SELECT password_hash FROM srca.users WHERE user_id = 3')).rows[0].password_hash;
+    const refused = await request('/admin/users/3/resend', 'admin', {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: '_csrf=test-session-token',
+    });
+    assert.equal(refused.status, 302);
+    assert.equal((await db.query('SELECT password_hash FROM srca.users WHERE user_id = 3')).rows[0].password_hash, before, 'active password untouched');
+    const sent = await request('/admin/users/2/resend', 'admin', {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: '_csrf=test-session-token',
+    });
+    assert.equal(sent.status, 302);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM srca.audit_log WHERE action = 'invite_resent' AND target_user_id = 2")).rows[0].n, 1);
+  } finally { await db.query('ROLLBACK TO SAVEPOINT resend_invite'); }
+});
+
 test('empty database renders useful overview and queue empty states', async () => {
   await db.query('SAVEPOINT empty_state');
   try {
@@ -1125,4 +1147,112 @@ test('donor update: approved, consented, published figures only, each linked to 
   assert.equal((await aiPost('/admin/donor-update', { from: '2025-01-01', to: '2025-01-31' }, 'editor')).status, 422);
 
   await db.query(`DELETE FROM srca.field_entries WHERE entry_date IN ('2026-06-10', '2026-07-02'); DELETE FROM srca.projects WHERE project_id = 99`);
+});
+
+
+// ---- Site Content: contact details, partners, Accountability and Founders pages ----------------
+const siteLib = require('../lib/siteContent');
+const siteTypes = require('../lib/siteTypes');
+
+// The editor form for an item, as a browser would post it (every field, with `changes` applied).
+async function siteForm(contentId, changes = {}) {
+  const page = await (await request(`/admin/site/${contentId}`, 'editor')).text();
+  const rev = /name="rev" value="(\d+)"/.exec(page)[1];
+  const item = await siteLib.getItem(db, contentId);
+  const values = {};
+  for (const [k, v] of Object.entries(item.current)) if (!k.startsWith('__')) values[k] = v == null ? '' : v === true ? 'yes' : v === false ? '' : String(v);
+  return new URLSearchParams({ _csrf: 'test-session-token', rev, ...values, ...changes });
+}
+const fixedId = async (type, key) => {
+  await request('/admin/site', 'editor'); // creates the fixed items on first visit
+  return (await db.query('SELECT content_id FROM srca.site_content WHERE content_type = $1 AND content_key = $2', [type, key])).rows[0].content_id;
+};
+
+test('contact and organization details: defaults match today, a published change reaches the footer', async () => {
+  await db.query('SAVEPOINT site_contact');
+  try {
+    const content = require('../site-content');
+    const { org, contact } = siteLib.orgDetails(await siteLib.publishedSite(db));
+    assert.deepEqual(org.address, content.org.address);
+    assert.equal(org.phones, content.org.phones);
+    assert.equal(contact.email, content.contact.email);
+    const id = await fixedId('page', 'contact');
+    // A badly formed email is refused and nothing is published.
+    const bad = await request(`/admin/site/${id}/publish`, 'editor', { method: 'POST', body: await siteForm(id, { contact_email: 'not-an-email' }) });
+    assert.equal(bad.status, 422);
+    assert.ok((await bad.text()).includes('Enter an email address'));
+    // Viewers can't publish.
+    assert.equal((await request(`/admin/site/${id}/publish`, 'viewer', { method: 'POST', body: await siteForm(id, { contact_name: 'X' }) })).status, 403);
+    const published = await request(`/admin/site/${id}/publish`, 'editor', { method: 'POST', body: await siteForm(id, {
+      contact_name: 'Grace <b>Tester</b>', contact_email: 'grace@example.org', org_email: 'office@example.org',
+      phones: '+677 111 2222 or +677 333 4444', mailing_line1: 'PO Box 9', legal: 'Registered under test law',
+    }) });
+    assert.equal(published.status, 303);
+    const after = siteLib.orgDetails(await siteLib.publishedSite(db));
+    assert.equal(after.contact.name, 'Grace <b>Tester</b>');
+    assert.equal(after.contact.email, 'grace@example.org');
+    assert.deepEqual(after.org.phoneList, ['+677 111 2222', '+677 333 4444']);
+    // The footer and Organization Details show the published values (escaped).
+    const html = await (await request(`/admin/site/${id}/preview`, 'viewer')).text();
+    assert.ok(html.includes('mailto:office@example.org') && html.includes('tel:+6771112222') && html.includes('PO Box 9'));
+    assert.ok(html.includes('Registered under test law') && !html.includes(content.org.legal));
+  } finally { await db.query('ROLLBACK TO SAVEPOINT site_contact'); siteLib.invalidate(); }
+});
+
+test('partners: only http(s) websites, on /about only once published, hidden ones disappear', async () => {
+  await db.query('SAVEPOINT site_partner');
+  try {
+    const fields = siteTypes.fieldsFor('partner');
+    for (const url of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'data:text/html,hi', 'ftp://example.org', 'example.org']) {
+      assert.ok(siteLib.readForm(fields, { name: 'P', summary: 'S', website: url }).errors.website, url);
+    }
+    assert.deepEqual(siteLib.readForm(fields, { name: 'P', summary: 'S', website: 'https://example.org/about' }).errors, {});
+    const made = await request('/admin/site/new/partner', 'editor', { method: 'POST', body: new URLSearchParams({ _csrf: 'test-session-token', title: 'Island Uni <i>' }) });
+    assert.equal(made.status, 303);
+    const id = made.headers.get('location').split('/').pop();
+    const aboutHtml = async () => (await request(`/admin/site/${await fixedId('page', 'about')}/preview`, 'viewer')).text();
+    // Saved as a draft: not on the About page.
+    assert.equal((await request(`/admin/site/${id}`, 'editor', { method: 'POST', body: await siteForm(id, { summary: 'Student projects in Honiara.', website: 'https://uni.example.org' }) })).status, 303);
+    assert.ok(!(await aboutHtml()).includes('Our Partners'));
+    // A javascript: website can't be saved or published.
+    const evil = await request(`/admin/site/${id}/publish`, 'editor', { method: 'POST', body: await siteForm(id, { website: 'javascript:alert(1)' }) });
+    assert.equal(evil.status, 422);
+    assert.ok(!(await aboutHtml()).includes('Our Partners'));
+    // Published: listed, escaped, linked.
+    assert.equal((await request(`/admin/site/${id}/publish`, 'editor', { method: 'POST', body: await siteForm(id, { website: 'https://uni.example.org' }) })).status, 303);
+    let html = await aboutHtml();
+    assert.ok(html.includes('Our Partners') && html.includes('Island Uni &lt;i&gt;') && html.includes('href="https://uni.example.org"'));
+    assert.ok(!html.includes('<i>'));
+    // Hidden: gone again; it can then be deleted.
+    assert.equal((await request(`/admin/site/${id}/hide`, 'editor', { method: 'POST', body: new URLSearchParams({ _csrf: 'test-session-token' }) })).status, 303);
+    html = await aboutHtml();
+    assert.ok(!html.includes('Our Partners'));
+    assert.equal((await request(`/admin/site/${id}/delete`, 'editor', { method: 'POST', body: new URLSearchParams({ _csrf: 'test-session-token' }) })).status, 303);
+    assert.equal((await db.query('SELECT 1 FROM srca.site_content WHERE content_id = $1', [id])).rowCount, 0);
+  } finally { await db.query('ROLLBACK TO SAVEPOINT site_partner'); siteLib.invalidate(); }
+});
+
+test('Accountability and Founders pages: today’s text by default, published edits shown', async () => {
+  await db.query('SAVEPOINT site_pages');
+  try {
+    const acct = await fixedId('page', 'accountability');
+    let html = await (await request(`/admin/site/${acct}/preview`, 'viewer')).text();
+    for (const text of ['Field-Verified Results', 'Reviewed by Staff', 'Request Our Governance Documents', 'Financial statements']) assert.ok(html.includes(text), text);
+    // An accountability item created before these fields existed still opens with today's wording.
+    await db.query(`UPDATE srca.site_versions SET data = '{"lead":"Old lead"}' WHERE content_id = $1`, [acct]);
+    siteLib.invalidate();
+    const editor = await (await request(`/admin/site/${acct}`, 'editor')).text();
+    assert.ok(editor.includes('Giving You Can See') && editor.includes('Annual and program reports'));
+    assert.equal((await request(`/admin/site/${acct}/publish`, 'editor', { method: 'POST', body: await siteForm(acct, {
+      commit2_heading: 'A Registered <Charity>', docs_list: 'Audit report\nBoard minutes' }) })).status, 303);
+    html = await (await request(`/admin/site/${acct}/preview`, 'viewer')).text();
+    assert.ok(html.includes('A Registered &lt;Charity&gt;') && html.includes('Board minutes') && !html.includes('Financial statements'));
+    assert.ok(html.includes('Old lead'));
+
+    const founders = await fixedId('page', 'founders');
+    html = await (await request(`/admin/site/${founders}/preview`, 'viewer')).text();
+    assert.ok(html.includes('Corey and Janis Lindley') && html.includes('founders-water-tank.jpg') && html.includes('Why They Serve'));
+    assert.equal((await request(`/admin/site/${founders}/publish`, 'editor', { method: 'POST', body: await siteForm(founders, { why_heading: 'Why We Serve' }) })).status, 303);
+    assert.ok((await (await request(`/admin/site/${founders}/preview`, 'viewer')).text()).includes('Why We Serve'));
+  } finally { await db.query('ROLLBACK TO SAVEPOINT site_pages'); siteLib.invalidate(); }
 });

@@ -492,6 +492,10 @@ CREATE TABLE IF NOT EXISTS site_content (
   UNIQUE (content_type, content_key),
   CHECK (status = 'draft' OR first_published_at IS NOT NULL)
 );
+-- Partners (listed on /about) were added after the table was first created: widen the allowed types.
+ALTER TABLE site_content DROP CONSTRAINT IF EXISTS site_content_content_type_check;
+ALTER TABLE site_content ADD CONSTRAINT site_content_content_type_check
+  CHECK (content_type IN ('page', 'pillar', 'result', 'project', 'story', 'update', 'partner'));
 
 CREATE TABLE IF NOT EXISTS site_versions (
   version_id     BIGSERIAL PRIMARY KEY,

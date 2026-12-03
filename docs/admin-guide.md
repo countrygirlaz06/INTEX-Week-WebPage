@@ -240,8 +240,18 @@ Changing someone's role signs them out everywhere. You can't change your own acc
 ### Deactivate (disable) a user
 Click the trash icon on the left of their row and confirm. They can no longer sign in, but their history is kept. To undo, click the enable icon on the same row.
 
-### Two-step sign-in (MFA) per user — coming soon
-*Placeholder: a per-user on/off switch for the emailed sign-in code is being added. Until it's ready, the code is switched on or off for all staff at once by the technical contact. Steps will be added here when the feature ships.*
+### Sign-in codes (MFA) for each person
+Staff accounts need a 6-digit code from their email after their password. It is **on for everyone by default**. Admins can turn it off for one person (for example, while they can't reach their email).
+
+1. Go to **Users & Roles**.
+2. Find the person. The **Sign-in code (MFA)** column shows **On** or **Off**.
+3. Click the switch. Turning it **Off** asks you to confirm.
+
+Good to know:
+- You can't turn off your own code. Ask another admin.
+- Only admins see this column. Every change is saved in the **Activity** log.
+- If the page says codes are off for the whole site, the technical contact has set `MFA_EMAIL=off` on the server, and no one is asked for a code. See the runbook.
+- Codes are sent by email only, never by text message.
 
 ---
 

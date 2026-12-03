@@ -6,18 +6,18 @@
   <ol class="acct-commit">
     <li>
       <span class="acct-num">01</span>
-      <h3><%- icon('check', 20) %> Field-Verified Results</h3>
-      <p>Every impact figure on this site comes from an entry recorded in the field and approved by SR&amp;C staff before it is counted.</p>
+      <h3><%- icon('check', 20) %> <%= accountability.commit1_heading %></h3>
+      <p><%= accountability.commit1_text %></p>
     </li>
     <li>
       <span class="acct-num">02</span>
-      <h3><%- icon('file', 20) %> Registered Charity</h3>
-      <p>SR&amp;C is a charitable trust registered in the Solomon Islands under the Charitable Trust Act, CT 134 of 2026.</p>
+      <h3><%- icon('file', 20) %> <%= accountability.commit2_heading %></h3>
+      <p><%= accountability.commit2_text %></p>
     </li>
     <li>
       <span class="acct-num">03</span>
-      <h3><%- icon('lock', 20) %> Giving You Can See</h3>
-      <p>Partners and funders can log in to view every payment they have made and the projects each one supported.</p>
+      <h3><%- icon('lock', 20) %> <%= accountability.commit3_heading %></h3>
+      <p><%= accountability.commit3_text %></p>
     </li>
   </ol>
 </section>
@@ -26,19 +26,19 @@
   <div>
     <h2 id="acct-process">How a Result Is Counted</h2>
     <ol class="acct-steps" aria-labelledby="acct-process">
-      <li><strong>Recorded in the Field</strong><span>SR&amp;C field officers log each project activity in the SR&amp;C Field App, including what was done and where it happened.</span></li>
-      <li><strong>Reviewed by Staff</strong><span>SR&amp;C staff check each entry for accuracy, then approve it or reject it.</span></li>
-      <li><strong>Published on This Site</strong><span>Only approved entries are added to the totals shown on our program pages and impact map.</span></li>
+      <% [1, 2, 3].forEach(function (n) { %>
+      <li><strong><%= accountability['step' + n + '_heading'] %></strong><span><%= accountability['step' + n + '_text'] %></span></li>
+      <% }) %>
     </ol>
   </div>
   <aside class="acct-facts" aria-labelledby="acct-details">
     <h2 id="acct-details">Organization Details</h2>
     <dl>
       <dt>Legal Name</dt><dd><%= org.name %></dd>
-      <dt>Registration</dt><dd>Charitable Trust Act, CT 134 of 2026</dd>
+      <dt>Registration</dt><dd><%= org.registration || 'Charitable Trust Act, CT 134 of 2026' %></dd>
       <dt>Founded</dt><dd>2025, Honiara, Solomon Islands</dd>
       <dt>Office</dt><dd><%= org.address[0] %><br><%= org.address[1] %></dd>
-      <dt>Mailing Address</dt><dd><%= org.address[2] %>, Honiara</dd>
+      <dt>Mailing Address</dt><dd><%= org.address[2] %>, <%= (org.mailing ? org.mailing[1] : 'Honiara').split(',')[0] %></dd>
       <dt>Email</dt><dd><a href="mailto:<%= org.email %>"><%= org.email %></a></dd>
     </dl>
   </aside>
@@ -47,12 +47,12 @@
 <section class="sec acct" aria-labelledby="acct-docs">
   <div class="acct-docs">
     <div>
-      <h2 id="acct-docs">Request Our Governance Documents</h2>
-      <p>Funders and partners can request the following documents from the SR&amp;C team:</p>
+      <h2 id="acct-docs"><%= accountability.docs_heading %></h2>
+      <p><%= accountability.docs_intro %></p>
       <ul>
-        <li><%- icon('file', 18) %> Board and governance documents</li>
-        <li><%- icon('file', 18) %> Annual and program reports</li>
-        <li><%- icon('file', 18) %> Financial statements</li>
+        <% String(accountability.docs_list || '').split(/\r?\n/).map(function (d) { return d.trim(); }).filter(Boolean).forEach(function (doc) { %>
+        <li><%- icon('file', 18) %> <%= doc %></li>
+        <% }) %>
       </ul>
     </div>
     <a class="btn" href="/inquiry?type=funder&amp;source=about">Request Documents <%- icon('arrow', 16) %></a>

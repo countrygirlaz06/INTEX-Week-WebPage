@@ -111,7 +111,7 @@
       <% if (showSettings) { %>
       <section class="card site-more" aria-labelledby="more-heading">
         <h2 id="more-heading">Settings</h2>
-        <% if (meta.canCreate) { %>
+        <% if (meta.canCreate && !meta.noPage) { %>
           <div class="site-setting">
             <p class="site-setting-label">Web address</p>
             <% if (item.status === 'draft' && editable) { %>

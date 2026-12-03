@@ -17,15 +17,19 @@ const { money } = require('../lib/format');
 const { createInquiryTriager } = require('../lib/adminAi');
 const { triageInBackground } = require('../lib/inquiryTriage');
 
+// The named contact and their email, as published in Site Content ("Contact & organization details").
+const currentContact = async (pool) => siteContent.orgDetails(await siteContent.publishedSite(pool)).contact;
+
 // Emails after an inquiry: a confirmation to the person, and an alert to the inquiry's owner (or to
 // STAFF_ALERT_EMAIL when nobody owns it yet). Errors are logged and never shown to the visitor.
 async function inquiryEmails(pool, inquiryId, values, callAt) {
   const typeLabel = content.inquiryTypes[values.type] || 'Inquiry';
   const bookedCall = callAt ? schedule.whenLabel(callAt) : '';
   const contactName = [values.firstName, values.middleName, values.lastName].filter(Boolean).join(' ');
+  const contact = await currentContact(pool);
   await mailer.notify(values.email, mailer.buildInquiryReceived({
-    firstName: values.firstName, typeLabel, bookedCall, contactEmail: content.contact.email, responseTime: content.contact.responseTime,
-  }), { replyTo: content.contact.email });
+    firstName: values.firstName, typeLabel, bookedCall, contactEmail: contact.email, responseTime: contact.responseTime,
+  }), { replyTo: contact.email });
   let staff = (process.env.STAFF_ALERT_EMAIL || '').trim();
   try {
     const { rows } = await pool.query(
@@ -41,12 +45,13 @@ async function inquiryEmails(pool, inquiryId, values, callAt) {
 }
 
 // Thank-you after Stripe confirms a gift (`gift` comes from setPledgeStatusByReference).
-async function giftThanks(gift) {
+async function giftThanks(gift, pool) {
   if (!gift) return;
+  const contact = await currentContact(pool);
   await mailer.notify(gift.email, mailer.buildGiftThanks({
     firstName: gift.first_name, amount: money(gift.amount_cents), monthly: gift.frequency === 'monthly',
-    designationLabel: gift.pillar_label, contactEmail: content.contact.email,
-  }), { replyTo: content.contact.email });
+    designationLabel: gift.pillar_label, contactEmail: contact.email,
+  }), { replyTo: contact.email });
 }
 
 module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = createInquiryTriager() }) {
@@ -58,12 +63,16 @@ module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = cr
   const site = () => siteContent.publishedSite(pool);
   const notFound = (res) => res.status(404).render('error', { title: 'Page not found', message: 'We could not find that page.' });
 
+  // Every page's footer (and Privacy, Inquiry, Donate) shows the published contact and organization
+  // details. Pages rendered through lib/publicRender.js get the same values from the same cache.
+  router.use(async (req, res, next) => {
+    Object.assign(res.locals, siteContent.orgDetails(await site()));
+    next();
+  });
+
   router.get('/', async (req, res) => render.home(res, await site()));
   router.get('/about', async (req, res) => render.about(res, await site()));
-  router.get('/about/founders', (req, res) => res.render('founders', {
-    page: 'about', title: 'Our Founders | SR&C', ogImage: 'founders-beach.jpg',
-    description: 'Corey and Janis Lindley founded and continue to fund Solomon Rise & Care Association after serving an 18-month mission in the Solomon Islands.',
-  }));
+  router.get('/about/founders', async (req, res) => render.founders(res, await site()));
   router.get('/accountability', async (req, res) => render.accountability(res, await site()));
   // Privacy policy (brief: "a published privacy policy, consent on every form"). The effective date
   // is set here so it is changed deliberately whenever the policy text changes.
@@ -196,7 +205,7 @@ module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = cr
     try {
       if (!pool) throw new Error('Database is not configured.');
       const { saveInquiry } = require('../db/store');
-      const inquiryId = await saveInquiry(pool, values, content.contact.name, submissionKey, callAt);
+      const inquiryId = await saveInquiry(pool, values, res.locals.contact.name, submissionKey, callAt);
       // AI triage runs after the response, so a slow or unavailable AI service never affects the visitor.
       if (inquiryId) triageInBackground(pool, inquiryId, triageInquiry);
       if (inquiryId) await inquiryEmails(pool, inquiryId, values, callAt); // null = a retried form, already emailed
@@ -303,7 +312,7 @@ module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = cr
         const session = await payments.stripe().checkout.sessions.retrieve(sessionId);
         if (!payments.isPaid(session)) return res.redirect('/donate?cancelled=1#give');
         const { setPledgeStatusByReference } = require('../db/store');
-        await giftThanks(await setPledgeStatusByReference(pool, session.id, 'Received'));
+        await giftThanks(await setPledgeStatusByReference(pool, session.id, 'Received'), pool);
         return renderQuickDonate(res, { values: readPledge({}), receipt: {
           amountCents: session.amount_total, frequency: session.mode === 'subscription' ? 'monthly' : 'one-time', paid: true,
         } });
@@ -335,7 +344,7 @@ module.exports = function publicRoutes({ pool, demoMode, app, triageInquiry = cr
       const { setPledgeStatusByReference } = require('../db/store');
       const session = event.data.object;
       if ((event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') && payments.isPaid(session)) {
-        await giftThanks(await setPledgeStatusByReference(pool, session.id, 'Received'));
+        await giftThanks(await setPledgeStatusByReference(pool, session.id, 'Received'), pool);
       } else if (event.type === 'checkout.session.expired' || event.type === 'checkout.session.async_payment_failed') {
         await setPledgeStatusByReference(pool, session.id, 'Cancelled');
       }

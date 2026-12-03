@@ -16,6 +16,7 @@
           <a role="listitem" href="/admin/site/new/update"><span><%- icon('mail', 18) %></span><b>News update</b><small>Share news with donors and partners</small></a>
           <a role="listitem" href="/admin/site/new/story"><span><%- icon('heart', 18) %></span><b>Story</b><small>A person’s story, with their consent</small></a>
           <a role="listitem" href="/admin/site/new/project"><span><%- icon('briefcase', 18) %></span><b>Project or business</b><small>A new program page</small></a>
+          <a role="listitem" href="/admin/site/new/partner"><span><%- icon('users', 18) %></span><b>Partner</b><small>An organization listed on the About page</small></a>
         </div>
       </details>
       <% } %>
@@ -81,7 +82,7 @@
       <% if (!items.length) { %>
         <div class="site-empty">
           <% if (filters.q || filters.state) { %><p>Nothing matches. <a href="/admin/site<%= filters.type ? `?type=${filters.type}` : '' %>">Show everything</a></p>
-          <% } else if (filters.type === 'story' || filters.type === 'update') { %>
+          <% } else if (filters.type === 'story' || filters.type === 'update' || filters.type === 'partner') { %>
             <p><strong>No <%= types[filters.type].plural.toLowerCase() %> yet.</strong></p>
             <% if (canEdit) { %><p><a class="btn" href="/admin/site/new/<%= filters.type %>"><%- icon('plus', 16) %> Write the first one</a></p><% } %>
           <% } else { %><p>Nothing here yet.</p><% } %>
