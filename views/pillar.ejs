@@ -1,5 +1,5 @@
 <%- include('partials/head') %>
-<%- include('partials/pagehead', { heading: pillar.label, lead: pillar.text, parentLink: { href: '/our-work', label: 'Our work' } }) %>
+<%- include('partials/pagehead', { heading: pillar.label, lead: pillar.text }) %>
 <section class="sec pillar-overview" aria-labelledby="results-heading">
   <img src="<%= imageSrc(pillar.pageImage) %>" alt="<%= pillar.pageAlt %>">
   <div><h2 id="results-heading"><%= pillar.label %> in Numbers</h2><%- include('partials/work-metrics', { pillar }) %>

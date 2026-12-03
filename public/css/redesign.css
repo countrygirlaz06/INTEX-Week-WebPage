@@ -104,6 +104,8 @@ html{scroll-behavior:smooth}
 
 /* Back button (public/js/back-link.js): top left, only after following a link inside a page. */
 .back-slot{padding:14px var(--gut) 0}
+/* With the Back button above it, the page heading doesn't need its own big top gap. */
+.back-slot:not([hidden])+.public-page-heading .sec{padding-top:clamp(14px,2vw,22px)}
 .back-link{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:7px 15px 7px 11px;border:1px solid #c9d3c6;border-radius:999px;background:#fffdf7;color:#123f35;font:600 .9rem Inter,system-ui,sans-serif;text-decoration:none;box-shadow:0 1px 3px rgba(18,63,53,.08);transition:background .15s,color .15s,border-color .15s}
 .back-link svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
 .back-link:hover{background:#123f35;border-color:#123f35;color:#fff;text-decoration:none}
