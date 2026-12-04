@@ -40,8 +40,8 @@ Object.assign(app.locals, content, {
   icon, logo, money, dateLong, imageSrc, paragraphs, photoStyle, ROLE_INFO, page: '',
 });
 
-// Health check for the load balancer: no database, no redirect, no session.
-app.get('/healthz', (req, res) => res.type('text').send('ok'));
+// Load balancer probe. Keep /healthz available while existing probes switch to /health.
+app.get(['/health', '/healthz'], (req, res) => res.type('text').send('ok'));
 
 // One official address (SITE_URL), canonical links, and "noindex" on staff pages (lib/seo.js).
 // Before the HTTPS redirect so http://www. goes straight to https://solomonrisecare.org in one hop.
