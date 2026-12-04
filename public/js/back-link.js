@@ -57,8 +57,19 @@
       if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) history.back();
       else location.href = state.from;
     });
-    slot.appendChild(back);
-    slot.hidden = false;
+    // Admin pages on desktop: the button goes at the top of the sidebar, above Notifications.
+    // Phones (sidebar hidden, 760px and under) keep it in the slot under the header.
+    var side = document.querySelector('.admin-shell > aside.side .side-pin');
+    var wide = window.matchMedia('(min-width: 761px)');
+    var place = function () {
+      var inSide = Boolean(side && wide.matches);
+      back.classList.toggle('side-back', inSide);
+      if (inSide) side.insertBefore(back, side.firstChild);
+      else slot.appendChild(back);
+      slot.hidden = inSide;
+    };
+    place();
+    if (side && wide.addEventListener) wide.addEventListener('change', place);
   }
 
   // 4. Returned with the Back button: put the reader back where they were. Browsers usually do
