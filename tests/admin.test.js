@@ -770,7 +770,7 @@ test('Resources shows the handoff docs: admin guide for staff, technical docs fo
   assert.equal(runbook.status, 200);
   const html = await runbook.text();
   assert.ok(html.includes('<table>') && html.includes('<pre><code>'), 'tables and code blocks render');
-  assert.ok(html.includes('&lt;rds-endpoint&gt;'), 'angle brackets in the docs are escaped, not treated as HTML');
+  assert.ok(html.includes('&lt;instance-id&gt;'), 'angle brackets in the docs are escaped, not treated as HTML');
   const viewerIndex = await (await request('/admin/resources', 'viewer')).text();
   assert.ok(viewerIndex.includes('href="/admin/resources/admin-guide"'));
   assert.ok(!viewerIndex.includes('href="/admin/resources/runbook"'));

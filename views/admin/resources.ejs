@@ -13,8 +13,8 @@
   <a href="/admin/resources">← All Resources</a>
   <p class="admin-eyebrow user-manage-eyebrow">SR&amp;C / RESOURCES</p>
   <div class="admin-heading"><div><h1><%= doc.title %></h1><p class="lead"><%- body.title %></p></div></div>
-  <div class="doc-layout">
-    <% const sections = body.toc.filter(function (t) { return t.level === 2; }); %>
+  <% const sections = body.toc.filter(function (t) { return t.level === 2; }); %>
+  <div class="doc-layout<%= sections.length > 2 ? ' has-toc' : '' %>">
     <% if (sections.length > 2) { %>
     <nav class="doc-toc card" aria-label="On this page">
       <h2>On this page</h2>
