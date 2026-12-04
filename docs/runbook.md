@@ -12,7 +12,7 @@ Anything marked **(confirm)** could not be verified from the repo. Check it in t
 | Region | **Sydney, `ap-southeast-2`** |
 | Database | Amazon RDS PostgreSQL in a private subnet (instance identifier: `src-database`) |
 | In front | CloudFront → load balancer → EB instances (`TRUST_PROXY_HOPS` defaults to 3) (confirm CloudFront distribution ID) |
-| Health check URL | `/healthz` (returns `ok`) |
+| Health check URL | `/health` (returns `ok`) |
 | Repo | `github.com/countrygirlaz06/INTEX-Week-WebPage` |
 | Sessions | Stored in Postgres table `srca.session` (shared across instances, 8 h rolling) |
 | Logs | EB **Logs** tab, or CloudWatch `/aws/elasticbeanstalk/src-web-env/` if streaming is on |
@@ -42,7 +42,8 @@ It uses the GitHub repo secrets `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
 3. **Events** tab: shows the deploy and any errors.
 4. **Logs** tab → **Request logs** → **Last 100 lines** (or **Full logs**). App output is in `web.stdout.log`.
 5. Or CloudWatch → **Log groups** → `/aws/elasticbeanstalk/src-web-env/...` (if streaming is enabled, (confirm)).
-6. Smoke test: open `https://solomonrisecare.org/healthz`, the home page, and sign in at `/login`.
+6. Smoke test: open `https://solomonrisecare.org/health`, the home page, and sign in at `/login`.
+7. Under **Configuration → Load balancer → Processes**, set the app process's health check path to `/health` after the version that serves it is deployed. Use HTTP success code `200`. For a rollback to an older version that only served `/healthz`, switch the probe to `/healthz` first.
 
 Useful log markers: `[admin-ai] OpenAI request failed`, `[field] ...`, `Stripe webhook failed`, `Could not send sign-in code`.
 
