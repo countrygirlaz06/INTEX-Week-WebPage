@@ -1,7 +1,6 @@
 -- =====================================================================
--- SR&C database: the 24 tables below (ERD: db/erd.png; the CRM notes/contacts and site management tables are newer), including
--- online gifts and call scheduling, plus the login session table
--- express-session needs.
+-- SR&C database: the 24 tables below (ERD: db/erd.png; normalization steps in the
+-- SRCA-3NF-Normalization workbook), plus the login session table express-session needs.
 -- =====================================================================
 -- Run once against your database (safe to re-run: IF NOT EXISTS /
 -- ON CONFLICT DO NOTHING everywhere):
