@@ -10,7 +10,7 @@ Anything marked **(confirm)** could not be verified from the repo. Check it in t
 | Stack | Node.js (Express 5, EJS), PostgreSQL, `srca` schema |
 | Hosting | AWS Elastic Beanstalk, application `Solomon-Rise-And-Care`, environment **`src-web-env`** |
 | Region | **Sydney, `ap-southeast-2`** |
-| Database | Amazon RDS PostgreSQL in a private subnet (instance identifier: (confirm)) |
+| Database | Amazon RDS PostgreSQL in a private subnet (instance identifier: `src-database`) |
 | In front | CloudFront → load balancer → EB instances (`TRUST_PROXY_HOPS` defaults to 3) (confirm CloudFront distribution ID) |
 | Health check URL | `/healthz` (returns `ok`) |
 | Repo | `github.com/countrygirlaz06/INTEX-Week-WebPage` |
@@ -78,18 +78,17 @@ The RDS instance is private, so you must run SQL from inside the VPC.
 - `db/schema.sql` is idempotent (`CREATE ... IF NOT EXISTS`, safe to re-run). It does **not** upgrade old columns. Renames need a separate reviewed migration.
 - `scripts/run-sql.js` runs SQL files without `psql`. Each file runs in one transaction. It prompts for the password so it doesn't land in shell history. The script header says to run it "from AWS CloudShell inside the VPC".
 
-**Option A: SSM Session Manager onto an EB instance** (what the team used, (confirm) exact steps)
+**Option A: SSM Session Manager onto an EB instance** (what the team used; verified Dec 2026)
 1. EC2 console → find an instance tagged `elasticbeanstalk:environment-name = src-web-env` → copy the instance ID.
 2. **Connect** → **Session Manager** → **Connect** (or `aws ssm start-session --region ap-southeast-2 --target <instance-id>`).
-3. On the instance:
+3. Run `sudo -i` **on its own line first** (anything pasted after it on the same paste is swallowed). Then, at the root prompt, borrow the running app's database settings, so no password is typed or saved in history:
    ```sh
-   sudo -i
-   cd /var/app/current          # deployed app, includes node_modules (confirm path)
-   export DB_HOST=<rds-endpoint> DB_NAME=<db-name> DB_USER=<db-user>
-   node scripts/run-sql.js --check                     # connectivity check
-   node scripts/run-sql.js db/schema.sql               # prompts for the password
+   PID=$(pgrep -f "node.*index.js" | head -1)
+   while IFS= read -r line; do export "$line"; done < <(tr '\0' '\n' < /proc/$PID/environ | grep -E '^DB_')
+   export PGHOST=$DB_HOST PGPORT=${DB_PORT:-5432} PGUSER=$DB_USER PGPASSWORD=$DB_PASSWORD PGDATABASE=$DB_NAME PGSSLMODE=require
+   psql -v ON_ERROR_STOP=1 -q -f /var/app/current/db/schema.sql && echo SCHEMA OK
    ```
-   `/opt/elasticbeanstalk/bin/get-config environment` lists the env properties on the instance (secret-backed ones may show as ARNs, (confirm)). Get the password from Secrets Manager (section 5).
+   `NOTICE: ... already exists, skipping` lines are normal (the schema only adds what's missing). The same trick with `grep -E '^OPENAI_'` runs `node scripts/triage-eval.js` from `/var/app/current`. Type `exit` twice when done.
 
 **Option B: SSM Run Command** (confirm). Use **Systems Manager → Run Command → `AWS-RunShellScript`** against the EB instance with the same commands. You must pass `DB_PASSWORD` as an environment variable because the script can't prompt. Don't leave it in the command history. Prefer Option A.
 
@@ -104,7 +103,7 @@ Rules:
 
 ## 4. Restore from an RDS backup
 
-Automated daily backups are expected per the project brief (confirm the retention period in RDS → Databases → **Maintenance & backups**). A restore always creates a **new** instance. Nothing overwrites the old one.
+Automated backups are **enabled, kept 7 days** (checked Dec 3, 2026 in RDS → Databases → `src-database` → **Maintenance & backups**). They run daily in the 16:50–17:20 UTC window, and the database can be restored to any point in the last 7 days (latest restore time is a few minutes behind now). Daily snapshots show under RDS → **Snapshots** → **System**. A full restore test has not been done yet. A restore always creates a **new** instance. Nothing overwrites the old one.
 
 1. RDS console → **Automated backups** (or select the DB → **Actions**) → **Restore to point in time**.
 2. Choose **Latest restorable time** or a custom time just **before** the incident (UTC).
