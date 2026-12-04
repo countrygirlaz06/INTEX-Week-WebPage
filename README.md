@@ -165,7 +165,7 @@ All settings are environment variables. They're listed with explanations in [`en
 | `routes/` | Pages and form handlers: `public.js` (public site), `admin.js` (admin area), `site.js` (Site Content), `account.js` (login), `portal.js`, `donorUpdate.js`, `adminAi.js` |
 | `field.js`, `public/field/` | The Field App and its sync API. **After changing anything in `public/field/`, bump `CACHE` in `public/field/sw.js`**, or installed phones keep the old version. |
 | `lib/` | Shared logic: call scheduling, the CRM, Site Content, the Impact Map (`publicWork.js`, which also holds each project's map area), email, Stripe, AI, roles |
-| `db/` | `schema.sql` (all tables in the `srca` schema), seed data, one-off migrations and the ERD (`erd.png`) |
+| `db/` | `schema.sql` (all tables in the `srca` schema), seed data, one-off migrations, the ERD (`erd.png`) and the 3NF normalization workbook (`normalization.xlsx`) |
 | `views/`, `public/` | EJS page templates, and CSS, JavaScript and images |
 | `docs/` | Admin Guide, Runbook and S3 setup guide |
 
