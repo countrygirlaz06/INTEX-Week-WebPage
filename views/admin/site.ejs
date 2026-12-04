@@ -13,7 +13,7 @@
     <div class="admin-heading-actions">
       <a class="btn ghost" href="/" target="_blank" rel="noopener"><%- icon('external', 16) %> View Website</a>
       <% if (canEdit) { %>
-      <details class="site-new-menu">
+      <details class="site-new-menu" data-dropdown>
         <summary class="btn"><%- icon('plus', 16) %> New</summary>
         <div class="site-menu" role="list">
           <a role="listitem" href="/admin/site/new/update"><span><%- icon('mail', 18) %></span><b>News update</b><small>Share news with donors and partners</small></a>
