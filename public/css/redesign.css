@@ -111,6 +111,10 @@ html{scroll-behavior:smooth}
 .back-link:hover{background:#123f35;border-color:#123f35;color:#fff;text-decoration:none}
 .back-link:hover svg{transform:translateX(-2px)}
 .back-link:focus-visible{outline:3px solid var(--hl);outline-offset:2px}
+/* In the admin sidebar (desktop): white with a gold border above Notifications so it stands out on the green. */
+.side .back-link.side-back{display:flex;width:100%;box-sizing:border-box;justify-content:flex-start;gap:8px;margin:0 0 14px;padding:9px 12px;border:2px solid #f2c879;border-radius:10px;background:#fff;color:#123f35;font-size:14px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.side .back-link.side-back:hover{background:#f2c879;border-color:#f2c879;color:#123f35}
+.side .back-link.side-back:focus-visible{outline:2px solid #fff;outline-offset:2px}
 
 /* ---------- Home hero ---------- */
 .hero.mission-hero{position:relative;min-height:clamp(480px,62vh,680px);display:flex;align-items:center;overflow:hidden;background:var(--ink)}
