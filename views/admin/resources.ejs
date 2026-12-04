@@ -5,7 +5,7 @@
   <div class="admin-heading"><div><h1>Resources</h1><p class="lead">Guides for running SR&amp;C’s website, admin site and field app. Start with the Admin Guide for everyday work.</p></div></div>
   <ul class="doc-list">
     <% docs.forEach(function (d) { %>
-    <li class="card"><a href="/admin/resources/<%= d.slug %>"><%- icon(d.slug === 'admin-guide' ? 'book' : d.slug === 'runbook' ? 'cog' : d.slug === 'readme' ? 'file' : 'camera', 22) %><span><b><%= d.title %></b><small><%= d.blurb %></small></span></a><% if (d.roles.length === 1) { %><span class="tag">Admins only</span><% } %></li>
+    <li class="card"><a href="/admin/resources/<%= d.slug %>"><%- icon(d.slug === 'admin-guide' ? 'book' : d.slug === 'runbook' ? 'cog' : d.slug === 'readme' ? 'file' : d.slug === 'ai-triage-eval' ? 'sparkles' : 'camera', 22) %><span><b><%= d.title %></b><small><%= d.blurb %></small></span></a><% if (d.roles.length === 1) { %><span class="tag">Admins only</span><% } %></li>
     <% }) %>
   </ul>
   <% if (typeof user !== 'undefined' && user && user.role_key !== 'admin') { %><p class="hint">Technical documents (runbook, README) are visible to admins.</p><% } %>
