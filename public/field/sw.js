@@ -13,7 +13,7 @@
 
 importScripts("/assets/field/sync.js");   // the same FieldSync the page uses
 
-const CACHE = "field-v21";
+const CACHE = "field-v22";
 const FILES = [
     "/field/app",
     "/assets/field/manifest.json",

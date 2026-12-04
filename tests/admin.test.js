@@ -1130,9 +1130,9 @@ test('S3 photo uploads can retry safely, retain consent checks and preserve lega
       (client_id, project_id, recorded_by, entry_type, entry_date, recorded_at, status)
       VALUES ($1, 1, 2, 'visit', current_date, now(), 'Approved') RETURNING entry_id`, [entryId]);
 
-    const send = () => {
+    const send = (id = photoId) => {
       const form = new FormData();
-      form.set('client_id', photoId);
+      form.set('client_id', id);
       form.set('consent_by', 'Test consent');
       form.set('consent_at', '2026-11-20T00:00:00Z');
       form.set('photo', new Blob([jpg], { type: 'image/jpeg' }), 'test.jpg');
@@ -1140,11 +1140,15 @@ test('S3 photo uploads can retry safely, retain consent checks and preserve lega
         method: 'POST', body: form, headers: { Authorization: `Bearer ${deviceKey}` },
       });
     };
-    assert.equal((await send()).status, 500);
-    assert.equal((await db.query('SELECT 1 FROM srca.field_photos WHERE client_id = $1', [photoId])).rowCount, 0);
+    // A failed S3 write falls back to PostgreSQL so the phone's queue still empties.
+    const fallbackId = randomUUID();
+    assert.deepEqual(await (await send(fallbackId)).json(), { ok: true, duplicate: false });
+    const { rows: [kept] } = await db.query('SELECT s3_key, bytes FROM srca.field_photos WHERE client_id = $1', [fallbackId]);
+    assert.equal(kept.s3_key, null);
+    assert.deepEqual(kept.bytes, jpg);
     assert.deepEqual(await (await send()).json(), { ok: true, duplicate: false });
     assert.deepEqual(await (await send()).json(), { ok: true, duplicate: true });
-    assert.equal(images.size, 1);
+    assert.equal(images.size, 2);
     const { rows: [photo] } = await db.query('SELECT * FROM srca.field_photos WHERE client_id = $1', [photoId]);
     assert.equal(photo.bytes, null);
     assert.equal(photo.s3_byte_size, jpg.length);
@@ -1168,7 +1172,7 @@ test('S3 photo uploads can retry safely, retain consent checks and preserve lega
     assert.equal(await site.mediaFile(db, copied), null);
 
     await db.query(`INSERT INTO srca.field_photos (client_id, entry_id, photo_num, file_name, consent_by, consent_at, bytes)
-      VALUES ($1, $2, 2, 'legacy.jpg', 'Test consent', now(), $3)`, [randomUUID(), entry.entry_id, jpg]);
+      VALUES ($1, $2, 3, 'legacy.jpg', 'Test consent', now(), $3)`, [randomUUID(), entry.entry_id, jpg]);
     assert.deepEqual(Buffer.from(await (await request('/admin/photos/legacy.jpg')).arrayBuffer()), jpg);
   } finally { await db.query('ROLLBACK TO SAVEPOINT s3_storage'); }
 });

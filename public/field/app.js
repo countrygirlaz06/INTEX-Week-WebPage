@@ -430,10 +430,11 @@
             recorded_by: me(),
             recorded_at: now
         };
-        const photos = pendingPhotos.map(p => ({
+        // keep plain bytes, not the Blob: iPhone Safari can lose Blobs saved in IndexedDB
+        const photos = (await Promise.all(pendingPhotos.map(async p => ({ p, bytes: await p.blob.arrayBuffer() })))).map(({ p, bytes }) => ({
             client_id: crypto.randomUUID(),
             entry_client_id: entry.client_id,
-            blob: p.blob,
+            bytes,
             thumb: p.thumb,
             consent_by: consent.consent_by,
             consent_at: consentAt,
@@ -551,6 +552,8 @@
         }
         const badPhoto = e.photos.find(p => p.rejected);
         if (badPhoto) li.append(el("div", { className: "error", textContent: "Photo not accepted: " + badPhoto.rejected }));
+        const stuckPhoto = e.photos.find(p => !p.synced_at && !p.rejected && p.last_error);
+        if (stuckPhoto) li.append(el("div", { className: "small", textContent: "Photo will retry: " + stuckPhoto.last_error }));
 
         const actions = el("div", { className: "actions" });
         if (e.conflict) {

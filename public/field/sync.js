@@ -304,13 +304,32 @@ const FieldSync = (() => {
                 form.append("consent_at", p.consent_at);
                 form.append("shows_children", p.shows_children ? "yes" : "no");
                 form.append("guardian_consent", p.guardian_consent ? "yes" : "no");
-                form.append("photo", p.blob, p.client_id + ".jpg");   // file last
+                // newer photos are kept as plain bytes; older ones as a Blob, which iPhone
+                // Safari can lose from IndexedDB. read it first so a lost file shows up
+                // as a clear message instead of a sync that silently never finishes.
+                let file;
+                try {
+                    file = new Blob([p.bytes || await p.blob.arrayBuffer()], { type: "image/jpeg" });
+                    if (!file.size) throw new Error("empty");
+                } catch {
+                    p.rejected = "The photo file was lost on this phone. Take it again in a new entry.";
+                    await put("photos", p);
+                    changed();
+                    continue;
+                }
+                form.append("photo", file, p.client_id + ".jpg");   // file last
                 const res = await send("/api/field-entries/" + p.entry_client_id + "/photos", { method: "POST", body: form });
                 if (res.ok) {
                     p.synced_at = new Date().toISOString();
                     p.blob = null;   // free the space; the small thumbnail stays for the list
+                    p.bytes = null;
+                    delete p.last_error;
                 } else if (res.status === 409 || res.status >= 500) {
-                    continue;   // entry not there yet / server trouble: retry later
+                    // entry not there yet / server trouble: retry later, but remember why
+                    p.last_error = await errorText(res);
+                    await put("photos", p);
+                    changed();
+                    continue;
                 } else {
                     p.rejected = await errorText(res);
                 }

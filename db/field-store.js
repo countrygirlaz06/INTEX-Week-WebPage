@@ -273,14 +273,29 @@ function createFieldStore(pool) {
         return { duplicate: rowCount === 0 };
       }
       const key = photoStorage.photoKey('field', row.client_id, row.bytes);
-      return withTransaction(pool, async (client) => {
-        // Serialize photo numbering for one entry and avoid uploading a duplicate client ID.
-        await client.query('SELECT entry_id FROM srca.field_entries WHERE client_id = $1 FOR UPDATE', [row.entry_client_id]);
-        const { rowCount } = await insert(client, key);
-        if (!rowCount) return { duplicate: true };
-        await photoStorage.writeObject(key, row.bytes, 'image/jpeg');
-        return { duplicate: false };
-      });
+      let s3Failed = null;
+      try {
+        return await withTransaction(pool, async (client) => {
+          // Serialize photo numbering for one entry and avoid uploading a duplicate client ID.
+          await client.query('SELECT entry_id FROM srca.field_entries WHERE client_id = $1 FOR UPDATE', [row.entry_client_id]);
+          const { rowCount } = await insert(client, key);
+          if (!rowCount) return { duplicate: true };
+          try {
+            await photoStorage.writeObject(key, row.bytes, 'image/jpeg');
+          } catch (error) {
+            s3Failed = error;
+            throw error;
+          }
+          return { duplicate: false };
+        });
+      } catch (error) {
+        if (!s3Failed) throw error;
+        // S3 is down or misconfigured: keep the photo in PostgreSQL (the rollback path the
+        // reads already support) so the phone's queue still empties.
+        console.error('[field] S3 photo write failed, saved in PostgreSQL instead', error.name, error.$metadata?.httpStatusCode || '');
+        const { rowCount } = await insert(pool, null);
+        return { duplicate: rowCount === 0 };
+      }
     }
     if (mem.photos.some((p) => p.client_id === row.client_id)) return { duplicate: true };
     mem.photos.push({ id: mem.nextPhoto++, ...row, has_file: Boolean(row.bytes), received_at: new Date() });
